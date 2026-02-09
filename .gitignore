@@ -68,6 +68,33 @@ instance/
 # Scrapy stuff:
 .scrapy
 
+# Virtual environment
+.venv/
+env/
+venv/
+
+# IDE configs
+.idea/
+*.iml
+
+# Logs and temp files
+*.tmp
+*.bak
+
+# System
+.DS_Store
+Thumbs.db
+
+# Output
+output/
+
+# Cache / Tokens
+*.token
+secrets.env
+
+# Python notebook checkpoints
+.ipynb_checkpoints/
+
 # Sphinx documentation
 docs/_build/
 
@@ -138,8 +165,6 @@ celerybeat.pid
 .env
 .envrc
 .venv
-env/
-venv/
 ENV/
 env.bak/
 venv.bak/
