@@ -1,0 +1,53 @@
+from utils.logger import log
+import os
+
+# Validates that the topic folder and required files exist
+def validate_topic_structure(topic: str):
+    log(f"📁 Validating topic structure for: {topic}")
+    path = os.path.join("data", topic)
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"Missing topic folder: {path}")
+
+# Generates the script or raw text content for the topic
+def generate_script(topic: str, mock: bool = False):
+    log(f"📝 Generating script for: {topic} | Mock: {mock}")
+    if not mock:
+        from core.generate_text import run
+        run(topic)
+
+# Validates facts using internal or external sources
+def validate_facts(topic: str, mock: bool = False):
+    log(f"🔍 Validating facts for: {topic} | Mock: {mock}")
+    if not mock:
+        from core.fact_check import run
+        run(topic)
+
+# Generates audio narration via ElevenLabs
+def generate_audio(topic: str, mock: bool = False):
+    log(f"🔊 Generating audio for: {topic} | Mock: {mock}")
+    if not mock:
+        from core.tts_generate import run
+        run(topic)
+
+# Generates AI visual scenes based on chapter prompts
+def generate_images(topic: str, mock: bool = False):
+    log(f"🖼 Generating images for: {topic} | Mock: {mock}")
+    if not mock:
+        from core.generate_images import run
+        run(topic)
+
+# Generates a styled PDF of the script
+def generate_pdf(topic: str):
+    log(f"📄 Generating PDF for: {topic}")
+    from core.generate_pdf import run
+    run(topic)
+
+# Generates Markdown output for listings (Etsy)
+def generate_markdown(topic: str):
+    log(f"📝 Generating markdown for: {topic}")
+    from core.generate_markdown import run
+    run(topic)
+
+# Displays or logs the final pipeline results
+def summarize_result(topic: str):
+    log(f"✅ Pipeline complete for topic: {topic}")
