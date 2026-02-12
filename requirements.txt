@@ -1,2 +1,3 @@
+pyyaml
 fpdf2
 fpdf~=1.7.2
