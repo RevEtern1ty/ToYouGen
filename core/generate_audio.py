@@ -4,13 +4,23 @@ import time
 from datetime import datetime, timezone
 from utils.logger import log
 
-# Synthesizes speech from text using ElevenLabs API (stub for now)
-def synthesize_with_elevenlabs(text: str) -> bytes:
-    """
-    Placeholder for ElevenLabs API call.
-    Would normally return MP3 binary data synthesized from input text.
-    """
-    return b"FAKE_AUDIO_DATA"
+# Minimum size (in bytes) for a valid audio file
+MIN_AUDIO_SIZE_BYTES = 100
+
+# Abstraction for TTS synthesis engine to allow easy provider extension
+class TTSEngine:
+    def synthesize(self, text: str) -> bytes:
+        raise NotImplementedError("TTS engine must implement 'synthesize' method")
+
+# ElevenLabs-specific implementation of the TTS engine
+class ElevenLabsEngine(TTSEngine):
+    def synthesize(self, text: str) -> bytes:
+        """
+        Placeholder for ElevenLabs API call.
+        Would normally return MP3 binary data synthesized from input text.
+        """
+        return b"FAKE_AUDIO_DATA"
+
 
 def save_metadata(topic: str, duration: float, chars: int, mock: bool):
     """
@@ -50,18 +60,22 @@ def run(topic: str, mock: bool = False):
         with open(input_path, "r", encoding="utf-8") as f:
             script_text = f.read()
 
-        # Generate fake or real audio depending on mock flag
+        # Generate audio (mock or real)
         if mock:
             log(f"🔹 Mock mode: generating dummy audio for {len(script_text)} characters")
             fake_audio = b"FAKE_MP3_CONTENT"
-            with open(output_path, "wb") as out:
-                out.write(fake_audio)
+            if len(fake_audio) < MIN_AUDIO_SIZE_BYTES:
+                raise ValueError("Generated mock audio is too small to be valid.")
+            audio_data = fake_audio
         else:
-            audio_data = synthesize_with_elevenlabs(script_text)
-            if not audio_data or len(audio_data) < 100:
+            engine = ElevenLabsEngine()
+            audio_data = engine.synthesize(script_text)
+            if not audio_data or len(audio_data) < MIN_AUDIO_SIZE_BYTES:
                 raise ValueError("No audio data returned or content too small.")
-            with open(output_path, "wb") as out:
-                out.write(audio_data)
+
+        # Write audio file
+        with open(output_path, "wb") as out:
+            out.write(audio_data)
 
         # Measure time and save metadata
         elapsed = time.time() - start_time
