@@ -9,8 +9,10 @@ def run(topic: str):
     """
     log(f"🔍 Starting fact-check for topic: {topic}")
     try:
-        context_path = os.path.join("data", topic, "context.txt")
-        facts_path = os.path.join("data", topic, "facts.yaml")
+        context_path = os.path.join("output", topic, "context.txt")
+        facts_path = os.path.join("output", topic, "facts.yaml")
+
+        os.makedirs(os.path.dirname(facts_path), exist_ok=True)
 
         if not os.path.exists(context_path):
             raise FileNotFoundError(f"Missing context file: {context_path}")
