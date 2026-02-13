@@ -12,7 +12,7 @@ def run(topic: str, mock: bool = False):
     log(f"🖋️ Starting script generation for: {topic} | Mock: {mock}")
 
     try:
-        facts_path = os.path.join("data", topic, "facts.yaml")
+        facts_path = os.path.join("output", topic, "facts.yaml")
         output_dir = os.path.join("output", topic)
         os.makedirs(output_dir, exist_ok=True)
 
