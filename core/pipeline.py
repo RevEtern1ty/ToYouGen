@@ -13,40 +13,40 @@ def generate_script(topic: str, mock: bool = False):
     log(f"📝 Generating script for: {topic} | Mock: {mock}")
     if not mock:
         from core.generate_text import run
-        run(topic)
+        run(topic, mock=mock)
 
 # Validates facts using internal or external sources
 def validate_facts(topic: str, mock: bool = False):
     log(f"🔍 Validating facts for: {topic} | Mock: {mock}")
     if not mock:
         from core.fact_check import run
-        run(topic)
+        run(topic, mock=mock)
 
 # Generates audio narration via ElevenLabs
 def generate_audio(topic: str, mock: bool = False):
     log(f"🔊 Generating audio for: {topic} | Mock: {mock}")
     if not mock:
         from core.tts_generate import run
-        run(topic)
+        run(topic, mock=mock)
 
 # Generates AI visual scenes based on chapter prompts
 def generate_images(topic: str, mock: bool = False):
     log(f"🖼 Generating images for: {topic} | Mock: {mock}")
     if not mock:
         from core.generate_images import run
-        run(topic)
+        run(topic, mock=mock)
 
 # Generates a styled PDF of the script
-def generate_pdf(topic: str):
-    log(f"📄 Generating PDF for: {topic}")
+def generate_pdf(topic: str, mock: bool = False):
+    log(f"📄 Generating PDF for: {topic} | Mock: {mock}")
     from core.generate_pdf import run
-    run(topic)
+    run(topic, mock=mock)
 
 # Generates Markdown output for listings (Etsy)
-def generate_markdown(topic: str):
-    log(f"📝 Generating markdown for: {topic}")
+def generate_markdown(topic: str, mock: bool = False):
+    log(f"📝 Generating markdown for: {topic} | Mock: {mock}")
     from core.generate_markdown import run
-    run(topic)
+    run(topic, mock=mock)
 
 # Displays or logs the final pipeline results
 def summarize_result(topic: str):
