@@ -18,6 +18,13 @@ def mock_image_gen(prompt: str) -> bytes:
     _ = prompt
     return b"FAKE_IMAGE_DATA"* 10
 
+def generate_image(prompt: str)-> bytes:
+    """
+      Real image generation entry point.
+      To be implemented with an external API (e.g. OpenAI, Stable Diffusion).
+      """
+    raise NotImplementedError("Real image generation not implemented")
+
 def save_metadata(topic: str, count: int, duration: float, mock: bool):
     """
     Saves image generation metadata to output/{topic}/images/image.json
@@ -44,7 +51,7 @@ def run(topic: str, mock: bool = False)-> None:
     Each image is saved as output/{topic}/images/image_##.png
     Metadata is saved to output/{topic}/images/image.json
     """
-    log(f"🖼️ Starting image generation for: {topic} | Mock: {mock}")
+    log(f"🖼️ Starting image generation | Topic={topic} | Mock={mock}")
 
     try:
         start = time.time()
@@ -80,14 +87,14 @@ def run(topic: str, mock: bool = False)-> None:
             if mock:
                 img_data = mock_image_gen(prompt)
                 if len(img_data) < MIN_IMAGE_SIZE_BYTES:
-                    raise ValueError("Generated mock image is too small to be valid.")
+                    raise ValueError("Mock image data is too small.")
             else:
-                img_data = mock_image_gen(prompt)  # Replace with actual image API
+                img_data = generate_image(prompt)
 
-            # Save image file
-            filename = f"image_{i+1:02}.png"
+            filename = f"image_{i + 1:02}.png"
             with open(os.path.join(output_dir, filename), "wb") as f:
                 f.write(img_data)
+
             image_count += 1
 
         # Record timing and write metadata
