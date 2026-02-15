@@ -16,7 +16,7 @@ def mock_image_gen(prompt: str) -> bytes:
     Intended as a mock/stub for a real image generation API (e.g., OpenAI, DALL·E).
     """
     _ = prompt
-    return b"FAKE_IMAGE_DATA"
+    return b"FAKE_IMAGE_DATA"* 10
 
 def save_metadata(topic: str, count: int, duration: float, mock: bool):
     """
@@ -30,6 +30,8 @@ def save_metadata(topic: str, count: int, duration: float, mock: bool):
         "timestamp": datetime.now(timezone.utc).isoformat()
     }
     out_path = os.path.join("output", topic, "images", "image.json")
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(metadata, f, indent=2)
 
@@ -59,6 +61,10 @@ def run(topic: str, mock: bool = False)-> None:
         # Read non-empty lines from script.txt
         with open(input_path, "r", encoding="utf-8") as f:
             lines = [line.strip() for line in f.readlines() if line.strip()]
+
+        # Validate input script not blank
+        if not lines:
+            raise ValueError("Script is empty, cannot generate images.")
 
         image_count = 0
 
