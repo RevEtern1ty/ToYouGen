@@ -2,12 +2,12 @@ import os
 import yaml
 from utils.logger import log
 
-def run(topic: str):
+def run(topic: str, mock: bool = False) -> None:
     """
     Main entry point for fact-checking logic. Loads context and verifies each fact.
     Generates a facts.yaml with validated facts.
     """
-    log(f"🔍 Starting fact-check for topic: {topic}")
+    log(f"🔍 Starting fact-check for topic: {topic}| Mock: {mock}")
     try:
         context_path = os.path.join("output", topic, "context.txt")
         facts_path = os.path.join("output", topic, "facts.yaml")
@@ -16,6 +16,9 @@ def run(topic: str):
 
         if not os.path.exists(context_path):
             raise FileNotFoundError(f"Missing context file: {context_path}")
+
+        if mock:
+            log("🧪 [FACT] Mock mode enabled — using simulated validation")
 
         with open(context_path, "r", encoding="utf-8") as f:
             context = f.read()
@@ -33,7 +36,8 @@ def run(topic: str):
         with open(facts_path, "w", encoding="utf-8") as f:
             yaml.dump(facts, f, allow_unicode=True)
 
-        log(f"✅ Facts saved to: {facts_path} (count={len(facts)})")
+        log(f"✅ [FACT] Facts saved | Path={facts_path} | Count={len(facts)}")
 
     except Exception as e:
-        log(f"❌ Error during fact-checking: {e}")
+        log(f"❌ [FACT] Fact-check failed: {e}")
+        raise

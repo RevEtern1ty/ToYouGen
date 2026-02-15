@@ -32,7 +32,7 @@ def save_metadata(topic: str, count: int, duration: float, mock: bool):
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(metadata, f, indent=2)
 
-def run(topic: str, mock: bool = False):
+def run(topic: str, mock: bool = False)-> None:
     """
     Reads script.txt for the given topic, and generates an image per line.
     - In mock mode: produces fake binary content for each image.
@@ -91,3 +91,4 @@ def run(topic: str, mock: bool = False):
 
     except Exception as e:
         log(f"❌ Error during image generation: {e}")
+        raise

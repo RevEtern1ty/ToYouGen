@@ -3,7 +3,7 @@ import time
 from utils.logger import log
 
 
-def run(topic: str, mock: bool = False):
+def run(topic: str, mock: bool = False)-> None:
     """
     Generate TTS audio for a topic.
 

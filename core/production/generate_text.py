@@ -3,7 +3,7 @@ import yaml
 from utils.logger import log
 from utils.openai_client import generate_script
 
-def run(topic: str, mock: bool = False):
+def run(topic: str, mock: bool = False)-> None:
     """
     Main entry point for script generation logic.
     Generates a script using validated facts from facts.yaml
@@ -18,6 +18,7 @@ def run(topic: str, mock: bool = False):
 
         if not os.path.exists(facts_path):
             raise FileNotFoundError(f"Missing facts file: {facts_path}")
+
 
         with open(facts_path, "r", encoding="utf-8") as f:
             facts = yaml.safe_load(f)
@@ -39,3 +40,4 @@ def run(topic: str, mock: bool = False):
 
     except Exception as e:
         log(f"❌ Error during script generation: {e}")
+        raise

@@ -2,7 +2,7 @@ import os
 from fpdf import FPDF
 from utils.logger import log
 
-def run(topic: str, mock: bool = False):
+def run(topic: str, mock: bool = False)-> None:
     """
     Generates a PDF from script.txt and saves to output/{topic}/script.pdf
 
@@ -41,3 +41,4 @@ def run(topic: str, mock: bool = False):
 
     except Exception as e:
         log(f"❌ Error during PDF generation: {e}")
+        raise

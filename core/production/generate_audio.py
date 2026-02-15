@@ -38,7 +38,7 @@ def save_metadata(topic: str, duration: float, chars: int, mock: bool):
         json.dump(metadata, f, indent=2)
 
 # Entry point for audio generation from topic script
-def run(topic: str, mock: bool = False):
+def run(topic: str, mock: bool = False)-> None:
     """
     Generates an audio file (MP3) from script.txt using ElevenLabs.
     Saves the result to output/{topic}/audio.mp3 and writes metadata to audio.json.
@@ -85,3 +85,4 @@ def run(topic: str, mock: bool = False):
 
     except Exception as e:
         log(f"❌ Error during audio generation: {e}")
+        raise
