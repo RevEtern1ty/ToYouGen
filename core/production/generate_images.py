@@ -15,6 +15,7 @@ def mock_image_gen(prompt: str) -> bytes:
     Generates dummy image data (simulated PNG byte content).
     Intended as a mock/stub for a real image generation API (e.g., OpenAI, DALL·E).
     """
+    _ = prompt
     return b"FAKE_IMAGE_DATA"
 
 def save_metadata(topic: str, count: int, duration: float, mock: bool):
