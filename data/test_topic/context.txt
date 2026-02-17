@@ -1,0 +1,3 @@
+The Sun is a star.
+The Earth orbits the Sun.
+The Moon orbits the Earth.

@@ -1,0 +1,2 @@
+class ToYouGenError(Exception):
+    pass
