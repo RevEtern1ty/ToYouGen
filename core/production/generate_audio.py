@@ -2,7 +2,10 @@ import os
 import json
 import time
 from datetime import datetime, timezone
+
 from utils.logger import log
+from exceptions.validation import ValidationError
+from exceptions.generation import GenerationError
 
 # Minimum size (in bytes) for a valid audio file
 MIN_AUDIO_SIZE_BYTES = 100
@@ -34,8 +37,12 @@ def save_metadata(topic: str, duration: float, chars: int, mock: bool):
         "timestamp": datetime.now(timezone.utc).isoformat()
     }
     out_path = os.path.join("output", topic, "audio.json")
-    with open(out_path, "w", encoding="utf-8") as f:
-        json.dump(metadata, f, indent=2)
+
+    try:
+        with open(out_path, "w", encoding="utf-8") as f:
+            json.dump(metadata, f, indent=2)
+    except OSError as e:
+        raise GenerationError(f"Failed to write audio metadata: {e}")
 
 # Entry point for audio generation from topic script
 def run(topic: str, mock: bool = False)-> None:
@@ -43,46 +50,54 @@ def run(topic: str, mock: bool = False)-> None:
     Generates an audio file (MP3) from script.txt using ElevenLabs.
     Saves the result to output/{topic}/audio.mp3 and writes metadata to audio.json.
     """
+
     log(f"🎷 Starting audio generation for: {topic} | Mock: {mock}")
 
+    # Define input/output paths
+    output_dir = os.path.join("output", topic)
+    script_path = os.path.join(output_dir, "script.txt")
+    audio_path = os.path.join(output_dir, "audio.mp3")
+
+
+    start_time = time.time()
+
+    # Check if script.txt exists
+    if not os.path.exists(script_path):
+        raise ValidationError(f"Missing script.txt for topic: {topic}")
+
+     # Read full script content
+    with open(script_path, "r", encoding="utf-8") as f:
+        script_text = f.read().strip()
+
+    if not script_text:
+        raise ValidationError("Script file is empty")
+
+    # Generate audio
     try:
-        start_time = time.time()
-
-        # Define input/output paths
-        input_path = os.path.join("output", topic, "script.txt")
-        output_path = os.path.join("output", topic, "audio.mp3")
-
-        # Check if script.txt exists
-        if not os.path.exists(input_path):
-            raise FileNotFoundError(f"Missing script.txt for topic: {topic}")
-
-        # Read full script content
-        with open(input_path, "r", encoding="utf-8") as f:
-            script_text = f.read()
-
-        # Generate audio (mock or real)
         if mock:
             log(f"🔹 Mock mode: generating dummy audio for {len(script_text)} characters")
-            fake_audio = b"FAKE_MP3_CONTENT"
+            fake_audio = b"FAKE_MP3_CONTENT"*10
             if len(fake_audio) < MIN_AUDIO_SIZE_BYTES:
-                raise ValueError("Generated mock audio is too small to be valid.")
+                raise GenerationError("Generated mock audio is too small to be valid.")
             audio_data = fake_audio
         else:
             engine = ElevenLabsEngine()
             audio_data = engine.synthesize(script_text)
-            if not audio_data or len(audio_data) < MIN_AUDIO_SIZE_BYTES:
-                raise ValueError("No audio data returned or content too small.")
-
-        # Write audio file
-        with open(output_path, "wb") as out:
-            out.write(audio_data)
-
-        # Measure time and save metadata
-        elapsed = time.time() - start_time
-        save_metadata(topic, duration=elapsed, chars=len(script_text), mock=mock)
-
-        log(f"✅ Audio saved to: {output_path} | Time: {elapsed:.2f}s")
 
     except Exception as e:
-        log(f"❌ Error during audio generation: {e}")
-        raise
+        raise GenerationError(f"TTS engine failed: {e}")
+
+    if not audio_data or len(audio_data) < MIN_AUDIO_SIZE_BYTES:
+        raise GenerationError("No audio data returned or content too small.")
+
+    try:
+        with open(audio_path, "wb") as f:
+            f.write(audio_data)
+    except OSError as e:
+        raise GenerationError(f"Failed to write audio file: {e}")
+
+    # Measure time and save metadata
+    elapsed = time.time() - start_time
+    save_metadata(topic, duration=elapsed, chars=len(script_text), mock=mock)
+
+    log(f"✅ Audio generated | Path={audio_path} | Time={elapsed:.2f}s")
