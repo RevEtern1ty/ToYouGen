@@ -11,7 +11,7 @@ def main():
         run(topic, mock=mock)
     except  ToYouGenError as e:
         log(f"❌ Pipeline failed: {e}")
-        sys.exit(2)
+        sys.exit(e.exit_code)
     except Exception as e:
         log(f"💥 Unexpected error: {e}")
         raise

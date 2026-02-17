@@ -1,4 +1,4 @@
 from .base import ToYouGenError
 
 class GenerationError(ToYouGenError):
-    pass
+    exit_code = 3

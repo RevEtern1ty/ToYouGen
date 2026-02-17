@@ -1,4 +1,4 @@
 from .base import ToYouGenError
 
 class ValidationError(ToYouGenError):
-    pass
+    exit_code = 2
