@@ -1,5 +1,6 @@
 from utils.logger import log
-from core.production import (generate_text,fact_check,generate_audio,generate_images,generate_pdf,generate_markdown,validate_topic)
+from core.production import (generate_text,fact_check,generate_audio,generate_images,
+                             generate_pdf,generate_markdown,validate_topic)
 
 def run(topic: str, mock: bool = False) -> None:
     """
