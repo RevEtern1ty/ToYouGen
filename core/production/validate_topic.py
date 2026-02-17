@@ -14,10 +14,14 @@ def run(topic: str) -> None:
     Raises ValidationError on failure.
     """
     log(f"📁 Validating topic structure | Topic={topic}")
+    log(f"📁 Checking required files: {', '.join(REQUIRED_FILES)}")
 
     topic_dir = os.path.join("data", topic)
     if not os.path.isdir(topic_dir):
         raise ValidationError(f"Topic folder not found: {topic_dir}")
+
+    if not topic.strip():
+        raise ValidationError("Topic name is empty")
 
     for filename in REQUIRED_FILES:
         path = os.path.join(topic_dir, filename)
