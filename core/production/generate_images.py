@@ -2,21 +2,23 @@ import os
 import time
 import json
 from datetime import datetime, timezone
+
 from utils.logger import log
+from exceptions.validation import ValidationError
+from exceptions.generation import GenerationError
 
 MIN_IMAGE_SIZE_BYTES = 64
-
 # Maximum number of images to generate (safety limit for large scripts)
 MAX_IMAGE_COUNT = 50
 
-# Placeholder image generation function (mocked)
+# Placeholder image generation function
 def mock_image_gen(prompt: str) -> bytes:
     """
     Generates dummy image data (simulated PNG byte content).
     Intended as a mock/stub for a real image generation API (e.g., OpenAI, DALL·E).
     """
-    _ = prompt
-    return b"FAKE_IMAGE_DATA"* 10
+    payload = f"FAKE_IMAGE:{len(prompt)}".encode("utf-8")
+    return payload * 10
 
 def generate_image(prompt: str)-> bytes:
     """
@@ -53,56 +55,65 @@ def run(topic: str, mock: bool = False)-> None:
     """
     log(f"🖼️ Starting image generation | Topic={topic} | Mock={mock}")
 
-    try:
-        start = time.time()
+    start = time.time()
 
-        # Resolve input (script) and output (image) paths
-        input_path = os.path.join("output", topic, "script.txt")
-        output_dir = os.path.join("output", topic, "images")
-        os.makedirs(output_dir, exist_ok=True)
+    # Resolve input (script) and output (image) paths
+    input_path = os.path.join("output", topic, "script.txt")
+    output_dir = os.path.join("output", topic, "images")
+    os.makedirs(output_dir, exist_ok=True)
 
-        # Validate input script presence
-        if not os.path.exists(input_path):
-            raise FileNotFoundError(f"Missing script.txt for topic: {topic}")
+    # Validate input topic name not empty
+    if not topic or not topic.strip():
+        raise ValidationError("Topic name is empty")
 
-        # Read non-empty lines from script.txt
-        with open(input_path, "r", encoding="utf-8") as f:
-            lines = [line.strip() for line in f.readlines() if line.strip()]
 
-        # Validate input script not blank
-        if not lines:
-            raise ValueError("Script is empty, cannot generate images.")
+     # Validate input script presence
+    if not os.path.exists(input_path):
+        raise FileNotFoundError(f"Missing script.txt for topic: {topic}")
 
-        image_count = 0
+    # Read non-empty lines from script.txt
+    with open(input_path, "r", encoding="utf-8") as f:
+        lines = [line.strip() for line in f.readlines() if line.strip()]
 
-        # Generate image for each line of script
-        for i, line in enumerate(lines):
-            if i >= MAX_IMAGE_COUNT:
-                log(f"⚠️ Reached image generation limit of {MAX_IMAGE_COUNT}, skipping the rest.")
-                break
+    # Validate input script not blank
+    if not lines:
+        raise ValueError("Script is empty, cannot generate images.")
 
-            prompt = line[:100]  # Limit prompt for safety in real APIs
+    image_count = 0
 
-            # Use mock or real generator
+    # Generate image for each line of script
+
+    for i, line in enumerate(lines):
+        if i >= MAX_IMAGE_COUNT:
+            log(f"⚠️ Reached image generation limit of {MAX_IMAGE_COUNT}, skipping the rest.")
+            break
+
+        prompt = line[:100]  # Limit prompt for safety in real APIs
+
+        # Use mock or real generator
+        try:
             if mock:
                 img_data = mock_image_gen(prompt)
-                if len(img_data) < MIN_IMAGE_SIZE_BYTES:
-                    raise ValueError("Mock image data is too small.")
             else:
                 img_data = generate_image(prompt)
+        except Exception as e:
+            raise GenerationError(f"Image generation failed at index {i}: {e}")
 
-            filename = f"image_{i + 1:02}.png"
-            with open(os.path.join(output_dir, filename), "wb") as f:
+        if not img_data or len(img_data) < MIN_IMAGE_SIZE_BYTES:
+            raise GenerationError(f"Generated image {i + 1} is invalid or too small")
+
+        filename = f"image_{i + 1:02}.png"
+        file_path = os.path.join(output_dir, filename)
+
+        try:
+            with open(file_path, "wb") as f:
                 f.write(img_data)
+        except OSError as e:
+            raise GenerationError(f"Failed to write image file {filename}: {e}")
 
-            image_count += 1
+        image_count += 1
 
-        # Record timing and write metadata
-        elapsed = time.time() - start
-        save_metadata(topic, count=image_count, duration=elapsed, mock=mock)
+    elapsed = time.time() - start
+    save_metadata(topic, count=image_count, duration=elapsed, mock=mock)
 
-        log(f"✅ {image_count} images saved to: {output_dir} | Time: {elapsed:.2f}s")
-
-    except Exception as e:
-        log(f"❌ Error during image generation: {e}")
-        raise
+    log(f"✅ [IMG] Generated {image_count} images | Time={elapsed:.2f}s")
