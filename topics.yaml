@@ -1,0 +1,9 @@
+test_topic:
+  title: "Test Topic"
+  niche: "history"
+  status: approved
+
+napoleon:
+  title: "Napoleon Bonaparte"
+  niche: "history"
+  status: draft
