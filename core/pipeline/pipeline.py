@@ -1,20 +1,94 @@
 from utils.logger import log
-from core.production import (generate_text,fact_check,generate_audio,generate_images,
-                             generate_pdf,generate_markdown,validate_topic)
+from exceptions.base import ToYouGenError
 
-def run(topic: str, mock: bool = False) -> None:
+from time import time
+from typing import Callable
+
+from core.pipeline.result import StepResult, PipelineResult
+from core.production import (generate_text,fact_check,generate_audio,generate_images,
+                             generate_pdf,generate_markdown,validate_topic,tts_generate)
+
+def run_step(name: str,fn: Callable[..., None],*,topic: str,
+              mock: bool,fail_fast: bool,result: PipelineResult,) -> None:
+
+    start = time()
+
+    try:
+        if name == "validate_topic":
+            fn(topic)
+        else:
+            fn(topic, mock=mock)
+
+        duration = time() - start
+        result.add(
+            StepResult(
+                name=name,
+                success=True,
+                duration_sec=duration,
+                message="done",
+            )
+        )
+        log(f"✅ Step OK | {name} | {duration:.2f}s")
+
+    except ToYouGenError as e:
+        duration = time() - start
+        result.add(
+            StepResult(
+                name=name,
+                success=False,
+                duration_sec=duration,
+                error=str(e),
+                message="controlled error",
+            )
+        )
+        log(f"❌ Step FAIL | {name} | {duration:.2f}s | {e}")
+        if fail_fast:
+            raise
+
+    except Exception as e:
+        duration = time() - start
+        result.add(
+            StepResult(
+                name=name,
+                success=False,
+                duration_sec=duration,
+                error=str(e),
+                message="unexpected error",
+            )
+        )
+        log(f"💥 Step CRASH | {name} | {duration:.2f}s | {e}")
+        if fail_fast:
+            raise
+
+
+def run(topic: str, mock: bool = False, *, fail_fast: bool = True) -> PipelineResult:
+    mode = "MOCK" if mock else "REAL"
+    pr = PipelineResult(topic=topic, mode=mode)
     """
     Main orchestration pipeline.
     Executes all generation steps in correct order.
     """
     log(f"🚀 Pipeline started | Topic={topic} | Mock={mock}")
 
-    validate_topic(topic)
-    fact_check(topic, mock=mock)
-    generate_text(topic, mock=mock)
-    generate_audio(topic, mock=mock)
-    generate_images(topic, mock=mock)
-    generate_pdf(topic, mock=mock)
-    generate_markdown(topic, mock=mock)
+    steps = [
+        ("validate_topic", validate_topic),
+        ("fact_check", fact_check),
+        ("generate_text", generate_text),
+        ("generate_audio", generate_audio),
+        ("tts_generate", tts_generate),
+        ("generate_images", generate_images),
+        ("generate_pdf", generate_pdf),
+        ("generate_markdown", generate_markdown),
+    ]
 
-    log(f"✅ Pipeline finished | Topic={topic}")
+    for name, fn in steps:
+        run_step(name,fn,topic=topic,mock=mock,fail_fast=fail_fast,result=pr,)
+
+    pr.finished_at = time()
+
+    log(f"✅ Pipeline finished | Success={pr.is_success()} | Total={pr.total_duration_sec():.2f}s")
+    for line in pr.summary_lines():
+        log(f"📌 {line}")
+
+    return pr
+
