@@ -1,9 +1,6 @@
-import os
-
 from utils.logger import log
+from core.paths import OUTPUT_DIR
 from exceptions.validation import ValidationError
-from exceptions.generation import GenerationError
-
 
 def run(topic: str, mock: bool = False) -> None:
     """
@@ -12,21 +9,21 @@ def run(topic: str, mock: bool = False) -> None:
     """
     log(f"📝 [MD] Generating markdown | Topic={topic} | Mock={mock}")
 
+    # Resolve topic output directory
+    topic_dir = OUTPUT_DIR / topic
+    script_path = topic_dir / "script.txt"
+    markdown_path = topic_dir / "script.md"
+
     # Validate topic name
     if not topic or not topic.strip():
         raise ValidationError("Topic name is empty")
 
-    output_dir = os.path.join("output", topic)
-    script_path = os.path.join(output_dir, "script.txt")
-    markdown_path = os.path.join(output_dir, "script.md")
-
     # Validate input file existence
-    if not os.path.exists(script_path):
+    if not script_path.exists():
         raise ValidationError(f"Missing script.txt for topic: {topic}")
 
     # Read script content
-    with open(script_path, "r", encoding="utf-8") as f:
-        script_text = f.read().strip()
+    script_text = script_path.read_text(encoding="utf-8").strip()
 
     if not script_text:
         raise ValidationError("Script file is empty, cannot generate markdown")
@@ -34,12 +31,8 @@ def run(topic: str, mock: bool = False) -> None:
     # Build markdown content
     markdown = build_markdown(topic, script_text)
 
-    # Write markdown output
-    try:
-        with open(markdown_path, "w", encoding="utf-8") as f:
-            f.write(markdown)
-    except OSError as e:
-        raise GenerationError(f"Failed to write markdown file: {e}")
+    # Save markdown
+    markdown_path.write_text(markdown, encoding="utf-8")
 
     log(f"✅ [MD] Markdown generated | Path={markdown_path}")
 
