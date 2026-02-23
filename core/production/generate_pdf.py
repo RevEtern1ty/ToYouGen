@@ -1,9 +1,8 @@
-import os
-
 from fpdf import FPDF
 from utils.logger import log
+from core.paths import OUTPUT_DIR
+
 from exceptions.validation import ValidationError
-from exceptions.generation import GenerationError
 
 def run(topic: str, mock: bool = False)-> None:
     """
@@ -13,21 +12,26 @@ def run(topic: str, mock: bool = False)-> None:
     """
     log(f"📄 [PDF] Generating PDF | Topic={topic} | Mock={mock}")
 
+    # Resolve topic output directory
+    topic_dir = OUTPUT_DIR / topic
+    script_path = topic_dir / "script.txt"
+    pdf_path = topic_dir / "script.pdf"
+
+    topic_dir.mkdir(parents=True, exist_ok=True)
+
     # Validate topic
     if not topic or not topic.strip():
         raise ValidationError("Topic name is empty")
 
-    output_dir = os.path.join("output", topic)
-    script_path = os.path.join(output_dir, "script.txt")
-    pdf_path = os.path.join(output_dir, "script.pdf")
-
     # Validate input existence
-    if not os.path.exists(script_path):
+    if not script_path.exists():
         raise ValidationError(f"Missing script.txt for topic: {topic}")
 
     # Read script
-    with open(script_path, "r", encoding="utf-8") as f:
-        lines = [line.strip() for line in f.readlines() if line.strip()]
+    lines = [
+        line.strip()
+        for line in script_path.read_text(encoding="utf-8").splitlines()
+        if line.strip()]
 
     if not lines:
         raise ValidationError("Script is empty, cannot generate PDF")
@@ -39,25 +43,20 @@ def run(topic: str, mock: bool = False)-> None:
         return
 
     # Real PDF generation
-    try:
-        generate_pdf(topic, lines, pdf_path)
-    except Exception as e:
-        raise GenerationError(f"PDF generation failed: {e}")
+    generate_pdf(topic, lines, pdf_path)
 
     log(f"✅ [PDF] PDF generated | Lines={len(lines)} | Path={pdf_path}")
 
 
-def generate_mock_pdf(path: str) -> None:
+def generate_mock_pdf(path) -> None:
     """
     Creates a minimal placeholder PDF file for mock mode.
     """
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "wb") as f:
-        f.write(
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(
             b"%PDF-1.4\n"
             b"% MOCK PDF FILE\n"
-            b"1 0 obj << /Type /Catalog >> endobj\n"
-        )
+            b"1 0 obj << /Type /Catalog >> endobj\n")
 
 
 def generate_pdf(topic: str, lines: list[str], output_path: str) -> None:
@@ -79,4 +78,4 @@ def generate_pdf(topic: str, lines: list[str], output_path: str) -> None:
         pdf.multi_cell(0, 8, line)
         pdf.ln(1)
 
-    pdf.output(output_path)
+    pdf.output(str(output_path))
