@@ -1,11 +1,12 @@
-import os
-
-from utils.logger import log
+from  utils.logger import log
+from core.paths import DATA_DIR
 from exceptions.validation import ValidationError
 
 
 REQUIRED_FILES = [
     "topic.yaml",
+    "context.txt",
+    "config.yaml",
 ]
 
 def run(topic: str) -> None:
@@ -14,18 +15,20 @@ def run(topic: str) -> None:
     Raises ValidationError on failure.
     """
     log(f"📁 Validating topic structure | Topic={topic}")
-    log(f"📁 Checking required files: {', '.join(REQUIRED_FILES)}")
 
-    topic_dir = os.path.join("data", topic)
-    if not os.path.isdir(topic_dir):
-        raise ValidationError(f"Topic folder not found: {topic_dir}")
+    topic_dir = DATA_DIR / topic
 
-    if not topic.strip():
+    if not topic or not topic.strip():
         raise ValidationError("Topic name is empty")
 
+    if not topic_dir.exists():
+        raise ValidationError(f"Topic folder not found: {topic_dir}")
+
+    log(f"📄 Checking required files: {', '.join(REQUIRED_FILES)}")
+
     for filename in REQUIRED_FILES:
-        path = os.path.join(topic_dir, filename)
-        if not os.path.exists(path):
+        path = topic_dir / filename
+        if not path.exists():
             raise ValidationError(f"Missing required file: {path}")
 
     log(f"✅ Topic structure valid | Topic={topic}")
