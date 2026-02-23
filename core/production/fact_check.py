@@ -1,7 +1,7 @@
 import yaml
 
 from utils.logger import log
-from core.paths import OUTPUT_DIR
+from core.paths import OUTPUT_DIR,DATA_DIR
 from exceptions.validation import ValidationError
 
 def run(topic: str, mock: bool = False) -> None:
@@ -11,13 +11,10 @@ def run(topic: str, mock: bool = False) -> None:
     """
     log(f"🔍 Starting fact-check for topic: {topic}| Mock: {mock}")
 
-    # Resolve topic output directory
-    topic_dir = OUTPUT_DIR / topic
-    context_path = topic_dir / "context.txt"
-    facts_path = topic_dir / "facts.yaml"
 
-    # Ensure output directory exists
-    topic_dir.mkdir(parents=True, exist_ok=True)
+    # Resolve input
+    topic_input_dir = DATA_DIR / topic
+    context_path = topic_input_dir / "context.txt"
 
     # Validate input existence
     if not context_path.exists():
@@ -27,6 +24,12 @@ def run(topic: str, mock: bool = False) -> None:
     context = context_path.read_text(encoding="utf-8").strip()
     if not context:
         raise ValidationError("Context file is empty")
+
+    # Resolve topic output directory
+    topic_dir = OUTPUT_DIR / topic
+    facts_path = topic_dir / "facts.yaml"
+
+    topic_dir.mkdir(parents=True, exist_ok=True)
 
     # Extract factual statements and build objects
     sentences = [s.strip() for s in context.split(".") if s.strip()]
