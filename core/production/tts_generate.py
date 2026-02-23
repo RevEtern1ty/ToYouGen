@@ -1,24 +1,28 @@
-import os
 import time
 import json
 from datetime import datetime, timezone
 
 from utils.logger import log
+from core.paths import OUTPUT_DIR
 from exceptions.validation import ValidationError
 from exceptions.generation import GenerationError
 
-MIN_AUDIO_SIZE_BYTES = 64
+# Minimum size (in bytes) for a valid audio file
+MIN_AUDIO_SIZE_BYTES = 100
 
-def save_metadata(topic: str, duration: float, size: int, mock: bool) -> None:
-    metadata = {
-        "duration_sec": round(duration, 2),
-        "size_bytes": size,
-        "mock": mock,
-        "timestamp": datetime.now(timezone.utc).isoformat()}
+# Abstraction for TTS synthesis engine to allow easy provider extension
+class TTSEngine:
+    def synthesize(self, text: str) -> bytes:
+        raise NotImplementedError("TTS engine must implement 'synthesize' method")
 
-    path = os.path.join("output", topic, "audio.json")
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(metadata, f, indent=2)
+# ElevenLabs-specific implementation of the TTS engine
+class ElevenLabsEngine(TTSEngine):
+    def synthesize(self, text: str) -> bytes:
+        """
+        Placeholder for ElevenLabs API call.
+        Would normally return MP3 binary data synthesized from input text.
+        """
+        return b"FAKE_AUDIO_DATA"*10
 
 
 def run(topic: str, mock: bool = False)-> None:
@@ -31,45 +35,46 @@ def run(topic: str, mock: bool = False)-> None:
     """
     log(f"🔊 [TTS] Start audio generation | Topic={topic} | Mock={mock}")
 
-    output_dir = os.path.join("output", topic)
-    script_path = os.path.join(output_dir, "script.txt")
-    audio_path = os.path.join(output_dir, "audio.mp3")
+    # Resolve topic output directory
+    topic_dir = OUTPUT_DIR / topic
+    script_path = topic_dir / "script.txt"
+    audio_path = topic_dir / "audio.mp3"
+    meta_path = topic_dir / "audio.json"
 
-    if not os.path.exists(script_path):
+    topic_dir.mkdir(parents=True, exist_ok=True)
+
+    # Validate input
+    if not script_path.exists():
         raise ValidationError(f"Script not found: {script_path}")
 
-    os.makedirs(output_dir, exist_ok=True)
+    script_text = script_path.read_text(encoding="utf-8").strip()
+    if not script_text:
+        raise ValidationError("Script file is empty")
 
+    # Generate audio
     start = time.time()
 
-    try:
-        if mock:
-            log("🧪 [TTS] Mock mode enabled")
-
-            time.sleep(0.3)
-            audio_data = b"MOCK_AUDIO_DATA" * 50
-
-        else:
-            raise GenerationError("Real TTS generation is not implemented yet")
-
-    except Exception as e:
-        raise GenerationError(f"TTS generation failed: {e}")
+    if mock:
+        audio_data = b"MOCK_AUDIO_DATA" * 50
+    else:
+        raise GenerationError("Real TTS generation is not implemented")
 
     if not audio_data or len(audio_data) < MIN_AUDIO_SIZE_BYTES:
-        raise GenerationError("Generated audio is too small to be valid")
+        raise GenerationError("Generated audio is invalid or too small")
 
-    try:
-        with open(audio_path, "wb") as f:
-            f.write(audio_data)
-    except OSError as e:
-        raise GenerationError(f"Failed to write audio file: {e}")
+    # Save audio
+    audio_path.write_bytes(audio_data)
 
     elapsed = time.time() - start
-    size = os.path.getsize(audio_path)
 
-    if size < MIN_AUDIO_SIZE_BYTES:
-        raise ValueError("Generated audio file is too small to be valid")
+    # Save metadata
+    metadata = {
+        "duration_sec": round(elapsed, 2),
+        "char_count": len(script_text),
+        "size_bytes": audio_path.stat().st_size,
+        "mock": mock,
+        "timestamp": datetime.now(timezone.utc).isoformat(),}
 
-    save_metadata(topic, duration=elapsed, size=size, mock=mock)
+    meta_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
 
     log(f"✅ [TTS] Audio generated | Path={audio_path} | Time={elapsed:.2f}s")
