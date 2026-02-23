@@ -5,7 +5,7 @@ from time import time
 from typing import Callable
 
 from core.pipeline.result import StepResult, PipelineResult
-from core.production import (generate_text,fact_check,generate_audio,generate_images,
+from core.production import (generate_text,fact_check,generate_images,
                              generate_pdf,generate_markdown,validate_topic,tts_generate)
 
 def run_step(name: str,fn: Callable[..., None],*,topic: str,
@@ -74,12 +74,10 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True) -> PipelineRe
         ("validate_topic", validate_topic),
         ("fact_check", fact_check),
         ("generate_text", generate_text),
-        ("generate_audio", generate_audio),
         ("tts_generate", tts_generate),
         ("generate_images", generate_images),
         ("generate_pdf", generate_pdf),
-        ("generate_markdown", generate_markdown),
-    ]
+        ("generate_markdown", generate_markdown),]
 
     for name, fn in steps:
         run_step(name,fn,topic=topic,mock=mock,fail_fast=fail_fast,result=pr,)
