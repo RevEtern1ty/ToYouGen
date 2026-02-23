@@ -1,15 +1,24 @@
 from core.pipeline.pipeline import run
 from exceptions.base import ToYouGenError
 from utils.logger import log
+from utils.topic_indexer import load_topics
 
 import sys
 import argparse
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run ToYouGen pipeline")
+    parser = argparse.ArgumentParser(description="ToYouGen CLI")
     parser.add_argument(
         "topic",
+        nargs="?",
         help="Topic id from data/<topic>")
+
+    parser.add_argument(
+        "--list",
+        action="store_true",
+        help="List available topics",
+    )
+
     parser.add_argument(
         "--mock",
         action="store_true",
@@ -20,6 +29,25 @@ def main() -> None:
         help="Stop pipeline on first error")
 
     args = parser.parse_args()
+
+    #List mode
+    if args.list:
+        topics = load_topics()
+        if not topics:
+            log("No topics found.")
+            sys.exit(0)
+
+        log("Available topics:")
+        for topic_id, meta in topics.items():
+            status = meta.get("status", "unknown")
+            title = meta.get("title", "")
+            log(f"- {topic_id:<12} [{status:<8}] {title}")
+        sys.exit(0)
+
+    # Run Mode
+    if not args.topic:
+        log("❌ Topic is required (or use --list)")
+        sys.exit(2)
 
     try:
         pr = run(
