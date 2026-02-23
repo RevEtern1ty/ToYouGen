@@ -1,7 +1,7 @@
-import os
 import yaml
 
 from utils.logger import log
+from core.paths import OUTPUT_DIR
 from utils.openai_client import generate_script
 from exceptions.validation import ValidationError
 from exceptions.generation import GenerationError
@@ -14,59 +14,49 @@ def run(topic: str, mock: bool = False)-> None:
     """
     log(f"🖋️ [TEXT] Generating script | Topic={topic} | Mock={mock}")
 
-    output_dir = os.path.join("output", topic)
-    facts_path = os.path.join(output_dir, "facts.yaml")
-    script_path = os.path.join(output_dir, "script.txt")
+    # Resolve topic output directory
+    topic_dir = OUTPUT_DIR / topic
+    facts_path = topic_dir / "facts.yaml"
+    script_path = topic_dir / "script.txt"
 
-    # Validation
+    # Ensure output directory exists
+    topic_dir.mkdir(parents=True, exist_ok=True)
+
+    # Validate topic input
     if not topic or not topic.strip():
         raise ValidationError("Topic name is empty")
 
-    if not os.path.exists(facts_path):
+    # Validate facts existence
+    if not facts_path.exists():
         raise ValidationError (f"Missing facts file: {facts_path}")
 
 
    # Loading & Validation facts
-    try:
-        with open(facts_path, "r", encoding="utf-8") as f:
-            facts = yaml.safe_load(f)
-    except Exception as e:
-        raise ValidationError(f"Failed to read facts.yaml: {e}")
-
+    facts = yaml.safe_load(facts_path.read_text(encoding="utf-8"))
     if not isinstance(facts, list):
-        raise ValidationError("facts.yaml must contain a list of facts")
+        raise ValidationError("facts.yaml must contain a list")
 
+    # Extract verified fact texts
     verified_facts = [
-        fact.get("text")
+        fact["text"]
         for fact in facts
-        if isinstance(fact, dict) and fact.get("verified") and fact.get("text")
-    ]
+        if isinstance(fact, dict)
+        and fact.get("verified") is True
+        and fact.get("text")]
 
     if not verified_facts:
-        raise ValidationError("No verified facts found to generate script")
+        raise ValidationError("No verified facts found")
 
     #Generate script
-    try:
-        if mock:
-            log(f"🧪 [TEXT] Mock mode enabled | Facts={len(verified_facts)}")
-            script = "\n".join(
-                f"Scene {i + 1}: {fact}"
-                for i, fact in enumerate(verified_facts)
-            )
-        else:
-            script = generate_script(verified_facts)
-    except Exception as e:
-        raise GenerationError(f"Script generation failed: {e}")
+    script = (
+        "\n".join(f"Scene {i + 1}: {text}" for i, text in enumerate(verified_facts))
+        if mock
+        else generate_script(verified_facts))
 
     if not script or not script.strip():
         raise GenerationError("Generated script is empty")
 
     #Save result
-    try:
-        os.makedirs(output_dir, exist_ok=True)
-        with open(script_path, "w", encoding="utf-8") as f:
-            f.write(script)
-    except OSError as e:
-        raise GenerationError(f"Failed to write script file: {e}")
+    script_path.write_text(script, encoding="utf-8")
 
     log(f"✅ [TEXT] Script generated | Path={script_path} | Lines={len(script.splitlines())}")
