@@ -4,7 +4,7 @@ from core.paths import OUTPUT_DIR
 
 from exceptions.validation import ValidationError
 
-def run(topic: str, mock: bool = False)-> None:
+def run(topic: str, mock: bool = False)-> dict:
     """
     Generates a PDF from script.txt and saves to output/{topic}/script.pdf
 
@@ -40,12 +40,18 @@ def run(topic: str, mock: bool = False)-> None:
     if mock:
         generate_mock_pdf(pdf_path)
         log(f"⚠️ [PDF][MOCK] Placeholder PDF created | Lines={len(lines)}")
-        return
+
 
     # Real PDF generation
     generate_pdf(topic, lines, pdf_path)
 
     log(f"✅ [PDF] PDF generated | Lines={len(lines)} | Path={pdf_path}")
+
+    return {
+        "input_script": str(script_path),
+        "pdf_path": str(pdf_path),
+        "lines": len(lines),
+        "mock": mock,}
 
 
 def generate_mock_pdf(path) -> None:

@@ -2,7 +2,7 @@ from utils.logger import log
 from core.paths import OUTPUT_DIR
 from exceptions.validation import ValidationError
 
-def run(topic: str, mock: bool = False) -> None:
+def run(topic: str, mock: bool = False) -> dict:
     """
     Markdown generation step.
     Converts script.txt into a basic Markdown document.
@@ -35,6 +35,12 @@ def run(topic: str, mock: bool = False) -> None:
     markdown_path.write_text(markdown, encoding="utf-8")
 
     log(f"✅ [MD] Markdown generated | Path={markdown_path}")
+
+    return {
+        "input_script": str(script_path),
+        "markdown_path": str(markdown_path),
+        "lines": len(script_text.splitlines()),
+        "mock": mock,}
 
 
 def build_markdown(topic: str, script: str) -> str:

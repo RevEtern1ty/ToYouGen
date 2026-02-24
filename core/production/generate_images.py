@@ -27,7 +27,7 @@ def generate_image(prompt: str)-> bytes:
       """
     raise NotImplementedError("Real image generation not implemented")
 
-def run(topic: str, mock: bool = False)-> None:
+def run(topic: str, mock: bool = False)-> dict:
     """
     Reads script.txt for the given topic, and generates an image per line.
     - In mock mode: produces fake binary content for each image.
@@ -100,3 +100,10 @@ def run(topic: str, mock: bool = False)-> None:
     meta_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
 
     log(f"✅ [IMG] Generated {image_count} images | Time={elapsed:.2f}s")
+
+    return {
+        "script_path": str(script_path),
+        "images_dir": str(images_dir),
+        "images_count": image_count,
+        "metadata_path": str(meta_path),
+        "mock": mock,}

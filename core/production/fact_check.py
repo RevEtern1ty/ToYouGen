@@ -4,7 +4,7 @@ from utils.logger import log
 from core.paths import OUTPUT_DIR,DATA_DIR
 from exceptions.validation import ValidationError
 
-def run(topic: str, mock: bool = False) -> None:
+def run(topic: str, mock: bool = False) -> dict:
     """
     Main entry point for fact-checking logic. Loads context and verifies each fact.
     Generates a facts.yaml with validated facts.
@@ -42,3 +42,7 @@ def run(topic: str, mock: bool = False) -> None:
     facts_path.write_text(yaml.dump(facts, allow_unicode=True), encoding="utf-8")
 
     log(f"✅ Fact-check completed | Facts={len(facts)} | Path={facts_path}")
+
+    return {
+        "facts_path": str(facts_path),
+        "facts_count": len(facts),}

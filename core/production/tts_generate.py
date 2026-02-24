@@ -25,7 +25,7 @@ class ElevenLabsEngine(TTSEngine):
         return b"FAKE_AUDIO_DATA"*10
 
 
-def run(topic: str, mock: bool = False)-> None:
+def run(topic: str, mock: bool = False)-> dict:
     """
     Generate TTS audio for a topic.
 
@@ -78,3 +78,12 @@ def run(topic: str, mock: bool = False)-> None:
     meta_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
 
     log(f"✅ [TTS] Audio generated | Path={audio_path} | Time={elapsed:.2f}s")
+
+    return {
+        "script_path": str(script_path),
+        "audio_path": str(audio_path),
+        "audio_meta_path": str(meta_path),
+        "audio_size_bytes": audio_path.stat().st_size,
+        "char_count": len(script_text),
+        "duration_sec": round(elapsed, 2),
+        "mock": mock,}

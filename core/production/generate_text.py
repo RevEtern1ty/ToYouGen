@@ -6,7 +6,7 @@ from utils.openai_client import generate_script
 from exceptions.validation import ValidationError
 from exceptions.generation import GenerationError
 
-def run(topic: str, mock: bool = False)-> None:
+def run(topic: str, mock: bool = False)->  dict:
     """
     Main entry point for script generation logic.
     Generates a script using validated facts from facts.yaml
@@ -60,3 +60,10 @@ def run(topic: str, mock: bool = False)-> None:
     script_path.write_text(script, encoding="utf-8")
 
     log(f"✅ [TEXT] Script generated | Path={script_path} | Lines={len(script.splitlines())}")
+
+    return {
+        "facts_path": str(facts_path),
+        "script_path": str(script_path),
+        "script_lines": len(script.splitlines()),
+        "facts_used": len(verified_facts),
+        "mock": mock,}

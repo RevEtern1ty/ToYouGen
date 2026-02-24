@@ -9,7 +9,7 @@ REQUIRED_FILES = [
     "config.yaml",
 ]
 
-def run(topic: str) -> None:
+def run(topic: str) -> dict:
     """
     Validates that topic structure and required files exist.
     Raises ValidationError on failure.
@@ -26,9 +26,16 @@ def run(topic: str) -> None:
 
     log(f"📄 Checking required files: {', '.join(REQUIRED_FILES)}")
 
+    validated = []
     for filename in REQUIRED_FILES:
         path = topic_dir / filename
         if not path.exists():
             raise ValidationError(f"Missing required file: {path}")
+        validated.append(str(path))
 
     log(f"✅ Topic structure valid | Topic={topic}")
+
+    return {
+        "topic_dir": str(topic_dir),
+        "required_files": REQUIRED_FILES,
+        "validated_files": validated,}

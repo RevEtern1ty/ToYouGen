@@ -8,26 +8,26 @@ from core.pipeline.result import StepResult, PipelineResult
 from core.production import (generate_text,fact_check,generate_images,
                              generate_pdf,generate_markdown,validate_topic,tts_generate)
 
-def run_step(name: str,fn: Callable[..., None],*,topic: str,
+def run_step(name: str,fn: Callable[..., dict | None],*,topic: str,
               mock: bool,fail_fast: bool,result: PipelineResult,) -> None:
 
     start = time()
 
     try:
         if name == "validate_topic":
-            fn(topic)
+            artifacts = fn(topic) or {}
         else:
-            fn(topic, mock=mock)
+            artifacts = fn(topic, mock=mock) or {}
+
 
         duration = time() - start
+
         result.add(
             StepResult(
                 name=name,
                 success=True,
                 duration_sec=duration,
-                message="done",
-            )
-        )
+                message="done",artifacts=artifacts,))
         log(f"✅ Step OK | {name} | {duration:.2f}s")
 
     except ToYouGenError as e:
