@@ -15,10 +15,7 @@ def run_step(name: str,fn: Callable[..., dict | None],*,topic: str,
     start = time()
 
     try:
-        if name == "validate_topic":
-            artifacts = fn(topic) or {}
-        else:
-            artifacts = fn(topic, mock=mock) or {}
+        artifacts = fn(topic, mock=mock) or {}
 
 
         duration = time() - start
