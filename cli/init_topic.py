@@ -1,7 +1,9 @@
 import argparse
 import re
-from pathlib import Path
+import yaml
 
+from pathlib import Path
+from utils.topic_indexer import TOPICS_FILE, ALLOWED_STATUSES
 from core.paths import DATA_DIR
 from exceptions.validation import ValidationError
 from utils.logger import log
@@ -65,10 +67,66 @@ def write_text_file(path: Path, content: str, *, overwrite: bool) -> None:
         raise ValidationError(f"File already exists: {path}")
     path.write_text(content, encoding="utf-8")
 
-
-def init_topic(topic_raw: str, *, title: str | None = None, overwrite: bool = False) -> Path:
+def load_topics_registry() -> dict:
     """
-    Create initial topic structure in data/<topic>/:
+    Load topics from project-level topics.yaml.
+    This file acts as a global registry for all topics..
+    """
+    if not TOPICS_FILE.exists():
+        return {}
+
+    data = yaml.safe_load(TOPICS_FILE.read_text(encoding="utf-8"))
+    return data or {}
+
+
+def save_topics_registry(topics: dict) -> None:
+    """
+    Save topics into project-level topics.yaml.
+    """
+    TOPICS_FILE.write_text(
+        yaml.safe_dump(topics, sort_keys=True, allow_unicode=True),
+        encoding="utf-8",
+    )
+
+
+def register_topic_in_registry(topic_id: str,*,title: str,status: str,
+    niche: str | None = None,overwrite: bool = False,) -> None:
+    """
+    Register or update topic metadata in topics.yaml.
+
+    This registry is used by CLI commands to:
+    - list available topics
+    - track topic lifecycle (draft / approved / ready)
+    - prevent accidental execution of incomplete topics
+    """
+
+    if status not in ALLOWED_STATUSES:
+        raise ValidationError(f"Invalid status '{status}'. Allowed: {sorted(ALLOWED_STATUSES)}")
+
+    topics = load_topics_registry()
+
+    if topic_id in topics and not overwrite:
+        raise ValidationError(f"Topic already registered in topics.yaml: {topic_id} (use --overwrite)")
+
+    entry = {
+        "title": title,
+        "status": status,
+    }
+    if niche:
+        entry["niche"] = niche
+
+    topics[topic_id] = entry
+    save_topics_registry(topics)
+
+
+def init_topic(topic_raw: str,*,title: str | None = None,status: str = "draft",
+    niche: str | None = None,overwrite: bool = False,) -> Path:
+    """
+       Create initial topic structure in data/<topic>/ and
+    register the topic in the global topics registry.
+
+        This is the entry point for creating new topics.
+
       - topic.yaml
       - config.yaml
       - context.txt
@@ -92,7 +150,17 @@ def init_topic(topic_raw: str, *, title: str | None = None, overwrite: bool = Fa
     context_text = DEFAULT_CONTEXT.get(topic_id, DEFAULT_CONTEXT["default"])
     write_text_file(topic_dir / "context.txt", context_text, overwrite=overwrite)
 
+    register_topic_in_registry(
+        topic_id,
+        title=resolved_title,
+        status=status,
+        niche=niche,
+        overwrite=overwrite,
+    )
+
+
     log(f"✅ Topic initialized | topic={topic_id} | dir={topic_dir}")
+    log(f"🗂️ Registry updated | topics.yaml -> {topic_id} [{status}]")
     return topic_dir
 
 
@@ -100,11 +168,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Initialize a topic in data/<topic>/")
     parser.add_argument("topic", help="Topic id (folder name)")
     parser.add_argument("--title", default=None, help="Human readable title")
+    parser.add_argument("--status", default="draft", help="Topic status for topics.yaml (draft/approved/ready/...)")
+    parser.add_argument("--niche", default=None, help="Optional topic niche/category (e.g. history, science)")
     parser.add_argument("--overwrite", action="store_true", help="Overwrite existing files")
     args = parser.parse_args()
 
-    init_topic(args.topic, title=args.title, overwrite=args.overwrite)
-
+    init_topic(args.topic, title=args.title,status=args.status,
+        niche=args.niche, overwrite=args.overwrite)
 
 if __name__ == "__main__":
     main()
