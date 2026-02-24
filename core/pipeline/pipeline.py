@@ -3,6 +3,7 @@ from exceptions.base import ToYouGenError
 
 from time import time
 from typing import Callable
+from core.paths import OUTPUT_DIR
 
 from core.pipeline.result import StepResult, PipelineResult
 from core.production import (generate_text,fact_check,generate_images,
@@ -83,6 +84,9 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True) -> PipelineRe
         run_step(name,fn,topic=topic,mock=mock,fail_fast=fail_fast,result=pr,)
 
     pr.finished_at = time()
+
+    result_path = pr.save(OUTPUT_DIR / topic)
+    log(f"📦 Pipeline result saved | Path={result_path}")
 
     log(f"✅ Pipeline finished | Success={pr.is_success()} | Total={pr.total_duration_sec():.2f}s")
     for line in pr.summary_lines():

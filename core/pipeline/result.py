@@ -3,6 +3,8 @@ from typing import Optional
 from typing import List
 from typing import Dict
 from time import time
+from pathlib import Path
+import json
 
 @dataclass
 class StepResult:
@@ -46,3 +48,34 @@ class PipelineResult:
             status = "OK" if s.success else "FAIL"
             lines.append(f"{status:4} | {s.name:18} | {s.duration_sec:.2f}s | {s.message or ''}".rstrip())
         return lines
+
+    def to_dict(self) -> dict:
+        return {
+            "topic": self.topic,
+            "mode": self.mode,
+            "started_at": self.started_at,
+            "finished_at": self.finished_at,
+            "total_duration_sec": self.total_duration_sec(),
+            "success": self.is_success(),
+            "steps": [
+                {
+                    "name": s.name,
+                    "success": s.success,
+                    "duration_sec": s.duration_sec,
+                    "message": s.message,
+                    "error": s.error,
+                    "artifacts": s.artifacts,
+                }
+                for s in self.steps
+            ],
+        }
+
+    def save(self, output_dir: Path) -> Path:
+        output_dir.mkdir(parents=True, exist_ok=True)
+        path = output_dir / "pipeline_result.json"
+
+        path.write_text(
+            json.dumps(self.to_dict(), indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        return path
