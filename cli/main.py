@@ -38,10 +38,8 @@ def main() -> None:
             sys.exit(0)
 
         log("Available topics:")
-        for topic_id, meta in topics.items():
-            status = meta.get("status", "unknown")
-            title = meta.get("title", "")
-            log(f"- {topic_id:<12} [{status:<8}] {title}")
+        for topic_id, entry in topics.items():
+            log(f"- {topic_id:<12} [{entry.status:<8}] {entry.title}")
         sys.exit(0)
 
     # Run Mode
