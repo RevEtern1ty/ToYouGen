@@ -1,7 +1,7 @@
 from core.pipeline.pipeline import run
 from exceptions.base import ToYouGenError
 from utils.logger import log
-from utils.topic_indexer import load_topics
+from core.topic_registry import list_topics
 
 import sys
 import argparse
@@ -32,7 +32,7 @@ def main() -> None:
 
     #List mode
     if args.list:
-        topics = load_topics()
+        topics = list_topics()
         if not topics:
             log("No topics found.")
             sys.exit(0)

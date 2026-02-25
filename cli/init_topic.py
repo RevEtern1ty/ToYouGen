@@ -1,9 +1,8 @@
 import argparse
 import re
-import yaml
 
 from pathlib import Path
-from utils.topic_indexer import TOPICS_FILE, ALLOWED_STATUSES
+from core.topic_registry import register_topic
 from core.paths import DATA_DIR
 from exceptions.validation import ValidationError
 from utils.logger import log
@@ -58,67 +57,6 @@ def slugify(raw: str) -> str:
 
     return text
 
-
-def write_text_file(path: Path, content: str, *, overwrite: bool) -> None:
-    """
-    Write a text file. If overwrite=False and file exists -> fail.
-    """
-    if path.exists() and not overwrite:
-        raise ValidationError(f"File already exists: {path}")
-    path.write_text(content, encoding="utf-8")
-
-def load_topics_registry() -> dict:
-    """
-    Load topics from project-level topics.yaml.
-    This file acts as a global registry for all topics..
-    """
-    if not TOPICS_FILE.exists():
-        return {}
-
-    data = yaml.safe_load(TOPICS_FILE.read_text(encoding="utf-8"))
-    return data or {}
-
-
-def save_topics_registry(topics: dict) -> None:
-    """
-    Save topics into project-level topics.yaml.
-    """
-    TOPICS_FILE.write_text(
-        yaml.safe_dump(topics, sort_keys=True, allow_unicode=True),
-        encoding="utf-8",
-    )
-
-
-def register_topic_in_registry(topic_id: str,*,title: str,status: str,
-    niche: str | None = None,overwrite: bool = False,) -> None:
-    """
-    Register or update topic metadata in topics.yaml.
-
-    This registry is used by CLI commands to:
-    - list available topics
-    - track topic lifecycle (draft / approved / ready)
-    - prevent accidental execution of incomplete topics
-    """
-
-    if status not in ALLOWED_STATUSES:
-        raise ValidationError(f"Invalid status '{status}'. Allowed: {sorted(ALLOWED_STATUSES)}")
-
-    topics = load_topics_registry()
-
-    if topic_id in topics and not overwrite:
-        raise ValidationError(f"Topic already registered in topics.yaml: {topic_id} (use --overwrite)")
-
-    entry = {
-        "title": title,
-        "status": status,
-    }
-    if niche:
-        entry["niche"] = niche
-
-    topics[topic_id] = entry
-    save_topics_registry(topics)
-
-
 def init_topic(topic_raw: str,*,title: str | None = None,status: str = "draft",
     niche: str | None = None,overwrite: bool = False,) -> Path:
     """
@@ -141,16 +79,15 @@ def init_topic(topic_raw: str,*,title: str | None = None,status: str = "draft",
 
     resolved_title = title or topic_id.replace("_", " ").title()
 
-    write_text_file(
-        topic_dir / "topic.yaml",
-        TOPIC_YAML_TEMPLATE.format(topic_id=topic_id, title=resolved_title),
-        overwrite=overwrite,)
+    (topic_dir / "topic.yaml").write_text(
+        f"id: {topic_id}\ntitle: {resolved_title}\nstatus: {status}\n",
+        encoding="utf-8",)
+    (topic_dir / "config.yaml").write_text("language: en\n", encoding="utf-8")
+    (topic_dir / "context.txt").write_text(
+        DEFAULT_CONTEXT["default"],
+        encoding="utf-8",)
 
-    write_text_file(topic_dir / "config.yaml", CONFIG_YAML_TEMPLATE, overwrite=overwrite)
-    context_text = DEFAULT_CONTEXT.get(topic_id, DEFAULT_CONTEXT["default"])
-    write_text_file(topic_dir / "context.txt", context_text, overwrite=overwrite)
-
-    register_topic_in_registry(
+    register_topic(
         topic_id,
         title=resolved_title,
         status=status,
