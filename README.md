@@ -182,6 +182,7 @@ Each pipeline step:
 
 A failure in one step does not necessarily stop the entire pipeline
 (depending on `fail_fast` configuration).
+Without --fail-fast, steps are executed independently and may succeed even if previous steps failed.
 
 ---
 
