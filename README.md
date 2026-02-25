@@ -19,7 +19,8 @@ The project is intentionally built **as a real engineering system**, not a demo 
 8. [CLI Usage](#cli-usage)
 9. [Pipeline Output](#pipeline-output)
 10. [Mock Mode](#mock-mode)
-11. [Future Plans](#future-plans)
+11. [Testing](#testing)
+12. [Future Plans](#future-plans)
 
 ---
 
@@ -61,12 +62,15 @@ This project is developed with **three clear purposes**:
 
 - CLI-based execution
 - Topic-based pipeline processing
+- Deterministic pipeline order
 - Modular production steps
 - Unified step interface
-- Mock / Real execution modes
-- Step-level artifacts
+- Topic registry with lifecycle states
+- Mock execution mode
+- Structured pipeline artifacts
 - Full pipeline execution report in JSON
 - Controlled and observable error handling
+- Isolated and reproducible tests
 
 ---
 
@@ -74,11 +78,14 @@ This project is developed with **three clear purposes**:
 
 ToYouGen is structured around a **pipeline orchestration model**.
 
+### Core ideas
+
 Each pipeline step:
 - Performs a single responsibility
 - Accepts a common input signature
 - Returns structured artifacts
 - Reports execution metadata
+- Сan succeed or fail independently
 
 The pipeline itself:
 - Controls execution order
@@ -356,6 +363,51 @@ Mock mode is intended for local development and testing.
 - No API keys are required
 - Outputs are generated as placeholders
 - Execution is fast and deterministic
+
+---
+
+## Testing
+
+Testing in ToYouGen focuses on **core domain logic and CLI behavior**, not on external integrations.
+The goal is to ensure that the system behaves **predictably, deterministically, and safely** as it evolves.
+
+The project deliberately avoids over-engineered testing frameworks and instead emphasizes
+**clear, readable, and maintainable tests**.
+
+---
+
+### What Is Covered
+
+Automated tests cover the most critical parts of the system:
+
+#### Topic Registry
+- Registering new topics
+- Updating topic status
+- Preventing accidental overwrites
+- Determining whether a topic is runnable based on its lifecycle state
+
+#### Topic Initialization
+- Creating topic directory structure
+- Generating required input files
+- Registering topics in the global registry
+- Validating overwrite behavior
+
+#### CLI Behavior
+- `--list` command output
+- Correct handling of `SystemExit`
+- Argument parsing behavior
+- Separation between CLI layer and core logic
+
+#### Pipeline Decision Logic
+- Whether a topic is allowed to run
+- Status-based execution rules
+- Controlled failure behavior
+
+#### Running Tests
+- Run the full test suite with:
+```bash 
+pytest
+```
 
 ---
 
