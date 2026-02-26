@@ -190,24 +190,55 @@ Without --fail-fast, steps are executed independently and may succeed even if pr
 
 ### Requirements
 
-- Python 3.11+
-- Virtual environment recommended
+- Python **3.11+**
+- Git
+- Windows / Linux / macOS
+- (Recommended) Terminal or PowerShell
+- (Recommended) PyCharm
 
-### Setup
+### Clone the Repository
 
+This is the easiest way to get the project running when reviewing the code.
+
+#### PyCharm
+
+- Open the IDE
+- On the Welcome screen (or via **File → New → Project from Version Control**), choose **Clone Repository**
+- Select **Repository URL**
+- Make sure **Version control** is set to `Git`
+- Paste the repository URL into the **URL** field
+
+```bash
+git clone https://github.com/RevEtern1ty/ToYouGen.git
+cd ToYouGen
+```
+
+### Create Virtual Environment
+
+- Windows (PowerShell)
 ```bash
 python -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements.txt
 
 ```
+
+- Linux / macOS
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+### Install Dependencies
+
+```bash
+pip install -r requirements.txt
+```
+---
 
 ## CLI Usage
 
 The project is operated via a command-line interface (CLI).
 All commands are executed from the project root inside the virtual environment.
-
----
 
 ### Initialize a Topic
 
