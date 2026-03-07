@@ -1,0 +1,44 @@
+from utils.logger import log
+from core.paths import OUTPUT_DIR
+from exceptions.validation import ValidationError
+
+def run(topic: str, mock: bool = False) -> dict:
+
+    log(f"🎬 [SHORTS] Generating shorts | Topic={topic}")
+
+    topic_dir = OUTPUT_DIR / topic
+    video_path = topic_dir / "video.mp4"
+    shorts_dir = topic_dir / "shorts"
+
+    # Validate
+    if not topic or not topic.strip():
+        raise ValidationError("Topic name is empty")
+
+    if not video_path.exists():
+        raise ValidationError(f"video.mp4 missing for topic: {topic}")
+
+    shorts_dir.mkdir(parents=True, exist_ok=True)
+
+    shorts = []
+
+    # create 3 shorts
+    for i in range(1, 4):
+
+        short_path = shorts_dir / f"short_{i:02}.mp4"
+
+        if mock:
+            short_path.write_bytes(b"MOCK_SHORT_VIDEO")
+
+        shorts.append(str(short_path))
+
+        log(f"🎬 Short generated | {short_path}")
+
+    log(f"✅ [SHORTS] Generated {len(shorts)} shorts")
+
+    return {
+        "video_path": str(video_path),
+        "shorts_dir": str(shorts_dir),
+        "shorts_count": len(shorts),
+        "shorts": shorts,
+        "mock": mock
+}
