@@ -5,6 +5,7 @@ from time import time
 from typing import Callable
 from core.paths import OUTPUT_DIR
 
+from core.topic_registry import update_status
 from core.pipeline.result import StepResult, PipelineResult
 from core.production import (generate_text,fact_check,generate_images,
                              generate_pdf,generate_markdown,validate_topic,tts_generate)
@@ -68,6 +69,8 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True) -> PipelineRe
     """
     log(f"🚀 Pipeline started | Topic={topic} | Mock={mock}")
 
+    update_status(topic, "processing")
+
     steps = [
         ("validate_topic", validate_topic),
         ("fact_check", fact_check),
@@ -84,6 +87,11 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True) -> PipelineRe
 
     result_path = pr.save(OUTPUT_DIR / topic)
     log(f"📦 Pipeline result saved | Path={result_path}")
+
+    if pr.is_success():
+        update_status(topic, "assets_ready")
+    else:
+        update_status(topic, "error")
 
     log(f"✅ Pipeline finished | Success={pr.is_success()} | Total={pr.total_duration_sec():.2f}s")
     for line in pr.summary_lines():
