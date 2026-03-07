@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Optional
+from datetime import datetime,timezone
 
 import yaml
 
@@ -22,6 +23,9 @@ class TopicEntry:
     title: str
     status: str
     niche: Optional[str] = None
+    cluster: Optional[str] = None
+    episode: Optional[int] = None
+    created_at: Optional[str] = None
 
 
 def load_registry() -> Dict[str, dict]:
@@ -63,7 +67,8 @@ def get_topic(topic_id: str) -> TopicEntry:
 
 
 def register_topic(topic_id: str,*,title: str,status: str,
-        niche: Optional[str] = None,overwrite: bool = False,) -> None:
+        niche: Optional[str] = None,cluster: Optional[str] = None,
+                   episode: Optional[int] = None,overwrite: bool = False,) -> None:
     """
     Register or update topic in registry.
     """
@@ -79,9 +84,18 @@ def register_topic(topic_id: str,*,title: str,status: str,
 
     entry = {
         "title": title,
-        "status": status,}
+        "status": status,
+        "created_at": datetime.now(timezone.utc).isoformat(),}
     if niche:
         entry["niche"] = niche
+
+    if cluster:
+        entry["cluster"] = cluster
+
+    if episode is not None:
+        entry["episode"] = episode
+
+
 
     topics[topic_id] = entry
     save_registry(topics)

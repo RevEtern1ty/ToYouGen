@@ -58,10 +58,12 @@ def slugify(raw: str) -> str:
     return text
 
 def init_topic(topic_raw: str,*,title: str | None = None,status: str = "draft",
-    niche: str | None = None,overwrite: bool = False,) -> Path:
+    niche: str | None = None,cluster: str | None = None,
+               episode: int | None = None,overwrite: bool = False,) -> Path:
+
     """
        Create initial topic structure in data/<topic>/ and
-    register the topic in the global topics registry.
+        register the topic in the global topics registry.
 
         This is the entry point for creating new topics.
 
@@ -69,6 +71,7 @@ def init_topic(topic_raw: str,*,title: str | None = None,status: str = "draft",
       - config.yaml
       - context.txt
     """
+
     topic_id = slugify(topic_raw)
     topic_dir = DATA_DIR / topic_id
 
@@ -92,8 +95,9 @@ def init_topic(topic_raw: str,*,title: str | None = None,status: str = "draft",
         title=resolved_title,
         status=status,
         niche=niche,
-        overwrite=overwrite,
-    )
+        cluster=cluster,
+        episode=episode,
+        overwrite=overwrite,)
 
 
     log(f"✅ Topic initialized | topic={topic_id} | dir={topic_dir}")
@@ -107,11 +111,14 @@ def main() -> None:
     parser.add_argument("--title", default=None, help="Human readable title")
     parser.add_argument("--status", default="draft", help="Topic status for topics.yaml (draft/approved/ready/...)")
     parser.add_argument("--niche", default=None, help="Optional topic niche/category (e.g. history, science)")
+    parser.add_argument("--cluster", default=None, help="Cluster id (series grouping)")
+    parser.add_argument("--episode", default=None,type=int, help="Episode number inside cluster")
     parser.add_argument("--overwrite", action="store_true", help="Overwrite existing files")
     args = parser.parse_args()
 
     init_topic(args.topic, title=args.title,status=args.status,
-        niche=args.niche, overwrite=args.overwrite)
+        niche=args.niche,cluster=args.cluster,
+        episode=args.episode, overwrite=args.overwrite)
 
 if __name__ == "__main__":
     main()
