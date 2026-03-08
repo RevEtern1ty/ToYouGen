@@ -7,7 +7,7 @@ from core.paths import OUTPUT_DIR
 
 from core.topic_registry import update_status
 from core.pipeline.result import StepResult, PipelineResult
-from core.pipeline.step_registry import (BASE_STEPS,VIDEO_STEPS,ASSET_STEPS,)
+from core.pipeline.step_registry import build_pipeline_steps
 
 def run_step(name: str,fn: Callable[..., dict | None],*,topic: str,
               mock: bool,fail_fast: bool,result: PipelineResult,) -> None:
@@ -63,14 +63,8 @@ def run_step(name: str,fn: Callable[..., dict | None],*,topic: str,
             raise
 
 
-def build_video_pipeline_steps() -> list[tuple[str, Callable[..., dict | None]]]:
-    """
-    Build the default step sequence for video content generation.
-    """
-    return BASE_STEPS + ASSET_STEPS + VIDEO_STEPS
 
-
-def run(topic: str, mock: bool = False, *, fail_fast: bool = True) -> PipelineResult:
+def run(topic: str, mock: bool = False, *, fail_fast: bool = True,product: str = "video") -> PipelineResult:
     """
     Main orchestration pipeline.
     Executes all generation steps in correct order.
@@ -78,11 +72,11 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True) -> PipelineRe
     mode = "MOCK" if mock else "REAL"
     pr = PipelineResult(topic=topic, mode=mode)
 
-    log(f"🚀 Pipeline started | Topic={topic} | Mock={mock}")
+    log(f"🚀 Pipeline started | Topic={topic} | Product={product} | Mock={mock}")
 
     update_status(topic, "processing")
 
-    steps = build_video_pipeline_steps()
+    steps = build_pipeline_steps(product)
 
     for name, fn in steps:
         run_step(name,fn,topic=topic,mock=mock,fail_fast=fail_fast,result=pr,)
