@@ -1,14 +1,7 @@
-from core.production import (
-    validate_topic,
-    fact_check,
-    generate_text,
-    tts_generate,
-    generate_images,
-    generate_video,
-    generate_shorts,
-    generate_metadata,
-    generate_markdown,
-    generate_pdf,)
+from core.production.products.etsy import generate_markdown, generate_pdf
+from core.production.products.video import generate_video, generate_shorts, generate_metadata
+from core.production.assets import tts_generate, generate_images
+from core.production.content import fact_check, validate_topic, generate_text
 
 """
 Step registry for pipeline.
