@@ -28,6 +28,8 @@ class PipelineResult:
     mode: str  # "MOCK" | "REAL"
     steps: List[StepResult] = field(default_factory=list)
 
+    artifacts: Dict[str, str] = field(default_factory=dict)
+
     started_at: float = field(default_factory=time)
     finished_at: float = 0.0
 
@@ -57,6 +59,7 @@ class PipelineResult:
             "finished_at": self.finished_at,
             "total_duration_sec": self.total_duration_sec(),
             "success": self.is_success(),
+            "artifacts": self.artifacts,
             "steps": [
                 {
                     "name": s.name,
@@ -79,3 +82,13 @@ class PipelineResult:
             encoding="utf-8",
         )
         return path
+
+    def merge_artifacts(self, new_artifacts: Dict[str, str]) -> None:
+        """
+        Merge artifacts produced by a pipeline step into global artifact registry.
+        Later steps can access these artifacts.
+        """
+        if not new_artifacts:
+            return
+
+        self.artifacts.update(new_artifacts)

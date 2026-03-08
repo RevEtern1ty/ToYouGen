@@ -19,7 +19,7 @@ def run_step(name: str,fn: Callable[..., dict | None],*,topic: str,
     start = time()
 
     try:
-        artifacts = fn(topic, mock=mock) or {}
+        artifacts = fn(topic,artifacts=result.artifacts, mock=mock) or {}
 
 
         duration = time() - start
@@ -29,8 +29,11 @@ def run_step(name: str,fn: Callable[..., dict | None],*,topic: str,
                 name=name,
                 success=True,
                 duration_sec=duration,
-                message="done",artifacts=artifacts,))
+                message="done",
+                artifacts=artifacts,))
         log(f"✅ Step OK | {name} | {duration:.2f}s")
+
+        result.merge_artifacts(artifacts)
 
     except ToYouGenError as e:
         duration = time() - start
