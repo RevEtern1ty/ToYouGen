@@ -38,3 +38,24 @@ VIDEO_STEPS = [
 ETSY_STEPS = [
     ("generate_markdown", generate_markdown),
     ("generate_pdf", generate_pdf),]
+
+def build_pipeline_steps(product: str):
+    """
+    Build step sequence depending on product type.
+    """
+
+    steps = BASE_STEPS + ASSET_STEPS
+
+    if product == "video":
+        steps += VIDEO_STEPS
+
+    elif product == "etsy":
+        steps += ETSY_STEPS
+
+    elif product == "all":
+        steps += VIDEO_STEPS + ETSY_STEPS
+
+    else:
+        raise ValueError(f"Unknown product type: {product}")
+
+    return steps
