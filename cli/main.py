@@ -2,6 +2,7 @@ from core.pipeline.pipeline import run
 from exceptions.base import ToYouGenError
 from utils.logger import log
 from core.topic_registry import list_topics
+from core.cluster_runner import run_cluster
 
 import sys
 import argparse
@@ -23,10 +24,16 @@ def main() -> None:
         "--mock",
         action="store_true",
         help="Run pipeline in mock mode")
+
     parser.add_argument(
         "--fail-fast",
         action="store_true",
         help="Stop pipeline on first error")
+
+    parser.add_argument(
+        "--cluster",
+        help="Run pipeline for entire cluster",
+    )
 
     args = parser.parse_args()
 
@@ -40,6 +47,11 @@ def main() -> None:
         log("Available topics:")
         for topic_id, entry in topics.items():
             log(f"- {topic_id:<12} [{entry.status:<8}] {entry.title}")
+        sys.exit(0)
+
+    # Cluster mode
+    if args.cluster:
+        run_cluster(args.cluster, mock=args.mock)
         sys.exit(0)
 
     # Run Mode
