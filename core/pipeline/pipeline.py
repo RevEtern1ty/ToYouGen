@@ -7,11 +7,14 @@ from core.paths import OUTPUT_DIR
 
 from core.topic_registry import update_status
 from core.pipeline.result import StepResult, PipelineResult
-from core.production import (generate_text,fact_check,generate_images,
-                             generate_pdf,generate_markdown,validate_topic,tts_generate)
+from core.pipeline.step_registry import (BASE_STEPS,VIDEO_STEPS,ASSET_STEPS,)
 
 def run_step(name: str,fn: Callable[..., dict | None],*,topic: str,
               mock: bool,fail_fast: bool,result: PipelineResult,) -> None:
+
+    """
+    Execute one pipeline step and capture result metadata.
+    """
 
     start = time()
 
@@ -60,25 +63,26 @@ def run_step(name: str,fn: Callable[..., dict | None],*,topic: str,
             raise
 
 
+def build_video_pipeline_steps() -> list[tuple[str, Callable[..., dict | None]]]:
+    """
+    Build the default step sequence for video content generation.
+    """
+    return BASE_STEPS + ASSET_STEPS + VIDEO_STEPS
+
+
 def run(topic: str, mock: bool = False, *, fail_fast: bool = True) -> PipelineResult:
-    mode = "MOCK" if mock else "REAL"
-    pr = PipelineResult(topic=topic, mode=mode)
     """
     Main orchestration pipeline.
     Executes all generation steps in correct order.
     """
+    mode = "MOCK" if mock else "REAL"
+    pr = PipelineResult(topic=topic, mode=mode)
+
     log(f"🚀 Pipeline started | Topic={topic} | Mock={mock}")
 
     update_status(topic, "processing")
 
-    steps = [
-        ("validate_topic", validate_topic),
-        ("fact_check", fact_check),
-        ("generate_text", generate_text),
-        ("tts_generate", tts_generate),
-        ("generate_images", generate_images),
-        ("generate_pdf", generate_pdf),
-        ("generate_markdown", generate_markdown),]
+    steps = build_video_pipeline_steps()
 
     for name, fn in steps:
         run_step(name,fn,topic=topic,mock=mock,fail_fast=fail_fast,result=pr,)
@@ -89,7 +93,7 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True) -> PipelineRe
     log(f"📦 Pipeline result saved | Path={result_path}")
 
     if pr.is_success():
-        update_status(topic, "assets_ready")
+        update_status(topic, "video_ready")
     else:
         update_status(topic, "error")
 
