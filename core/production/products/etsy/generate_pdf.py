@@ -1,6 +1,6 @@
 from fpdf import FPDF
 from utils.logger import log
-from core.paths import OUTPUT_DIR
+from core.storage.paths import OUTPUT_DIR
 
 from exceptions.validation import ValidationError
 

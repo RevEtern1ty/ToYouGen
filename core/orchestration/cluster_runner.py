@@ -1,4 +1,4 @@
-from core.topic_registry import list_topics
+from core.storage.topic_registry import list_topics
 from core.pipeline.pipeline import run
 from utils.logger import log
 

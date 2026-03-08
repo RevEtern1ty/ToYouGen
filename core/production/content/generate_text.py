@@ -1,7 +1,7 @@
 import yaml
 
 from utils.logger import log
-from core.paths import OUTPUT_DIR
+from core.storage.paths import OUTPUT_DIR
 from utils.openai_client import generate_script
 from exceptions.validation import ValidationError
 from exceptions.generation import GenerationError

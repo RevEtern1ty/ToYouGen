@@ -1,7 +1,7 @@
 import yaml
 
 from utils.logger import log
-from core.paths import OUTPUT_DIR,DATA_DIR
+from core.storage.paths import OUTPUT_DIR,DATA_DIR
 from exceptions.validation import ValidationError
 
 def run(topic: str, mock: bool = False) -> dict:

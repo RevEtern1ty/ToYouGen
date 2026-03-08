@@ -1,7 +1,7 @@
 import pytest
 from exceptions.validation import ValidationError
-from core.topic_registry import (register_topic,list_topics,
-                                 update_status,is_runnable,)
+from core.storage.topic_registry import (register_topic, list_topics,
+                                         update_status, is_runnable, )
 
 def test_register_and_list_topic(temp_topics_file):
     register_topic(

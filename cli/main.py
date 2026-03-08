@@ -1,8 +1,8 @@
 from core.pipeline.pipeline import run
 from exceptions.base import ToYouGenError
 from utils.logger import log
-from core.topic_registry import list_topics
-from core.cluster_runner import run_cluster
+from core.storage.topic_registry import list_topics
+from core.orchestration.cluster_runner import run_cluster
 
 import sys
 import argparse

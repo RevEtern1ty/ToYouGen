@@ -1,5 +1,5 @@
 from  utils.logger import log
-from core.paths import DATA_DIR
+from core.storage.paths import DATA_DIR
 from exceptions.validation import ValidationError
 
 # Files that must exist in data/<topic> for pipeline to run

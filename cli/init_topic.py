@@ -2,8 +2,8 @@ import argparse
 import re
 
 from pathlib import Path
-from core.topic_registry import register_topic
-from core.paths import DATA_DIR
+from core.storage.topic_registry import register_topic
+from core.storage.paths import DATA_DIR
 from exceptions.validation import ValidationError
 from utils.logger import log
 

@@ -3,9 +3,9 @@ from exceptions.base import ToYouGenError
 
 from time import time
 from typing import Callable
-from core.paths import OUTPUT_DIR
+from core.storage.paths import OUTPUT_DIR
 
-from core.topic_registry import update_status
+from core.storage.topic_registry import update_status
 from core.pipeline.result import StepResult, PipelineResult
 from core.pipeline.step_registry import build_pipeline_steps
 
