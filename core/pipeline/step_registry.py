@@ -1,7 +1,19 @@
-from core.production.products.etsy import generate_markdown, generate_pdf
-from core.production.products.video import generate_video, generate_shorts, generate_metadata
-from core.production.assets import tts_generate, generate_images
-from core.production.content import fact_check, validate_topic, generate_text
+from dataclasses import dataclass, field
+from typing import Callable
+
+from core.production.content.generate_text import run as generate_text
+from core.production.content.fact_check import run as fact_check
+from core.production.content.validate_topic import run as validate_topic
+
+from core.production.assets.tts_generate import run as tts_generate
+from core.production.assets.generate_images import run as generate_images
+
+from core.production.products.video.generate_video import run as generate_video
+from core.production.products.video.generate_shorts import run as generate_shorts
+from core.production.products.video.generate_metadata import run as generate_metadata
+
+from core.production.products.etsy.generate_markdown import run as generate_markdown
+from core.production.products.etsy.generate_pdf import run as generate_pdf
 
 """
 Step registry for pipeline.
@@ -10,43 +22,115 @@ This module defines logical step groups used by the pipeline engine.
 .
 """
 
+StepFn = Callable[..., dict | None]
+
+@dataclass(frozen=True)
+class StepDefinition:
+
+    """
+    Declarative pipeline step definition.
+
+    name:
+        Unique step name used in logs and result tracking.
+
+    fn:
+        Callable step implementation. Must follow the standard step interface.
+
+    produces:
+        Artifact keys expected to be produced by this step.
+
+    requires:
+        Artifact keys required before this step can run.
+    """
+
+    name: str
+    fn: StepFn
+    produces: list[str] = field(default_factory=list)
+    requires: list[str] = field(default_factory=list)
+
+
 # Base content preparation steps
-BASE_STEPS = [
-    ("validate_topic", validate_topic),
-    ("fact_check", fact_check),
-    ("generate_text", generate_text),]
+BASE_STEPS: list[StepDefinition] = [
+    StepDefinition(
+        name="validate_topic",
+        fn=validate_topic,
+        produces=[],
+        requires=[],),
+    StepDefinition(
+        name="fact_check",
+        fn=fact_check,
+        produces=["facts_path"],
+        requires=[],),
+    StepDefinition(
+        name="generate_text",
+        fn=generate_text,
+        produces=["script_path"],
+        requires=["facts_path"]),]
 
 # Shared asset generation steps
-ASSET_STEPS = [
-    ("tts_generate", tts_generate),
-    ("generate_images", generate_images),]
+ASSET_STEPS: list[StepDefinition] = [
+    StepDefinition(
+        name="tts_generate",
+        fn=tts_generate,
+        produces=["audio_path"],
+        requires=["script_path"],),
+    StepDefinition(
+        name="generate_images",
+        fn=generate_images,
+        produces=["images_dir"],
+        requires=["script_path"],),]
 
 # Video product steps
-VIDEO_STEPS = [
-    ("generate_video", generate_video),
-    ("generate_shorts", generate_shorts),
-    ("generate_metadata", generate_metadata),]
+
+VIDEO_STEPS: list[StepDefinition] = [
+    StepDefinition(
+        name="generate_video",
+        fn=generate_video,
+        produces=["video_path"],
+        requires=["audio_path", "images_dir"],),
+    StepDefinition(
+        name="generate_shorts",
+        fn=generate_shorts,
+        produces=["shorts_dir"],
+        requires=["video_path"],),
+    StepDefinition(
+        name="generate_metadata",
+        fn=generate_metadata,
+        produces=["metadata_path"],
+        requires=["script_path"],),]
 
 # Etsy document product steps
-ETSY_STEPS = [
-    ("generate_markdown", generate_markdown),
-    ("generate_pdf", generate_pdf),]
+ETSY_STEPS: list[StepDefinition] = [
+    StepDefinition(
+        name="generate_markdown",
+        fn=generate_markdown,
+        produces=["markdown_path"],
+        requires=["script_path"],),
+    StepDefinition(
+        name="generate_pdf",
+        fn=generate_pdf,
+        produces=["pdf_path"],
+        requires=["script_path"],),]
 
 def build_pipeline_steps(product: str):
     """
     Build step sequence depending on product type.
     """
 
-    steps = BASE_STEPS + ASSET_STEPS
+    steps: list[StepDefinition] = []
+    steps.extend(BASE_STEPS)
 
     if product == "video":
-        steps += VIDEO_STEPS
+        steps.extend(ASSET_STEPS)
+        steps.extend(VIDEO_STEPS)
 
     elif product == "etsy":
-        steps += ETSY_STEPS
+        steps.extend(ETSY_STEPS)
 
     elif product == "all":
-        steps += VIDEO_STEPS + ETSY_STEPS
+        steps.extend(ASSET_STEPS)
+        steps.extend(VIDEO_STEPS)
+        steps.extend(ETSY_STEPS)
 
     else:
         raise ValueError(f"Unknown product type: {product}")
