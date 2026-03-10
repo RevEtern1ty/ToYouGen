@@ -1,25 +1,67 @@
 from utils.logger import log
 from exceptions.base import ToYouGenError
+from exceptions.validation import ValidationError
 
 from time import time
-from typing import Callable
 from core.storage.paths import OUTPUT_DIR
 
 from core.storage.topic_registry import update_status
 from core.pipeline.result import StepResult, PipelineResult
-from core.pipeline.step_registry import build_pipeline_steps
+from core.pipeline.step_registry import build_pipeline_steps,StepDefinition
 
-def run_step(name: str,fn: Callable[..., dict | None],*,topic: str,
+def validate_step_requirements(step: StepDefinition, result: PipelineResult) -> None:
+    """
+    Ensure all required artifacts for a step are present before execution.
+    """
+    missing = [key for key in step.requires if key not in result.artifacts]
+
+    if missing:
+        raise ValidationError(
+            f"Step '{step.name}' missing required artifacts: {missing}"
+        )
+
+
+def should_skip_step(step: StepDefinition, result: PipelineResult) -> bool:
+    """
+    Decide whether a step can be skipped.
+
+    A step is skipped only if:
+    - it declares produced artifacts
+    - all declared produced artifacts already exist in the pipeline artifact store
+    """
+    if not step.produces:
+        return False
+
+    return all(key in result.artifacts for key in step.produces)
+
+
+def run_step(name: str,step: StepDefinition,*,topic: str,
               mock: bool,fail_fast: bool,result: PipelineResult,) -> None:
 
     """
     Execute one pipeline step and capture result metadata.
     """
 
+    if should_skip_step(step, result):
+        log(f"⏭ SKIP | {step.name} | artifacts already exist")
+
+        result.add(
+            StepResult(
+                name=step.name,
+                success=True,
+                duration_sec=0.0,
+                message="skipped",
+                artifacts={key: result.artifacts[key] for key in step.produces if key in result.artifacts},
+            )
+        )
+        return
+
+    validate_step_requirements(step, result)
+
     start = time()
 
     try:
-        artifacts = fn(topic,artifacts=result.artifacts, mock=mock) or {}
+        artifacts = step.fn(topic,artifacts=result.artifacts, mock=mock) or {}
 
 
         duration = time() - start
@@ -31,9 +73,10 @@ def run_step(name: str,fn: Callable[..., dict | None],*,topic: str,
                 duration_sec=duration,
                 message="done",
                 artifacts=artifacts,))
-        log(f"✅ Step OK | {name} | {duration:.2f}s")
 
         result.merge_artifacts(artifacts)
+
+        log(f"✅ Step OK | {step.name} | {duration:.2f}s")
 
     except ToYouGenError as e:
         duration = time() - start
@@ -43,9 +86,7 @@ def run_step(name: str,fn: Callable[..., dict | None],*,topic: str,
                 success=False,
                 duration_sec=duration,
                 error=str(e),
-                message="controlled error",
-            )
-        )
+                message="controlled error",))
         log(f"❌ Step FAIL | {name} | {duration:.2f}s | {e}")
         if fail_fast:
             raise
