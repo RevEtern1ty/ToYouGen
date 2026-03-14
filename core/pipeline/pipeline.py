@@ -8,6 +8,7 @@ from core.storage.paths import OUTPUT_DIR
 from core.storage.topic_registry import update_status
 from core.pipeline.result import StepResult, PipelineResult
 from core.pipeline.step_registry import StepDefinition,build_pipeline_steps
+from core.pipeline.artifact_discovery import discover_artifacts
 
 def validate_step_requirements(step: StepDefinition, result: PipelineResult) -> None:
     """
@@ -133,6 +134,13 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True, product: str 
 
     update_status(topic, "processing")
 
+    topic_output_dir = OUTPUT_DIR / topic
+    discovered_artifacts = discover_artifacts(topic_output_dir)
+    pr.merge_artifacts(discovered_artifacts)
+
+    if discovered_artifacts:
+        log(f"📦 Discovered artifacts | {list(discovered_artifacts.keys())}")
+
     steps = build_pipeline_steps(product)
 
     for step in steps:
@@ -149,7 +157,7 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True, product: str 
     log(f"📦 Pipeline result saved | Path={result_path}")
 
     if pr.is_success():
-        update_status(topic, "video_ready")
+        update_status(topic, "done")
     else:
         update_status(topic, "error")
 
