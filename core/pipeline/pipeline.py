@@ -19,6 +19,21 @@ def validate_step_requirements(step: StepDefinition, result: PipelineResult) -> 
         raise ValidationError(
             f"Step '{step.name}' missing required artifacts: {missing}")
 
+def validate_step_outputs(step: StepDefinition, artifacts: dict) -> None:
+    """
+    Ensure that step produced all declared artifacts.
+    """
+
+    missing_outputs = [
+        key for key in step.produces
+        if key not in artifacts
+    ]
+
+    if missing_outputs:
+        raise ValidationError(
+            f"Step '{step.name}' did not produce expected artifacts: {missing_outputs}"
+        )
+
 
 def should_skip_step(step: StepDefinition, result: PipelineResult) -> bool:
     """
@@ -62,6 +77,7 @@ def run_step(step: StepDefinition,*,topic: str,
     try:
         artifacts = step.fn(topic,artifacts=result.artifacts, mock=mock) or {}
 
+        validate_step_outputs(step, artifacts)
 
         duration = time() - start
 
