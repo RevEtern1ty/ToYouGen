@@ -9,12 +9,14 @@ REQUIRED_FILES = [
     "config.yaml",
 ]
 
-def run(topic: str, mock: bool = False) -> dict:
+def run(topic: str,artifacts: dict | None = None, mock: bool = False) -> dict:
     """
     Validates that topic structure and required files exist.
     Raises ValidationError on failure.
     """
     log(f"📁 Validating topic structure | Topic={topic}")
+
+    artifacts = artifacts or {}
 
     topic_dir = DATA_DIR / topic
 

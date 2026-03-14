@@ -1,6 +1,7 @@
 import time
 import json
 from datetime import datetime, timezone
+from pathlib import Path
 
 from utils.logger import log
 from core.storage.paths import OUTPUT_DIR
@@ -25,7 +26,7 @@ class ElevenLabsEngine(TTSEngine):
         return b"FAKE_AUDIO_DATA"*10
 
 
-def run(topic: str, mock: bool = False)-> dict:
+def run(topic: str,artifacts: dict | None = None, mock: bool = False)-> dict:
     """
     Generate TTS audio for a topic.
 
@@ -35,13 +36,21 @@ def run(topic: str, mock: bool = False)-> dict:
     """
     log(f"🔊 [TTS] Start audio generation | Topic={topic} | Mock={mock}")
 
+    artifacts = artifacts or {}
+
+    script_path = artifacts.get("script_path")
+
+    script_path = Path(script_path)
+
     # Resolve topic output directory
     topic_dir = OUTPUT_DIR / topic
-    script_path = topic_dir / "script.txt"
     audio_path = topic_dir / "audio.mp3"
     meta_path = topic_dir / "audio.json"
 
     topic_dir.mkdir(parents=True, exist_ok=True)
+
+    if not script_path:
+        raise ValidationError("script_path artifact missing")
 
     # Validate input
     if not script_path.exists():

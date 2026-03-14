@@ -27,7 +27,7 @@ def generate_image(prompt: str)-> bytes:
       """
     raise NotImplementedError("Real image generation not implemented")
 
-def run(topic: str, mock: bool = False)-> dict:
+def run(topic: str,artifacts: dict | None = None, mock: bool = False)-> dict:
     """
     Reads script.txt for the given topic, and generates an image per line.
     - In mock mode: produces fake binary content for each image.

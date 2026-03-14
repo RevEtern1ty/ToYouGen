@@ -4,13 +4,14 @@ from utils.logger import log
 from core.storage.paths import OUTPUT_DIR,DATA_DIR
 from exceptions.validation import ValidationError
 
-def run(topic: str, mock: bool = False) -> dict:
+def run(topic: str,artifacts: dict | None = None, mock: bool = False) -> dict:
     """
     Main entry point for fact-checking logic. Loads context and verifies each fact.
     Generates a facts.yaml with validated facts.
     """
     log(f"🔍 Starting fact-check for topic: {topic}| Mock: {mock}")
 
+    artifacts = artifacts or {}
 
     # Resolve input
     topic_input_dir = DATA_DIR / topic

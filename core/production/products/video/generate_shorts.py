@@ -2,9 +2,11 @@ from utils.logger import log
 from core.storage.paths import OUTPUT_DIR
 from exceptions.validation import ValidationError
 
-def run(topic: str, mock: bool = False) -> dict:
+def run(topic: str,artifacts: dict | None = None, mock: bool = False) -> dict:
 
     log(f"🎬 [SHORTS] Generating shorts | Topic={topic}")
+
+    artifacts = artifacts or {}
 
     topic_dir = OUTPUT_DIR / topic
     video_path = topic_dir / "video.mp4"

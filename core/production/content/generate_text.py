@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import yaml
 
 from utils.logger import log
@@ -6,7 +8,7 @@ from utils.openai_client import generate_script
 from exceptions.validation import ValidationError
 from exceptions.generation import GenerationError
 
-def run(topic: str, mock: bool = False)->  dict:
+def run(topic: str,artifacts: dict | None = None, mock: bool = False)->  dict:
     """
     Main entry point for script generation logic.
     Generates a script using validated facts from facts.yaml
@@ -14,13 +16,23 @@ def run(topic: str, mock: bool = False)->  dict:
     """
     log(f"🖋️ [TEXT] Generating script | Topic={topic} | Mock={mock}")
 
+    artifacts = artifacts or {}
+
+    # Resolve input artifact
+    facts_path = artifacts.get("facts_path")
+
     # Resolve topic output directory
     topic_dir = OUTPUT_DIR / topic
-    facts_path = topic_dir / "facts.yaml"
     script_path = topic_dir / "script.txt"
 
     # Ensure output directory exists
     topic_dir.mkdir(parents=True, exist_ok=True)
+
+    # Validate artifact input
+    if not facts_path:
+        raise ValidationError("facts_path artifact missing")
+
+    facts_path = Path(facts_path)
 
     # Validate topic input
     if not topic or not topic.strip():
@@ -28,11 +40,11 @@ def run(topic: str, mock: bool = False)->  dict:
 
     # Validate facts existence
     if not facts_path.exists():
-        raise ValidationError (f"Missing facts file: {facts_path}")
+        raise ValidationError(f"facts file not found: {facts_path}")
 
 
    # Loading & Validation facts
-    facts = yaml.safe_load(facts_path.read_text(encoding="utf-8"))
+    facts = yaml.safe_load(open(facts_path, "r", encoding="utf-8"))
     if not isinstance(facts, list):
         raise ValidationError("facts.yaml must contain a list")
 
@@ -55,6 +67,7 @@ def run(topic: str, mock: bool = False)->  dict:
 
     if not script or not script.strip():
         raise GenerationError("Generated script is empty")
+
 
     #Save result
     script_path.write_text(script, encoding="utf-8")

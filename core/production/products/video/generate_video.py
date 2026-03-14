@@ -1,17 +1,22 @@
+from pathlib import Path
+
 from utils.logger import log
 from core.storage.paths import OUTPUT_DIR
 from exceptions.validation import ValidationError
 
 
-def run(topic: str, mock: bool = False) -> dict:
+def run(topic: str,artifacts: dict | None = None, mock: bool = False) -> dict:
 
     log(f"🎬 [VIDEO] Generating video | Topic={topic} | Mock={mock}")
 
     topic_dir = OUTPUT_DIR / topic
 
-    audio_path = topic_dir / "audio.mp3"
-    images_dir = topic_dir / "images"
+    audio_path = artifacts.get("audio_path")
+    images_dir = artifacts.get("images_dir")
     video_path = topic_dir / "video.mp4"
+
+    audio_path = Path(audio_path)
+    images_dir = Path(images_dir)
 
     if not audio_path.exists():
         raise ValidationError(f"audio.mp3 missing for topic: {topic}")
