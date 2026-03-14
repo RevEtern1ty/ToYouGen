@@ -2,7 +2,7 @@ import time
 import json
 from datetime import datetime, timezone
 
-from utils.logger import log
+from core.utils.logger import log
 from core.storage.paths import OUTPUT_DIR
 from exceptions.validation import ValidationError
 from exceptions.generation import GenerationError

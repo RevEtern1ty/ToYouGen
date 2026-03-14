@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from utils.logger import log
+from core.utils.logger import log
 from core.storage.paths import OUTPUT_DIR
 from exceptions.validation import ValidationError
 

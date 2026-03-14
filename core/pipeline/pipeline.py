@@ -1,4 +1,4 @@
-from utils.logger import log
+from core.utils.logger import log
 from exceptions.base import ToYouGenError
 from exceptions.validation import ValidationError
 
@@ -9,6 +9,8 @@ from core.storage.topic_registry import update_status
 from core.pipeline.result import StepResult, PipelineResult
 from core.pipeline.step_registry import StepDefinition,build_pipeline_steps
 from core.pipeline.artifact_discovery import discover_artifacts
+from core.utils.retry import retry_call
+from core.utils.timeout import run_with_timeout
 
 def validate_step_requirements(step: StepDefinition, result: PipelineResult) -> None:
     """
@@ -76,7 +78,16 @@ def run_step(step: StepDefinition,*,topic: str,
     start = time()
 
     try:
-        artifacts = step.fn(topic,artifacts=result.artifacts, mock=mock) or {}
+        artifacts = retry_call(
+            lambda: run_with_timeout(
+                lambda: step.fn(
+                    topic,
+                    artifacts=result.artifacts,
+                    mock=mock
+                ) or {},
+                timeout_sec=120,),
+            retries=3,
+            step_name=step.name,)
 
         validate_step_outputs(step, artifacts)
 
