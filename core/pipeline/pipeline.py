@@ -7,7 +7,7 @@ from core.storage.paths import OUTPUT_DIR
 
 from core.storage.topic_registry import update_status
 from core.pipeline.result import StepResult, PipelineResult
-from core.pipeline.step_registry import build_pipeline_steps,StepDefinition
+from core.pipeline.step_registry import StepDefinition,build_pipeline_steps
 
 def validate_step_requirements(step: StepDefinition, result: PipelineResult) -> None:
     """
@@ -17,8 +17,7 @@ def validate_step_requirements(step: StepDefinition, result: PipelineResult) -> 
 
     if missing:
         raise ValidationError(
-            f"Step '{step.name}' missing required artifacts: {missing}"
-        )
+            f"Step '{step.name}' missing required artifacts: {missing}")
 
 
 def should_skip_step(step: StepDefinition, result: PipelineResult) -> bool:
@@ -35,25 +34,25 @@ def should_skip_step(step: StepDefinition, result: PipelineResult) -> bool:
     return all(key in result.artifacts for key in step.produces)
 
 
-def run_step(name: str,step: StepDefinition,*,topic: str,
+def run_step(step: StepDefinition,*,topic: str,
               mock: bool,fail_fast: bool,result: PipelineResult,) -> None:
 
     """
     Execute one pipeline step and capture result metadata.
     """
 
+    name = step.name
+
     if should_skip_step(step, result):
         log(f"⏭ SKIP | {step.name} | artifacts already exist")
 
         result.add(
             StepResult(
-                name=step.name,
+                name=name,
                 success=True,
                 duration_sec=0.0,
                 message="skipped",
-                artifacts={key: result.artifacts[key] for key in step.produces if key in result.artifacts},
-            )
-        )
+                artifacts={key: result.artifacts[key] for key in step.produces if key in result.artifacts}, ))
         return
 
     validate_step_requirements(step, result)
@@ -99,16 +98,14 @@ def run_step(name: str,step: StepDefinition,*,topic: str,
                 success=False,
                 duration_sec=duration,
                 error=str(e),
-                message="unexpected error",
-            )
-        )
+                message="unexpected error",))
         log(f"💥 Step CRASH | {name} | {duration:.2f}s | {e}")
         if fail_fast:
             raise
 
 
 
-def run(topic: str, mock: bool = False, *, fail_fast: bool = True,product: str = "video") -> PipelineResult:
+def run(topic: str, mock: bool = False, *, fail_fast: bool = True, product: str = "video",) -> PipelineResult:
     """
     Main orchestration pipeline.
     Executes all generation steps in correct order.
@@ -122,8 +119,13 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True,product: str =
 
     steps = build_pipeline_steps(product)
 
-    for name, fn in steps:
-        run_step(name,fn,topic=topic,mock=mock,fail_fast=fail_fast,result=pr,)
+    for step in steps:
+        run_step(
+            step,
+            topic=topic,
+            mock=mock,
+            fail_fast=fail_fast,
+            result=pr,)
 
     pr.finished_at = time()
 
