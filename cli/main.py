@@ -27,7 +27,7 @@ def cmd_list() -> None:
             f"{entry.title}")
 
 
-def cmd_run_topic(topic: str, mock: bool, fail_fast: bool) -> int:
+def cmd_run_topic(topic: str, mock: bool, fail_fast: bool, product: str) -> int:
     """
     Execute pipeline for a single topic.
     """
@@ -37,7 +37,8 @@ def cmd_run_topic(topic: str, mock: bool, fail_fast: bool) -> int:
     pr = run(
         topic=topic,
         mock=mock,
-        fail_fast=fail_fast,)
+        fail_fast=fail_fast,
+        product=product,)
 
     return 0 if pr.is_success() else 2
 
@@ -86,6 +87,11 @@ def main() -> None:
         "--fail-fast",
         action="store_true",
         help="Stop pipeline on first error")
+    run_parser.add_argument(
+        "--product",
+        default="video",
+        choices=["video", "etsy", "all"],
+        help="Pipeline product type",)
 
     args = parser.parse_args()
 
@@ -118,7 +124,7 @@ def main() -> None:
                 topic=args.topic,
                 mock=args.mock,
                 fail_fast=args.fail_fast,
-            )
+                product=args.product)
 
             sys.exit(code)
 
