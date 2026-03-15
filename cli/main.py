@@ -3,6 +3,7 @@ from exceptions.base import ToYouGenError
 from core.utils.logger import log
 from core.storage.topic_registry import list_topics
 from core.orchestration.cluster_runner import run_cluster
+from core.storage.topic_initializer import init_topic
 
 import sys
 import argparse
@@ -63,6 +64,43 @@ def main() -> None:
         "list",
         help="List available topics")
 
+    # Init topic
+
+    init_parser = sub.add_parser(
+        "init",
+        help="Create new topic")
+
+    init_parser.add_argument(
+        "topic",
+        help="Topic id (folder name)")
+
+    init_parser.add_argument(
+        "--title",
+        help="Human readable title")
+
+    init_parser.add_argument(
+        "--status",
+        default="draft",
+        help="Topic status")
+
+    init_parser.add_argument(
+        "--niche",
+        help="Topic niche/category")
+
+    init_parser.add_argument(
+        "--cluster",
+        help="Cluster id (series grouping)")
+
+    init_parser.add_argument(
+        "--episode",
+        type=int,
+        help="Episode number inside cluster")
+
+    init_parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Overwrite existing files")
+
     # Run command
 
     run_parser = sub.add_parser(
@@ -87,11 +125,12 @@ def main() -> None:
         "--fail-fast",
         action="store_true",
         help="Stop pipeline on first error")
+
     run_parser.add_argument(
         "--product",
         default="video",
         choices=["video", "etsy", "all"],
-        help="Pipeline product type",)
+        help="Pipeline product type")
 
     args = parser.parse_args()
 
@@ -103,19 +142,31 @@ def main() -> None:
             cmd_list()
             sys.exit(0)
 
+        # INIT
+
+        if args.command == "init":
+
+            init_topic(
+                args.topic,
+                title=args.title,
+                status=args.status,
+                niche=args.niche,
+                cluster=args.cluster,
+                episode=args.episode,
+                overwrite=args.overwrite,)
+
+            sys.exit(0)
+
         # RUN
 
         if args.command == "run":
 
-            # Cluster execution
             if args.cluster:
                 cmd_run_cluster(
                     cluster=args.cluster,
-                    mock=args.mock,
-                )
+                    mock=args.mock)
                 sys.exit(0)
 
-            # Topic execution
             if not args.topic:
                 log("Topic id is required.")
                 sys.exit(2)
@@ -127,8 +178,6 @@ def main() -> None:
                 product=args.product)
 
             sys.exit(code)
-
-        # --------------------------------
 
         parser.print_help()
 

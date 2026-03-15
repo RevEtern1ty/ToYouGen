@@ -1,4 +1,3 @@
-import argparse
 import re
 
 from pathlib import Path
@@ -103,22 +102,3 @@ def init_topic(topic_raw: str,*,title: str | None = None,status: str = "draft",
     log(f"✅ Topic initialized | topic={topic_id} | dir={topic_dir}")
     log(f"🗂️ Registry updated | topics.yaml -> {topic_id} [{status}]")
     return topic_dir
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Initialize a topic in data/<topic>/")
-    parser.add_argument("topic", help="Topic id (folder name)")
-    parser.add_argument("--title", default=None, help="Human readable title")
-    parser.add_argument("--status", default="draft", help="Topic status for topics.yaml (draft/approved/ready/...)")
-    parser.add_argument("--niche", default=None, help="Optional topic niche/category (e.g. history, science)")
-    parser.add_argument("--cluster", default=None, help="Cluster id (series grouping)")
-    parser.add_argument("--episode", default=None,type=int, help="Episode number inside cluster")
-    parser.add_argument("--overwrite", action="store_true", help="Overwrite existing files")
-    args = parser.parse_args()
-
-    init_topic(args.topic, title=args.title,status=args.status,
-        niche=args.niche,cluster=args.cluster,
-        episode=args.episode, overwrite=args.overwrite)
-
-if __name__ == "__main__":
-    main()
