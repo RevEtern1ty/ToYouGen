@@ -28,7 +28,7 @@ def cmd_list() -> None:
             f"{entry.title}")
 
 
-def cmd_run_topic(topic: str, mock: bool, fail_fast: bool, product: str) -> int:
+def cmd_run_topic(topic: str, mock: bool, fail_fast: bool, product: str,dry_run: bool) -> int:
     """
     Execute pipeline for a single topic.
     """
@@ -39,7 +39,8 @@ def cmd_run_topic(topic: str, mock: bool, fail_fast: bool, product: str) -> int:
         topic=topic,
         mock=mock,
         fail_fast=fail_fast,
-        product=product,)
+        product=product,
+        dry_run=dry_run,)
 
     return 0 if pr.is_success() else 2
 
@@ -117,6 +118,11 @@ def main() -> None:
         help="Run pipeline for entire cluster")
 
     run_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Show pipeline plan without execution")
+
+    run_parser.add_argument(
         "--mock",
         action="store_true",
         help="Run pipeline in mock mode")
@@ -175,7 +181,8 @@ def main() -> None:
                 topic=args.topic,
                 mock=args.mock,
                 fail_fast=args.fail_fast,
-                product=args.product)
+                product=args.product,
+                dry_run=args.dry_run,)
 
             sys.exit(code)
 
