@@ -4,6 +4,7 @@ from typing import List
 from typing import Dict
 from time import time
 from pathlib import Path
+from typing import Any
 import json
 
 @dataclass
@@ -29,6 +30,7 @@ class PipelineResult:
     steps: List[StepResult] = field(default_factory=list)
 
     artifacts: Dict[str, str] = field(default_factory=dict)
+    context: Dict[str, Any] = field(default_factory=dict)
 
     started_at: float = field(default_factory=time)
     finished_at: float = 0.0
@@ -60,6 +62,9 @@ class PipelineResult:
             "total_duration_sec": self.total_duration_sec(),
             "success": self.is_success(),
             "artifacts": self.artifacts,
+            "context": {
+                k: str(v) for k, v in self.context.items()
+            },
             "steps": [
                 {
                     "name": s.name,
@@ -79,8 +84,7 @@ class PipelineResult:
 
         path.write_text(
             json.dumps(self.to_dict(), indent=2, ensure_ascii=False),
-            encoding="utf-8",
-        )
+            encoding="utf-8",)
         return path
 
     def merge_artifacts(self, new_artifacts: Dict[str, str]) -> None:
@@ -92,3 +96,9 @@ class PipelineResult:
             return
 
         self.artifacts.update(new_artifacts)
+
+    def set_context(self, key: str, value: Any) -> None:
+        self.context[key] = value
+
+    def get_context(self, key: str) -> Any:
+        return self.context.get(key)
