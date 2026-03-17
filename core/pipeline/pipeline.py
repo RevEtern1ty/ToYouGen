@@ -97,6 +97,7 @@ def run_step(step: StepDefinition,*,topic: str,
                 lambda: step.fn(
                     topic,
                     artifacts=result.artifacts,
+                    context=result.context,
                     mock=mock
                 ) or {},
                 timeout_sec=120,),
