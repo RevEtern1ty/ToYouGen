@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from core.utils.logger import log
 from exceptions.base import ToYouGenError
 from exceptions.validation import ValidationError
@@ -8,6 +10,8 @@ from core.storage.paths import OUTPUT_DIR
 from core.storage.topic_registry import update_status
 from core.pipeline.result import StepResult, PipelineResult
 from core.pipeline.step_registry import StepDefinition,build_pipeline_steps
+from core.pipeline.plan import build_pipeline_plan
+from core.config.config import load_generation_config
 from core.pipeline.artifact_discovery import discover_artifacts
 from core.utils.retry import retry_call
 from core.utils.timeout import run_with_timeout
@@ -49,7 +53,17 @@ def should_skip_step(step: StepDefinition, result: PipelineResult) -> bool:
     if not step.produces:
         return False
 
-    return all(key in result.artifacts for key in step.produces)
+    for key in step.produces:
+        value = result.artifacts.get(key)
+
+        if not value:
+            return False
+
+        if isinstance(value, (str, Path)):
+            if not Path(value).exists():
+                return False
+
+    return True
 
 
 def run_step(step: StepDefinition,*,topic: str,
@@ -133,7 +147,7 @@ def run_step(step: StepDefinition,*,topic: str,
 
 
 
-def run(topic: str, mock: bool = False, *, fail_fast: bool = True, product: str = "video",) -> PipelineResult:
+def run(topic: str, mock: bool = False, *, fail_fast: bool = True, product: str = "video",dry_run: bool = False,) -> PipelineResult:
     """
     Main orchestration pipeline.
     Executes all generation steps in correct order.
@@ -145,9 +159,38 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True, product: str 
 
     update_status(topic, "processing")
 
-    topic_output_dir = OUTPUT_DIR / topic
-    discovered_artifacts = discover_artifacts(topic_output_dir)
+    topic_dir = OUTPUT_DIR / topic
+    discovered_artifacts = discover_artifacts(topic_dir)
     pr.merge_artifacts(discovered_artifacts)
+
+    script_path = pr.artifacts.get("script_path")
+
+    if script_path:
+        config = load_generation_config(topic_dir)
+        pr.set_context("config", config)
+        plan = build_pipeline_plan(script_path, config)
+
+        pr.set_context("pipeline_plan", plan)
+
+        log("📊 Pipeline plan")
+        log(f"Scenes: {plan['scene_count']}")
+        log(f"Images: {plan['total_images']}")
+        log(f"Est time: {plan['estimated_time_sec']}s")
+
+    if dry_run:
+        log("🧪 DRY RUN - no execution")
+
+        plan = pr.get_context("pipeline_plan")
+
+        if plan:
+            log(f"Scenes: {plan['scene_count']}")
+            log(f"Images: {plan['total_images']}")
+            log(f"Estimated time: {plan['estimated_time_sec']}s")
+
+        return pr
+
+    if not script_path:
+        log("⚠️ No script found → skipping planning")
 
     if discovered_artifacts:
         log(f"📦 Discovered artifacts | {list(discovered_artifacts.keys())}")
