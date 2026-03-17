@@ -3,6 +3,5 @@ generation:
   images_per_scene: 2
   image_workers: 4
   tts_workers: 2
-
-progress:
   show_progress: true
+  max_images: 300
