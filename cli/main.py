@@ -4,6 +4,7 @@ from core.utils.logger import log
 from core.storage.topic_registry import list_topics
 from core.orchestration.cluster_runner import run_cluster
 from core.storage.topic_initializer import init_topic
+from core.service.status_service import get_topic_status
 
 import sys
 import argparse
@@ -53,12 +54,62 @@ def cmd_run_cluster(cluster: str, mock: bool) -> None:
 
     run_cluster(cluster, mock=mock)
 
+def cmd_status(topic: str) -> None:
+
+    try:
+        data = get_topic_status(topic)
+    except ValueError as e:
+        log(str(e))
+        return
+
+    log(f"📌 Topic: {data['topic']}")
+    log(f"Status: {data['status']}")
+    log("")
+
+    log("Steps:")
+
+    for step in data["steps"]:
+        name = step["name"]
+        status = step["status"]
+
+        if status == "done":
+            log(f"✔ {name}")
+        elif status == "partial":
+            log(f"✖ {name} ({step.get('generated')} / {step.get('total')})")
+        else:
+            log(f"✖ {name}")
+
+    log("")
+    log("Artifacts:")
+
+    expected = [
+        "script_path",
+        "audio_path",
+        "images_dir",
+        "video_path",
+    ]
+
+    for key in expected:
+        if key in data["artifacts"]:
+            log(f"  ✔ {key}")
+        else:
+            log(f"  ✖ {key}")
+
 
 def main() -> None:
 
     parser = argparse.ArgumentParser(description="ToYouGen CLI")
 
     sub = parser.add_subparsers(dest="command")
+
+    # Status command
+    status_parser = sub.add_parser(
+        "status",
+        help="Show topic status")
+
+    status_parser.add_argument(
+        "topic",
+        help="Topic id")
 
     # List command
     sub.add_parser(
@@ -146,6 +197,12 @@ def main() -> None:
 
         if args.command == "list":
             cmd_list()
+            sys.exit(0)
+
+        # STATUS
+
+        if args.command == "status":
+            cmd_status(args.topic)
             sys.exit(0)
 
         # INIT
