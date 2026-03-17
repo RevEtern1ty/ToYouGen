@@ -1,0 +1,73 @@
+from pathlib import Path
+
+from core.storage.paths import OUTPUT_DIR
+from core.storage.topic_registry import list_topics
+from core.pipeline.artifact_discovery import discover_artifacts
+from core.pipeline.plan import build_pipeline_plan
+from core.config.config import load_generation_config
+
+
+def get_topic_status(topic: str) -> dict:
+    """
+    Build structured status for a topic.
+    """
+
+    topic_dir = OUTPUT_DIR / topic
+
+    topics = list_topics()
+    entry = topics.get(topic)
+
+    if not entry:
+        raise ValueError(f"Topic not found: {topic}")
+
+    artifacts = discover_artifacts(topic_dir)
+
+    # --- PLAN ---
+    plan = None
+    script_path = artifacts.get("script_path")
+
+    if script_path:
+        config = load_generation_config(topic_dir)
+        plan = build_pipeline_plan(script_path, config)
+
+    # --- STEPS ---
+    steps = []
+
+    # generate_text
+    steps.append({
+        "name": "generate_text",
+        "status": "done" if "script_path" in artifacts else "missing",})
+
+    # tts
+    steps.append({
+        "name": "tts_generate",
+        "status": "done" if "audio_path" in artifacts else "missing",})
+
+    # images
+    if "images_dir" in artifacts:
+        images_dir = Path(artifacts["images_dir"])
+        generated = len(list(images_dir.glob("*.png")))
+
+        total = plan["total_images"] if plan else None
+
+        steps.append({
+            "name": "generate_images",
+            "status": "done" if total and generated >= total else "partial",
+            "generated": generated,
+            "total": total,})
+    else:
+        steps.append({
+            "name": "generate_images",
+            "status": "missing",})
+
+    # video
+    steps.append({
+        "name": "generate_video",
+        "status": "done" if "video_path" in artifacts else "missing",})
+
+    return {
+        "topic": topic,
+        "status": entry.status,
+        "artifacts": artifacts,
+        "plan": plan,
+        "steps": steps,}
