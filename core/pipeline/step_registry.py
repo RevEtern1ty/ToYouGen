@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Callable
+from typing import Callable,Dict
 
 from core.production.content.generate_text import run as generate_text
 from core.production.content.fact_check import run as fact_check
@@ -17,30 +17,25 @@ from core.production.products.etsy.generate_pdf import run as generate_pdf
 
 """
 Step registry for pipeline.
-
 This module defines logical step groups used by the pipeline engine.
 .
 """
 
-StepFn = Callable[..., dict | None]
+StepFn = Callable[..., Dict[str, str] | None]
 
 @dataclass(frozen=True)
 class StepDefinition:
 
     """
     Declarative pipeline step definition.
-
-    name:
-        Unique step name used in logs and result tracking.
-
-    fn:
-        Callable step implementation. Must follow the standard step interface.
-
-    produces:
-        Artifact keys expected to be produced by this step.
-
-    requires:
-        Artifact keys required before this step can run.
+    name:  Unique step name used in logs and result tracking.
+    fn: Callable step implementation. Must follow the standard step interface.
+    produces: Artifact keys expected to be produced by this step.
+    requires: Artifact keys required before this step can run.
+    rules:
+        - must return produced artifacts
+        - must respect requires / produces
+        - must be idempotent (safe to re-run)
     """
 
     name: str
@@ -135,4 +130,13 @@ def build_pipeline_steps(product: str):
     else:
         raise ValueError(f"Unknown product type: {product}")
 
-    return steps
+    # remove duplicates while preserving order
+    seen = set()
+    unique_steps = []
+
+    for step in steps:
+        if step.name not in seen:
+            unique_steps.append(step)
+            seen.add(step.name)
+
+    return unique_steps
