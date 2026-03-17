@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Optional
 from datetime import datetime,timezone
+from core.domain.statuses import ALLOWED_STATUSES
 
 import yaml
 
@@ -10,10 +11,6 @@ from exceptions.validation import ValidationError
 
 # Path to global topics registry
 TOPICS_FILE = Path("topics.yaml")
-
-
-ALLOWED_STATUSES = {"draft","suggested","approved",
-                    "ready","processing","done","error",}
 
 @dataclass(frozen=True)
 class TopicEntry:
