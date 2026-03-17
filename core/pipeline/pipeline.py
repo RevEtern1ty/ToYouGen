@@ -198,7 +198,10 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True, product: str 
 
     steps = build_pipeline_steps(product)
 
-    for step in steps:
+    total_steps = len(steps)
+
+    for i, step in enumerate(steps, start=1):
+        log(f"[{i}/{total_steps}] ▶ {step.name}")
         run_step(
             step,
             topic=topic,
