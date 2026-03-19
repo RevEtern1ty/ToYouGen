@@ -54,13 +54,19 @@ def should_skip_step(step: StepDefinition, result: PipelineResult) -> bool:
         return False
 
     for key in step.produces:
-        value = result.artifacts.get(key)
-
-        if not value:
+        if key not in result.artifacts:
             return False
 
+        value = result.artifacts.get(key)
+
         if isinstance(value, (str, Path)):
-            if not Path(value).exists():
+            path = Path(value)
+
+            if not path.exists():
+                return False
+
+        else:
+            if value is None:
                 return False
 
     return True
@@ -166,11 +172,16 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True, product: str 
 
     script_path = pr.artifacts.get("script_path")
 
+    if not script_path:
+        update_status(topic, "error")
+        log("⚠️ No script found → cannot build pipeline plan")
+        return pr
+
     if script_path:
         config = load_generation_config(topic_dir)
         pr.set_context("config", config)
-        plan = build_pipeline_plan(script_path, config)
 
+        plan = build_pipeline_plan(script_path, config)
         pr.set_context("pipeline_plan", plan)
 
         log("📊 Pipeline plan")
@@ -189,9 +200,6 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True, product: str 
             log(f"Estimated time: {plan['estimated_time_sec']}s")
 
         return pr
-
-    if not script_path:
-        log("⚠️ No script found → skipping planning")
 
     if discovered_artifacts:
         log(f"📦 Discovered artifacts | {list(discovered_artifacts.keys())}")
