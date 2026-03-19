@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from core.utils.logger import log
 from core.storage.paths import OUTPUT_DIR
 from exceptions.validation import ValidationError
@@ -8,13 +10,18 @@ def run(topic: str,artifacts: dict | None = None, mock: bool = False) -> dict:
 
     artifacts = artifacts or {}
 
+    video_path_str = artifacts.get("video_path")
+
     topic_dir = OUTPUT_DIR / topic
-    video_path = topic_dir / "video.mp4"
     shorts_dir = topic_dir / "shorts"
+    video_path = Path(video_path_str)
 
     # Validate
     if not topic or not topic.strip():
         raise ValidationError("Topic name is empty")
+
+    if not video_path_str:
+        raise ValidationError("Missing artifact: video_path")
 
     if not video_path.exists():
         raise ValidationError(f"video.mp4 missing for topic: {topic}")
