@@ -2,7 +2,7 @@ import time
 from core.utils.logger import log
 
 
-def retry_call(fn,*,retries: int = 3,base_delay: float = 1.5,step_name: str = "unknown",):
+def retry_call(fn,*,retries: int = 3,step_name: str = "unknown",):
     """
     Execute a function with retry + exponential backoff.
     """
@@ -18,15 +18,11 @@ def retry_call(fn,*,retries: int = 3,base_delay: float = 1.5,step_name: str = "u
 
             last_error = e
 
-            if attempt >= retries:
-                break
-
-            delay = base_delay ** attempt
-
-            log(
-                f"⚠ RETRY {attempt}/{retries} | "
-                f"{step_name} | waiting {delay:.2f}s | {e}")
-
-            time.sleep(delay)
+            if attempt < retries:
+                wait = round(1.5 * attempt, 2)
+                log(f"⚠ Retry {attempt}/{retries} | {step_name} | waiting {wait}s | {e}")
+                time.sleep(wait)
+            else:
+               log(f"⚠ Retry {attempt}/{retries} | {step_name} | final attempt failed | {e}")
 
     raise last_error
