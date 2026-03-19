@@ -33,13 +33,28 @@ def validate_step_outputs(step: StepDefinition, artifacts: dict) -> None:
 
     missing_outputs = [
         key for key in step.produces
-        if key not in artifacts
-    ]
+        if key not in artifacts]
 
     if missing_outputs:
         raise ValidationError(
-            f"Step '{step.name}' did not produce expected artifacts: {missing_outputs}"
+            f"Step '{step.name}' did not produce expected artifacts: {missing_outputs}")
+
+def select_steps(steps: list[StepDefinition],resume_from: str | None,) -> list[StepDefinition]:
+    """
+    Select step subset for resume mode.
+    """
+    if not resume_from:
+        return steps
+
+    step_names = [step.name for step in steps]
+
+    if resume_from not in step_names:
+        raise ValidationError(
+            f"Unknown resume step '{resume_from}'. Allowed: {step_names}"
         )
+
+    start_index = step_names.index(resume_from)
+    return steps[start_index:]
 
 
 def should_skip_step(step: StepDefinition, result: PipelineResult) -> bool:
@@ -154,7 +169,8 @@ def run_step(step: StepDefinition,*,topic: str,
 
 
 
-def run(topic: str, mock: bool = False, *, fail_fast: bool = True, product: str = "video",dry_run: bool = False,) -> PipelineResult:
+def run(topic: str, mock: bool = False, *, fail_fast: bool = True,
+        product: str = "video",dry_run: bool = False,resume_from: str | None = None,) -> PipelineResult:
     """
     Main orchestration pipeline.
     Executes all generation steps in correct order.
@@ -172,10 +188,8 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True, product: str 
 
     script_path = pr.artifacts.get("script_path")
 
-    if not script_path:
-        update_status(topic, "error")
-        log("⚠️ No script found → cannot build pipeline plan")
-        return pr
+    if discovered_artifacts:
+        log(f"📦 Discovered artifacts | {list(discovered_artifacts.keys())}")
 
     if script_path:
         config = load_generation_config(topic_dir)
@@ -189,6 +203,12 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True, product: str 
         log(f"Images: {plan['total_images']}")
         log(f"Est time: {plan['estimated_time_sec']}s")
 
+    steps = build_pipeline_steps(product)
+    steps = select_steps(steps, resume_from)
+
+    if resume_from:
+        log(f"🔁 Resume from step | {resume_from}")
+
     if dry_run:
         log("🧪 DRY RUN - no execution")
 
@@ -201,10 +221,10 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True, product: str 
 
         return pr
 
-    if discovered_artifacts:
-        log(f"📦 Discovered artifacts | {list(discovered_artifacts.keys())}")
-
-    steps = build_pipeline_steps(product)
+    if not script_path:
+        update_status(topic, "error")
+        log("⚠️ No script found → cannot build pipeline plan")
+        return pr
 
     total_steps = len(steps)
 

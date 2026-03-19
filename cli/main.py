@@ -29,7 +29,8 @@ def cmd_list() -> None:
             f"{entry.title}")
 
 
-def cmd_run_topic(topic: str, mock: bool, fail_fast: bool, product: str,dry_run: bool) -> int:
+def cmd_run_topic(topic: str, mock: bool, fail_fast: bool,
+                  product: str,dry_run: bool,resume_from: str | None,) -> int:
     """
     Execute pipeline for a single topic.
     """
@@ -41,7 +42,8 @@ def cmd_run_topic(topic: str, mock: bool, fail_fast: bool, product: str,dry_run:
         mock=mock,
         fail_fast=fail_fast,
         product=product,
-        dry_run=dry_run,)
+        dry_run=dry_run,
+        resume_from=resume_from,)
 
     return 0 if pr.is_success() else 2
 
@@ -165,6 +167,10 @@ def main() -> None:
         help="Topic id")
 
     run_parser.add_argument(
+        "--resume-from",
+        help="Resume pipeline from the specified step name",)
+
+    run_parser.add_argument(
         "--cluster",
         help="Run pipeline for entire cluster")
 
@@ -239,7 +245,8 @@ def main() -> None:
                 mock=args.mock,
                 fail_fast=args.fail_fast,
                 product=args.product,
-                dry_run=args.dry_run,)
+                dry_run=args.dry_run,
+                resume_from=args.resume_from)
 
             sys.exit(code)
 
