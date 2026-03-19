@@ -1,3 +1,4 @@
+import inspect
 from pathlib import Path
 
 from core.utils.logger import log
@@ -86,6 +87,27 @@ def should_skip_step(step: StepDefinition, result: PipelineResult) -> bool:
 
     return True
 
+def call_step(step: StepDefinition,*,topic: str,
+              mock: bool,result: PipelineResult,) -> None:
+    signature = inspect.signature(step.fn)
+
+    kwargs = {}
+
+    if "topic" in signature.parameters:
+        kwargs["topic"] = topic
+
+    if "artifacts" in signature.parameters:
+        kwargs["artifacts"] = result.artifacts
+
+    if "mock" in signature.parameters:
+        kwargs["mock"] = mock
+
+    if "context" in signature.parameters:
+        kwargs["context"] = result.context
+
+    return step.fn(**kwargs) or {}
+
+
 
 def run_step(step: StepDefinition,*,topic: str,
               mock: bool,fail_fast: bool,result: PipelineResult,) -> None:
@@ -95,7 +117,7 @@ def run_step(step: StepDefinition,*,topic: str,
     """
 
     name = step.name
-
+    start = time()
     if should_skip_step(step, result):
         log(f"⏭ SKIP | {step.name} | artifacts already exist")
 
@@ -110,17 +132,14 @@ def run_step(step: StepDefinition,*,topic: str,
 
     validate_step_requirements(step, result)
 
-    start = time()
-
     try:
         artifacts = retry_call(
             lambda: run_with_timeout(
-                lambda: step.fn(
-                    topic,
-                    artifacts=result.artifacts,
-                    context=result.context,
-                    mock=mock
-                ) or {},
+                lambda: call_step(
+                    step,
+                    topic=topic,
+                    mock=mock,
+                    result=result,),
                 timeout_sec=120,),
             retries=3,
             step_name=step.name,)
@@ -226,10 +245,8 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True,
         log("⚠️ No script found → cannot build pipeline plan")
         return pr
 
-    total_steps = len(steps)
-
-    for i, step in enumerate(steps, start=1):
-        log(f"[{i}/{total_steps}] ▶ {step.name}")
+    for step in steps:
+        log(f"▶ Starting step: {step.name}")
         run_step(
             step,
             topic=topic,
