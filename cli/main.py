@@ -9,6 +9,7 @@ from core.service.queue_service import (add_to_queue,list_queue,pop_next,clear_q
 from core.service.health_service import print_health
 from core.service.delete_service import delete_topic
 from core.service.inspect_service import inspect_topic
+from core.service.clean_service import clean_topic_output, clean_step_output
 
 import sys
 import argparse
@@ -121,6 +122,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="ToYouGen CLI")
 
     sub = parser.add_subparsers(dest="command")
+
+    # CLEAN
+    clean_parser = sub.add_parser("clean", help="Clean topic output or step artifacts")
+    clean_parser.add_argument("topic", help="Topic id")
+
+    clean_group = clean_parser.add_mutually_exclusive_group(required=True)
+    clean_group.add_argument(
+        "--step",
+        help="Clean only artifacts produced by a specific step",)
+    clean_group.add_argument(
+        "--all",
+        action="store_true",
+        help="Clean full output directory for topic",)
 
     # INSPECT
     inspect_parser = sub.add_parser("inspect", help="Inspect topic before run")
@@ -252,6 +266,18 @@ def handle_command(args) -> int:
     if args.command == "inspect":
         inspect_topic(args.topic)
         return 0
+
+    if args.command == "clean":
+        if args.all:
+            clean_topic_output(args.topic)
+            return 0
+
+        if args.step:
+            clean_step_output(args.topic, args.step)
+            return 0
+
+        log("Either --step or --all is required.")
+        return 2
 
     if args.command == "init":
         init_topic(
