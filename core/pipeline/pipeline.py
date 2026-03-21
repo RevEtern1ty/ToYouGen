@@ -16,6 +16,7 @@ from core.config.config import load_generation_config
 from core.pipeline.artifact_discovery import discover_artifacts
 from core.utils.retry import retry_call
 from core.utils.timeout import run_with_timeout
+from core.service.health_service import get_next_step
 
 def validate_step_requirements(step: StepDefinition, result: PipelineResult) -> None:
     """
@@ -224,7 +225,17 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True,
 
     else:
         update_status(topic, "error")
-        log("ℹ️ No script yet → planning will happen after generate_text")
+        log("ℹ️ No script yet → planning will happen after generate_text")\
+
+    if resume_from == "auto":
+        auto_step = get_next_step(topic)
+
+        if auto_step:
+            log(f"🤖 AUTO RESUME → {auto_step}")
+            resume_from = auto_step
+        else:
+            log("✅ Nothing to resume")
+            return pr
 
     steps = build_pipeline_steps(product)
     steps = select_steps(steps, resume_from)

@@ -58,6 +58,18 @@ def step(name: str, status: str, current: int = 0, total: int = 0, reason: str =
         "total": total,
         "reason": reason,}
 
+def get_next_step(topic: str) -> str | None:
+    data = build_health_report(topic)
+
+    if "steps" not in data:
+        return None
+
+    for s in data["steps"]:
+        if s["status"] != "done":
+            return s["name"]
+
+    return None
+
 def build_health_report(topic: str) -> Dict[str, Any]:
     topic_dir = OUTPUT_DIR / topic
 
