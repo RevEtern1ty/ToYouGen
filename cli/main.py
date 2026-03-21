@@ -5,6 +5,7 @@ from core.storage.topic_registry import list_topics
 from core.orchestration.cluster_runner import run_cluster
 from core.storage.topic_initializer import init_topic
 from core.service.status_service import get_topic_status
+from core.service.queue_service import (add_to_queue,list_queue,pop_next,clear_queue,)
 
 import sys
 import argparse
@@ -103,6 +104,20 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="ToYouGen CLI")
 
     sub = parser.add_subparsers(dest="command")
+
+    # Queue command
+    queue_parser = sub.add_parser("queue", help="Manage queue")
+
+    queue_sub = queue_parser.add_subparsers(dest="queue_cmd")
+
+    queue_add = queue_sub.add_parser("add")
+    queue_add.add_argument("topic")
+
+    queue_sub.add_parser("list")
+
+    queue_sub.add_parser("run")
+
+    queue_sub.add_parser("clear")
 
     # Status command
     status_parser = sub.add_parser(
@@ -225,6 +240,45 @@ def main() -> None:
                 overwrite=args.overwrite,)
 
             sys.exit(0)
+
+        # QUEUE
+
+        if args.command == "queue":
+
+            if args.queue_cmd == "add":
+                add_to_queue(args.topic)
+                sys.exit(0)
+
+            if args.queue_cmd == "list":
+                list_queue()
+                sys.exit(0)
+
+            if args.queue_cmd == "clear":
+                clear_queue()
+                sys.exit(0)
+
+            if args.queue_cmd == "run":
+                while True:
+                    topic = pop_next()
+
+                    if not topic:
+                        log("✅ Queue finished")
+                        break
+
+                    log(f"▶ Running from queue: {topic}")
+
+                    pr = run(
+                        topic=topic,
+                        mock=args.mock if hasattr(args, "mock") else False,
+                        fail_fast=True,
+                        product="video",
+                    )
+
+                    if not pr.is_success():
+                        log(f"❌ Failed: {topic}")
+                        break
+
+                sys.exit(0)
 
         # RUN
 
