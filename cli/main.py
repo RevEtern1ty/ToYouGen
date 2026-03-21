@@ -8,6 +8,7 @@ from core.service.status_service import get_topic_status
 from core.service.queue_service import (add_to_queue,list_queue,pop_next,clear_queue,)
 from core.service.health_service import print_health
 from core.service.delete_service import delete_topic
+from core.service.inspect_service import inspect_topic
 
 import sys
 import argparse
@@ -120,6 +121,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="ToYouGen CLI")
 
     sub = parser.add_subparsers(dest="command")
+
+    # INSPECT
+    inspect_parser = sub.add_parser("inspect", help="Inspect topic before run")
+    inspect_parser.add_argument("topic")
 
     # QUEUE
     queue_parser = sub.add_parser("queue", help="Manage queue")
@@ -242,6 +247,10 @@ def handle_command(args) -> int:
 
     if args.command == "status":
         cmd_status(args.topic)
+        return 0
+
+    if args.command == "inspect":
+        inspect_topic(args.topic)
         return 0
 
     if args.command == "init":
