@@ -99,221 +99,160 @@ def cmd_status(topic: str) -> None:
             log(f"  ✖ {key}")
 
 
-def main() -> None:
+def main() -> int:
+    parser = build_parser()
+    args = parser.parse_args()
 
+    try:
+        return handle_command(args)
+
+    except ToYouGenError as e:
+        log(f"Pipeline failed: {e}")
+        return getattr(e, "exit_code", 2)
+
+    except Exception as e:
+        log(f"Unexpected error: {e}")
+        raise
+
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="ToYouGen CLI")
 
     sub = parser.add_subparsers(dest="command")
 
-    # Queue command
+    # QUEUE
     queue_parser = sub.add_parser("queue", help="Manage queue")
-
     queue_sub = queue_parser.add_subparsers(dest="queue_cmd")
 
     queue_add = queue_sub.add_parser("add")
     queue_add.add_argument("topic")
 
     queue_sub.add_parser("list")
-
     queue_sub.add_parser("run")
-
     queue_sub.add_parser("clear")
 
-    # Status command
-    status_parser = sub.add_parser(
-        "status",
-        help="Show topic status")
+    # STATUS
+    status_parser = sub.add_parser("status", help="Show topic status")
+    status_parser.add_argument("topic")
 
-    status_parser.add_argument(
-        "topic",
-        help="Topic id")
+    # LIST
+    sub.add_parser("list", help="List available topics")
 
-    # List command
-    sub.add_parser(
-        "list",
-        help="List available topics")
+    # INIT
+    init_parser = sub.add_parser("init", help="Create new topic")
+    init_parser.add_argument("topic")
+    init_parser.add_argument("--title")
+    init_parser.add_argument("--status", default="draft")
+    init_parser.add_argument("--niche")
+    init_parser.add_argument("--cluster")
+    init_parser.add_argument("--episode", type=int)
+    init_parser.add_argument("--overwrite", action="store_true")
 
-    # Init topic
+    # RUN
+    run_parser = sub.add_parser("run", help="Run pipeline")
+    run_parser.add_argument("topic", nargs="?")
+    run_parser.add_argument("--resume-from")
+    run_parser.add_argument("--cluster")
+    run_parser.add_argument("--dry-run", action="store_true")
+    run_parser.add_argument("--mock", action="store_true")
+    run_parser.add_argument("--fail-fast", action="store_true")
+    run_parser.add_argument("--product", default="video", choices=["video", "etsy", "all"])
 
-    init_parser = sub.add_parser(
-        "init",
-        help="Create new topic")
+    return parser
 
-    init_parser.add_argument(
-        "topic",
-        help="Topic id (folder name)")
+def handle_queue(args) -> int:
 
-    init_parser.add_argument(
-        "--title",
-        help="Human readable title")
+    if args.queue_cmd == "add":
+        add_to_queue(args.topic)
+        return 0
 
-    init_parser.add_argument(
-        "--status",
-        default="draft",
-        help="Topic status")
+    if args.queue_cmd == "list":
+        list_queue()
+        return 0
 
-    init_parser.add_argument(
-        "--niche",
-        help="Topic niche/category")
+    if args.queue_cmd == "clear":
+        clear_queue()
+        return 0
 
-    init_parser.add_argument(
-        "--cluster",
-        help="Cluster id (series grouping)")
+    if args.queue_cmd == "run":
 
-    init_parser.add_argument(
-        "--episode",
-        type=int,
-        help="Episode number inside cluster")
+        topic = pop_next()
 
-    init_parser.add_argument(
-        "--overwrite",
-        action="store_true",
-        help="Overwrite existing files")
+        if not topic:
+            log("📭 Queue is empty")
+            log("👉 Add topics:")
+            log("   python -m cli.main queue add <topic>")
+            log("👉 Or run cluster:")
+            log("   python -m cli.main run --cluster <name>")
+            return 0
 
-    # Run command
+        while topic:
+            log(f"▶ Running from queue: {topic}")
 
-    run_parser = sub.add_parser(
-        "run",
-        help="Run pipeline")
+            pr = run(
+                topic=topic,
+                mock=False,
+                fail_fast=True,
+                product="video",)
 
-    run_parser.add_argument(
-        "topic",
-        nargs="?",
-        help="Topic id")
+            if not pr.is_success():
+                log(f"❌ Failed: {topic}")
+                return 2
 
-    run_parser.add_argument(
-        "--resume-from",
-        help="Resume pipeline from the specified step name",)
+            topic = pop_next()
 
-    run_parser.add_argument(
-        "--cluster",
-        help="Run pipeline for entire cluster")
+        log("✅ Queue finished")
+        return 0
 
-    run_parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Show pipeline plan without execution")
+    log("Unknown queue command")
+    return 2
 
-    run_parser.add_argument(
-        "--mock",
-        action="store_true",
-        help="Run pipeline in mock mode")
+def handle_run(args) -> int:
 
-    run_parser.add_argument(
-        "--fail-fast",
-        action="store_true",
-        help="Stop pipeline on first error")
+    if args.cluster:
+        cmd_run_cluster(args.cluster, args.mock)
+        return 0
 
-    run_parser.add_argument(
-        "--product",
-        default="video",
-        choices=["video", "etsy", "all"],
-        help="Pipeline product type")
+    if not args.topic:
+        log("Topic id is required.")
+        return 2
 
-    args = parser.parse_args()
+    return cmd_run_topic(
+        topic=args.topic,
+        mock=args.mock,
+        fail_fast=args.fail_fast,
+        product=args.product,
+        dry_run=args.dry_run,
+        resume_from=args.resume_from,)
 
-    try:
+def handle_command(args) -> int:
 
-        # LIST
+    if args.command == "list":
+        cmd_list()
+        return 0
 
-        if args.command == "list":
-            cmd_list()
-            sys.exit(0)
+    if args.command == "status":
+        cmd_status(args.topic)
+        return 0
 
-        # STATUS
+    if args.command == "init":
+        init_topic(
+            args.topic,
+            title=args.title,
+            status=args.status,
+            niche=args.niche,
+            cluster=args.cluster,
+            episode=args.episode,
+            overwrite=args.overwrite,
+        )
+        return 0
 
-        if args.command == "status":
-            cmd_status(args.topic)
-            sys.exit(0)
+    if args.command == "queue":
+        return handle_queue(args)
 
-        # INIT
+    if args.command == "run":
+        return handle_run(args)
 
-        if args.command == "init":
-
-            init_topic(
-                args.topic,
-                title=args.title,
-                status=args.status,
-                niche=args.niche,
-                cluster=args.cluster,
-                episode=args.episode,
-                overwrite=args.overwrite,)
-
-            sys.exit(0)
-
-        # QUEUE
-
-        if args.command == "queue":
-
-            if args.queue_cmd == "add":
-                add_to_queue(args.topic)
-                sys.exit(0)
-
-            if args.queue_cmd == "list":
-                list_queue()
-                sys.exit(0)
-
-            if args.queue_cmd == "clear":
-                clear_queue()
-                sys.exit(0)
-
-            if args.queue_cmd == "run":
-                while True:
-                    topic = pop_next()
-
-                    if not topic:
-                        log("✅ Queue finished")
-                        break
-
-                    log(f"▶ Running from queue: {topic}")
-
-                    pr = run(
-                        topic=topic,
-                        mock=args.mock if hasattr(args, "mock") else False,
-                        fail_fast=True,
-                        product="video",
-                    )
-
-                    if not pr.is_success():
-                        log(f"❌ Failed: {topic}")
-                        break
-
-                sys.exit(0)
-
-        # RUN
-
-        if args.command == "run":
-
-            if args.cluster:
-                cmd_run_cluster(
-                    cluster=args.cluster,
-                    mock=args.mock)
-                sys.exit(0)
-
-            if not args.topic:
-                log("Topic id is required.")
-                sys.exit(2)
-
-            code = cmd_run_topic(
-                topic=args.topic,
-                mock=args.mock,
-                fail_fast=args.fail_fast,
-                product=args.product,
-                dry_run=args.dry_run,
-                resume_from=args.resume_from)
-
-            sys.exit(code)
-
-        parser.print_help()
-
-    except ToYouGenError as e:
-        log(f"Pipeline failed: {e}")
-        sys.exit(getattr(e, "exit_code", 2))
-
-    except Exception as e:
-        log(f"Unexpected error: {e}")
-        raise
-
+    return 0
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
