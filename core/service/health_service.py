@@ -1,36 +1,75 @@
 from pathlib import Path
+from typing import Dict, Any, List
+
 from core.storage.paths import OUTPUT_DIR
 from core.pipeline.plan import build_pipeline_plan
 from core.config.config import load_generation_config
-from core.utils.script_parser import extract_scenes
 from core.utils.logger import log
+from core.storage.topic_registry import get_topic
 
-def analyze_artifacts(topic_dir: Path):
-    data = {}
-
+def analyze_artifacts(topic_dir: Path) -> Dict[str, Any]:
     script = topic_dir / "script.txt"
     audio = topic_dir / "audio.mp3"
     images = topic_dir / "images"
     video = topic_dir / "video.mp4"
 
-    data["script"] = script.exists()
-    data["audio"] = audio.exists()
+    return {
+        "script": script.exists(),
+        "audio": audio.exists(),
+        "images_count": len(list(images.glob("*"))) if images.exists() else 0,
+        "video": video.exists(),}
 
-    if images.exists():
-        count = len(list(images.glob("*")))
-        data["images"] = count
+def build_steps(artifacts: Dict[str, Any], plan: Dict[str, Any] | None) -> List[Dict[str, Any]]:
+    steps: List[Dict[str, Any]] = []
+
+    steps.append(step("generate_text", "done" if artifacts["script"] else "missing"))
+    steps.append(step("tts_generate", "done" if artifacts["audio"] else "missing"))
+
+    if plan:
+        total = plan["total_images"]
+        current = artifacts["images_count"]
+
+        if current == 0:
+            status = "missing"
+        elif current < total:
+            status = "partial"
+        else:
+            status = "done"
+
+        steps.append(step("generate_images", status, current, total))
     else:
-        data["images"] = 0
+        steps.append(step("generate_images", "missing"))
 
-    data["video"] = video.exists()
+    video_ok = artifacts["video"]
+    steps.append(step("generate_video", "done" if video_ok else "missing"))
 
-    return data
+    if not video_ok:
+        steps.append(step("generate_shorts", "blocked", reason="requires video"))
+    else:
+        steps.append(step("generate_shorts", "done"))
 
-def build_health_report(topic: str):
+    return steps
+
+def step(name: str, status: str, current: int = 0, total: int = 0, reason: str = ""):
+    return {
+        "name": name,
+        "status": status,
+        "current": current,
+        "total": total,
+        "reason": reason,}
+
+def build_health_report(topic: str) -> Dict[str, Any]:
     topic_dir = OUTPUT_DIR / topic
 
     if not topic_dir.exists():
-        return {"error": "Topic output not found"}
+        try:
+            get_topic(topic)
+            return {
+                "stage": "init",
+                "topic": topic,
+            }
+        except Exception:
+            return {"error": f"Topic not found: {topic}"}
 
     artifacts = analyze_artifacts(topic_dir)
 
@@ -41,40 +80,22 @@ def build_health_report(topic: str):
         config = load_generation_config(topic_dir)
         plan = build_pipeline_plan(script_path, config)
 
-    steps = []
-
-    # TEXT
-    steps.append(("generate_text", artifacts["script"]))
-
-    # TTS
-    steps.append(("tts_generate", artifacts["audio"]))
-
-    # IMAGES
-    if plan:
-        total = plan["total_images"]
-        current = artifacts["images"]
-        steps.append(("generate_images", current == total, current, total))
-    else:
-        steps.append(("generate_images", False))
-
-    # VIDEO
-    steps.append(("generate_video", artifacts["video"]))
-
-    # SHORTS
-    if not artifacts["video"]:
-        steps.append(("generate_shorts", False, "blocked"))
-    else:
-        steps.append(("generate_shorts", True))
+    steps = build_steps(artifacts, plan)
 
     return {
         "plan": plan,
         "artifacts": artifacts,
-        "steps": steps,
-    }
+        "steps": steps,}
 
 
 def print_health(topic: str) -> None:
     data = build_health_report(topic)
+
+    if data.get("stage") == "init":
+        log("🟡 Topic exists but not generated yet")
+        log("👉 Run pipeline:")
+        log(f"python -m cli.main run {topic}")
+        return
 
     if "error" in data:
         log(f"❌ {data['error']}")
@@ -83,49 +104,55 @@ def print_health(topic: str) -> None:
     log(f"🩺 HEALTH REPORT | {topic}\n")
 
     plan = data["plan"]
+
     if plan:
         log("📊 PLAN")
         log(f"Scenes: {plan['scene_count']}")
         log(f"Images: {plan['total_images']}")
         log(f"Est time: {plan['estimated_time_sec']}s\n")
 
+    # ARTIFACTS
     log("📦 ARTIFACTS")
     a = data["artifacts"]
+
     log(f"{'✔' if a['script'] else '✖'} script.txt")
     log(f"{'✔' if a['audio'] else '✖'} audio.mp3")
-    log(f"{'✔' if a['images'] else '✖'} images ({a['images']})")
+    log(f"{'✔' if a['images_count'] else '✖'} images ({a['images_count']})")
     log(f"{'✔' if a['video'] else '✖'} video.mp4\n")
 
+    # STEPS
     log("⚙ STEPS")
 
     completed = 0
 
-    for step in data["steps"]:
-        if len(step) == 2:
-            name, ok = step
-            log(f"{'✔' if ok else '✖'} {name}")
-            if ok:
-                completed += 1
+    for s in data["steps"]:
+        name = s["name"]
+        status = s["status"]
 
-        elif len(step) == 4:
-            name, ok, cur, total = step
-            log(f"{'✔' if ok else '✖'} {name} ({cur}/{total})")
-            if ok:
-                completed += 1
+        if status == "done":
+            log(f"✔ {name}")
+            completed += 1
 
-        elif len(step) == 3:
-            name, ok, reason = step
-            log(f"✖ {name} ({reason})")
+        elif status == "partial":
+            log(f"✖ {name} ({s['current']}/{s['total']})")
+
+        elif status == "blocked":
+            log(f"✖ {name} (blocked: {s['reason']})")
+
+        else:
+            log(f"✖ {name}")
 
     total = len(data["steps"])
 
     log("\n📉 PROGRESS")
     log(f"{completed}/{total} steps")
 
+    # NEXT ACTION
     log("\n👉 NEXT ACTION")
 
-    for step in data["steps"]:
-        if not step[1]:
-            log(f"Resume from: {step[0]}")
-            log(f"python -m cli.main run {topic} --resume-from {step[0]}")
+    for s in data["steps"]:
+        if s["status"] != "done":
+            step_name = s["name"]
+            log(f"Resume from: {step_name}")
+            log(f"python -m cli.main run {topic} --resume-from {step_name}")
             break
