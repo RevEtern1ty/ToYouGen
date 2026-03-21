@@ -222,6 +222,10 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True,
         log(f"Images: {plan['total_images']}")
         log(f"Est time: {plan['estimated_time_sec']}s")
 
+    else:
+        update_status(topic, "error")
+        log("ℹ️ No script yet → planning will happen after generate_text")
+
     steps = build_pipeline_steps(product)
     steps = select_steps(steps, resume_from)
 
@@ -238,11 +242,6 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True,
             log(f"Images: {plan['total_images']}")
             log(f"Estimated time: {plan['estimated_time_sec']}s")
 
-        return pr
-
-    if not script_path:
-        update_status(topic, "error")
-        log("⚠️ No script found → cannot build pipeline plan")
         return pr
 
     for step in steps:
