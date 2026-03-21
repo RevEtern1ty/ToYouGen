@@ -7,6 +7,7 @@ from core.storage.topic_initializer import init_topic
 from core.service.status_service import get_topic_status
 from core.service.queue_service import (add_to_queue,list_queue,pop_next,clear_queue,)
 from core.service.health_service import print_health
+from core.service.delete_service import delete_topic
 
 import sys
 import argparse
@@ -135,6 +136,10 @@ def build_parser() -> argparse.ArgumentParser:
     health_parser = sub.add_parser("health", help="Check topic health")
     health_parser.add_argument("topic")
 
+    # DELETE
+    delete_parser = sub.add_parser("delete", help="Delete topic output")
+    delete_parser.add_argument("topic")
+
     # STATUS
     status_parser = sub.add_parser("status", help="Show topic status")
     status_parser.add_argument("topic")
@@ -256,6 +261,10 @@ def handle_command(args) -> int:
 
     if args.command == "health":
         print_health(args.topic)
+        return 0
+
+    if args.command == "delete":
+        delete_topic(args.topic)
         return 0
 
     if args.command == "run":
