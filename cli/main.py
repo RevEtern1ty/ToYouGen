@@ -11,6 +11,7 @@ from core.application.topic.delete_topic import delete_topic
 from core.service.inspect_service import inspect_topic
 from core.application.pipeline.clean_pipeline import clean_topic_output, clean_step_output
 from core.application.pipeline.update_pipeline import update_topic
+from core.application.topic.lock_topic import (lock_topic_step,unlock_topic_step,lock_topic_artifact,unlock_topic_artifact,get_topic_locks,)
 
 import sys
 import argparse
@@ -123,6 +124,22 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="ToYouGen CLI")
 
     sub = parser.add_subparsers(dest="command")
+
+    # LOCK
+    lock_parser = sub.add_parser("lock", help="Lock step or artifact")
+    lock_parser.add_argument("topic")
+    lock_parser.add_argument("--step")
+    lock_parser.add_argument("--artifact")
+
+    # UNLOCK
+    unlock_parser = sub.add_parser("unlock", help="Unlock step or artifact")
+    unlock_parser.add_argument("topic")
+    unlock_parser.add_argument("--step")
+    unlock_parser.add_argument("--artifact")
+
+    # LOCKS LIST
+    locks_parser = sub.add_parser("locks", help="Show locks for topic")
+    locks_parser.add_argument("topic")
 
     # UPDATE
     update_parser = sub.add_parser(
@@ -273,6 +290,41 @@ def handle_command(args) -> int:
 
     if args.command == "status":
         cmd_status(args.topic)
+        return 0
+
+    if args.command == "lock":
+        if args.step:
+            lock_topic_step(args.topic, args.step)
+            log(f"🔒 Locked step: {args.step}")
+            return 0
+
+        if args.artifact:
+            lock_topic_artifact(args.topic, args.artifact)
+            log(f"🔒 Locked artifact: {args.artifact}")
+            return 0
+
+        log("Specify --step or --artifact")
+        return 2
+
+    if args.command == "unlock":
+        if args.step:
+            unlock_topic_step(args.topic, args.step)
+            log(f"🔓 Unlocked step: {args.step}")
+            return 0
+
+        if args.artifact:
+            unlock_topic_artifact(args.topic, args.artifact)
+            log(f"🔓 Unlocked artifact: {args.artifact}")
+            return 0
+
+        log("Specify --step or --artifact")
+        return 2
+
+    if args.command == "locks":
+        data = get_topic_locks(args.topic)
+        log(f"🔐 Locks for topic: {args.topic}")
+        log(f"Steps: {data['steps']}")
+        log(f"Artifacts: {data['artifacts']}")
         return 0
 
     if args.command == "update":

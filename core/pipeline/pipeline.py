@@ -17,6 +17,8 @@ from core.config.config import load_generation_config
 from core.pipeline.artifact_discovery import discover_artifacts
 from core.application.common.retry import retry_call
 from core.application.common.timeout import run_with_timeout
+from core.infrastructure.storage.lock_store import is_step_locked
+
 
 def validate_step_requirements(step: StepDefinition, result: PipelineResult) -> None:
     """
@@ -116,6 +118,19 @@ def run_step(step: StepDefinition,*,topic: str,
 
     name = step.name
     start = time()
+
+    if is_step_locked(topic, step.name):
+        log(f"🔒 LOCKED | {step.name} | step is locked")
+
+        result.add(
+            StepResult(
+                name=name,
+                success=True,
+                duration_sec=0.0,
+                message="locked",
+                artifacts={},))
+        return
+
     if should_skip_step(step, result):
         log(f"⏭ SKIP | {step.name} | artifacts already exist")
 

@@ -4,6 +4,7 @@ import shutil
 from exceptions.validation import ValidationError
 from core.infrastructure.storage.paths import OUTPUT_DIR
 from core.infrastructure.logging.logger import log
+from core.infrastructure.storage.lock_store import is_step_locked, is_artifact_locked,load_locks
 
 
 STEP_CLEAN_TARGETS = {
@@ -44,6 +45,15 @@ def clean_topic_output(topic: str) -> None:
         log(f"⚠ Nothing to clean for topic: {topic}")
         return
 
+    locks = load_locks(topic)
+    if locks["steps"] or locks["artifacts"]:
+        log(f"🔒 Locks detected for topic '{topic}'")
+        log(f"   Steps: {locks['steps']}")
+        log(f"   Artifacts: {locks['artifacts']}")
+
+    for step_name in STEP_CLEAN_TARGETS.keys():
+        clean_step_output(topic, step_name)
+
     shutil.rmtree(topic_dir)
     log(f"🧹 Cleaned full output for topic: {topic}")
 
@@ -51,7 +61,14 @@ def clean_topic_output(topic: str) -> None:
 def clean_step_output(topic: str, step_name: str) -> None:
     """
     Remove output artifacts for a specific pipeline step.
+    Respects both step-level and artifact-level locks.
     """
+
+    if is_step_locked(topic, step_name):
+        log(f"🔒 Step '{step_name}' is locked for topic '{topic}'")
+        return
+
+
     if step_name not in STEP_CLEAN_TARGETS:
         allowed = ", ".join(STEP_CLEAN_TARGETS.keys())
         raise ValidationError(
@@ -67,6 +84,15 @@ def clean_step_output(topic: str, step_name: str) -> None:
 
     for relative_name in STEP_CLEAN_TARGETS[step_name]:
         target = topic_dir / relative_name
+
+        rel_path = Path(relative_name).as_posix()
+
+        log(f"🧪 CLEAN CHECK | step={step_name} | rel={rel_path}")
+
+        if is_artifact_locked(topic, rel_path):
+            log(f"🔒 Artifact locked, skipping: {rel_path}")
+            continue
+
         removed = remove_path(target)
 
         if removed:
