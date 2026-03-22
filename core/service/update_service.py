@@ -2,6 +2,9 @@ from core.utils.logger import log
 from core.service.clean_service import clean_step_output
 from core.pipeline.dependencies import STEP_DEPENDENCIES
 from core.pipeline.pipeline import run
+from core.pipeline.dependency_graph import build_dependency_graph
+from core.pipeline.invalidation import collect_downstream_steps
+
 
 
 def collect_steps_to_clean(step: str) -> list[str]:
@@ -22,11 +25,14 @@ def collect_steps_to_clean(step: str) -> list[str]:
     return list(to_clean)
 
 
-def update_topic(topic: str,step: str,mock: bool = False,fail_fast: bool = True,):
+def update_topic(topic: str,step: str,mock: bool = False,fail_fast: bool = True,product: str = "video"):
     log(f"🔄 UPDATE | topic={topic} | step={step}")
 
-    # 1. Collect all affected steps
-    steps_to_clean = collect_steps_to_clean(step)
+    graph = build_dependency_graph(product)
+
+    affected = collect_downstream_steps(graph, step)
+
+    steps_to_clean = {step} | affected
 
     log(f"🧹 Cleaning steps: {steps_to_clean}")
 

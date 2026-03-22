@@ -42,6 +42,8 @@ class StepDefinition:
     fn: StepFn
     produces: list[str] = field(default_factory=list)
     requires: list[str] = field(default_factory=list)
+    depends_on: list[str] = field(default_factory=list)
+
 
 
 # Base content preparation steps
@@ -82,7 +84,8 @@ VIDEO_STEPS: list[StepDefinition] = [
         name="generate_video",
         fn=generate_video,
         produces=["video_path"],
-        requires=["audio_path", "images_dir"],),
+        requires=["audio_path", "images_dir"],
+        depends_on=["tts_generate", "generate_images"],),
     StepDefinition(
         name="generate_shorts",
         fn=generate_shorts,
@@ -92,7 +95,8 @@ VIDEO_STEPS: list[StepDefinition] = [
         name="generate_metadata",
         fn=generate_metadata,
         produces=["metadata_path"],
-        requires=["script_path", "video_path"],),]
+        requires=["script_path", "video_path"],
+        depends_on=["generate_video"],),]
 
 # Etsy document product steps
 ETSY_STEPS: list[StepDefinition] = [
