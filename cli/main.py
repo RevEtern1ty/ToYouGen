@@ -10,6 +10,7 @@ from core.service.health_service import print_health
 from core.service.delete_service import delete_topic
 from core.service.inspect_service import inspect_topic
 from core.service.clean_service import clean_topic_output, clean_step_output
+from core.service.update_service import update_topic
 
 import sys
 import argparse
@@ -122,6 +123,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="ToYouGen CLI")
 
     sub = parser.add_subparsers(dest="command")
+
+    # UPDATE
+    update_parser = sub.add_parser(
+        "update",
+        help="Rebuild specific step and dependent outputs")
+
+    update_parser.add_argument("topic")
+    update_parser.add_argument("--step", required=True)
+
+    update_parser.add_argument("--mock", action="store_true")
+    update_parser.add_argument("--fail-fast", action="store_true")
 
     # CLEAN
     clean_parser = sub.add_parser("clean", help="Clean topic output or step artifacts")
@@ -262,6 +274,14 @@ def handle_command(args) -> int:
     if args.command == "status":
         cmd_status(args.topic)
         return 0
+
+    if args.command == "update":
+        pr = update_topic(
+            topic=args.topic,
+            step=args.step,
+            mock=args.mock,
+            fail_fast=args.fail_fast,)
+        return 0 if pr.is_success() else 2
 
     if args.command == "inspect":
         inspect_topic(args.topic)
