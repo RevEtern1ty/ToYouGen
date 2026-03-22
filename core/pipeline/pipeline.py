@@ -235,9 +235,6 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True,
         log(f"Images: {plan['total_images']}")
         log(f"Est time: {plan['estimated_time_sec']}s")
 
-    else:
-        log("ℹ️ No script yet → planning will happen after generate_text")\
-
     if resume_from == "auto":
         auto_step = resolve_auto_resume_step(topic)
 
