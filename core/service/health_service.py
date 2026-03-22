@@ -12,19 +12,31 @@ def analyze_artifacts(topic_dir: Path) -> Dict[str, Any]:
     audio = topic_dir / "audio.mp3"
     images = topic_dir / "images"
     video = topic_dir / "video.mp4"
+    metadata = topic_dir / "metadata.json"
+    facts = topic_dir / "facts.yaml"
 
     return {
         "script": script.exists(),
         "audio": audio.exists(),
         "images_count": len(list(images.glob("*"))) if images.exists() else 0,
-        "video": video.exists(),}
+        "video": video.exists(),
+        "metadata": metadata.exists(),
+        "facts": facts.exists(),
+    }
 
 def build_steps(artifacts: Dict[str, Any], plan: Dict[str, Any] | None) -> List[Dict[str, Any]]:
     steps: List[Dict[str, Any]] = []
 
+    # VALIDATION
+    steps.append(step("validate_topic", "done"))
+    # FACTS
+    steps.append(step("fact_check", "done" if artifacts["facts"] else "missing"))
+    # TEXT
     steps.append(step("generate_text", "done" if artifacts["script"] else "missing"))
+    # AUDIO
     steps.append(step("tts_generate", "done" if artifacts["audio"] else "missing"))
 
+    # IMAGES
     if plan:
         total = plan["total_images"]
         current = artifacts["images_count"]
@@ -40,13 +52,18 @@ def build_steps(artifacts: Dict[str, Any], plan: Dict[str, Any] | None) -> List[
     else:
         steps.append(step("generate_images", "missing"))
 
+    # VIDEO
     video_ok = artifacts["video"]
     steps.append(step("generate_video", "done" if video_ok else "missing"))
 
+    # SHORTS
     if not video_ok:
         steps.append(step("generate_shorts", "blocked", reason="requires video"))
     else:
         steps.append(step("generate_shorts", "done"))
+
+    # METADATA
+    steps.append(step("generate_metadata", "done" if artifacts["metadata"] else "missing"))
 
     return steps
 
@@ -119,6 +136,8 @@ def print_health(topic: str) -> None:
     log(f"{'✔' if a['audio'] else '✖'} audio.mp3")
     log(f"{'✔' if a['images_count'] else '✖'} images ({a['images_count']})")
     log(f"{'✔' if a['video'] else '✖'} video.mp4\n")
+    log(f"{'✔' if a['metadata'] else '✖'} metadata.json")
+    log(f"{'✔' if a['facts'] else '✖'} facts.yaml")
 
     # STEPS
     log("⚙ STEPS")
