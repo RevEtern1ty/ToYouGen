@@ -39,8 +39,6 @@ def save_registry(topics: Dict[str, dict]) -> None:
         encoding="utf-8",)
 
 
-# Public API
-
 def list_topics() -> Dict[str, TopicEntry]:
     """
     Return all topics from registry.
@@ -113,6 +111,17 @@ def update_status(topic_id: str, status: str) -> None:
 
     topics[topic_id]["status"] = status
     save_registry(topics)
+
+def remove_topic(topic: str) -> bool:
+    data = load_registry()
+
+    if topic not in data:
+        return False
+
+    del data[topic]
+    save_registry(data)
+
+    return True
 
 
 def is_runnable(topic_id: str) -> bool:

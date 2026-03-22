@@ -1,16 +1,33 @@
 import shutil
-from pathlib import Path
-from core.storage.paths import OUTPUT_DIR
+from core.storage.paths import OUTPUT_DIR, DATA_DIR
 from core.utils.logger import log
-from exceptions.validation import ValidationError
+from core.storage.topic_registry import remove_topic
 
 
 def delete_topic(topic: str) -> None:
-    topic_dir = OUTPUT_DIR / topic
+    output_path = OUTPUT_DIR / topic
+    data_path = DATA_DIR / topic
 
-    if not topic_dir.exists():
-        raise ValidationError(f"Topic not found: {topic}")
+    # 1. Delete output
+    if output_path.exists():
+        shutil.rmtree(output_path)
+        log(f"🗑 Deleted output: {output_path}")
+    else:
+        log(f"⚠ No output found for topic: {topic}")
 
-    shutil.rmtree(topic_dir)
+    # 2. Delete data
+    if data_path.exists():
+        shutil.rmtree(data_path)
+        log(f"🗑 Deleted data: {data_path}")
+    else:
+        log(f"⚠ No data found for topic: {topic}")
 
-    log(f"🗑 Deleted topic output: {topic}")
+    # 3. Remove from registry
+    removed = remove_topic(topic)
+
+    if removed:
+        log(f"🗂 Removed from registry: {topic}")
+    else:
+        log(f"⚠ Topic not found in registry: {topic}")
+
+    log(f"🔥 FULL DELETE complete: {topic}")
