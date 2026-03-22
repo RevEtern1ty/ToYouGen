@@ -1,16 +1,16 @@
 from core.pipeline.pipeline import run
 from exceptions.base import ToYouGenError
-from core.utils.logger import log
-from core.storage.topic_registry import list_topics
-from core.orchestration.cluster_runner import run_cluster
-from core.storage.topic_initializer import init_topic
+from core.infrastructure.logging.logger import log
+from core.infrastructure.storage.topic_registry import list_topics
+from core.application.pipeline.cluster_runner import run_cluster
+from core.application.topic.topic_initializer import init_topic
 from core.service.status_service import get_topic_status
 from core.service.queue_service import (add_to_queue,list_queue,pop_next,clear_queue,)
-from core.service.health_service import print_health
-from core.service.delete_service import delete_topic
+from core.application.pipeline.health_pipeline import print_health
+from core.application.topic.delete_topic import delete_topic
 from core.service.inspect_service import inspect_topic
-from core.service.clean_service import clean_topic_output, clean_step_output
-from core.service.update_service import update_topic
+from core.application.pipeline.clean_pipeline import clean_topic_output, clean_step_output
+from core.application.pipeline.update_pipeline import update_topic
 
 import sys
 import argparse

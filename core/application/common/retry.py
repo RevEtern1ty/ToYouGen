@@ -1,5 +1,5 @@
 import time
-from core.utils.logger import log
+from core.infrastructure.logging.logger import log
 
 
 def retry_call(fn,*,retries: int = 3,step_name: str = "unknown",):

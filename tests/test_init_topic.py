@@ -1,5 +1,5 @@
 from cli.init_topic import init_topic
-from core.storage.topic_registry import list_topics
+from core.infrastructure.storage.topic_registry import list_topics
 
 def test_init_topic_creates_files(isolated_env):
 

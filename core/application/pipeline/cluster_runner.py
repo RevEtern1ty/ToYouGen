@@ -1,6 +1,6 @@
-from core.storage.topic_registry import list_topics
+from core.infrastructure.storage.topic_registry import list_topics
 from core.pipeline.pipeline import run
-from core.utils.logger import log
+from core.infrastructure.logging.logger import log
 
 
 def run_cluster(cluster_id: str, mock: bool = False):

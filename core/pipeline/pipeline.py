@@ -1,22 +1,22 @@
 import inspect
 from pathlib import Path
 
-from core.orchestration.auto_resume import resolve_auto_resume_step
-from core.utils.logger import log
+from core.application.pipeline.auto_resume import resolve_auto_resume_step
+from core.infrastructure.logging.logger import log
 from exceptions.base import ToYouGenError
 from exceptions.validation import ValidationError
 
 from time import time
-from core.storage.paths import OUTPUT_DIR
+from core.infrastructure.storage.paths import OUTPUT_DIR
 
-from core.storage.topic_registry import update_status
+from core.infrastructure.storage.topic_registry import update_status
 from core.pipeline.result import StepResult, PipelineResult
 from core.pipeline.step_registry import StepDefinition,build_pipeline_steps
 from core.pipeline.plan import build_pipeline_plan
 from core.config.config import load_generation_config
 from core.pipeline.artifact_discovery import discover_artifacts
-from core.utils.retry import retry_call
-from core.utils.timeout import run_with_timeout
+from core.application.common.retry import retry_call
+from core.application.common.timeout import run_with_timeout
 
 def validate_step_requirements(step: StepDefinition, result: PipelineResult) -> None:
     """

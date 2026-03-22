@@ -1,10 +1,10 @@
 import re
 
 from pathlib import Path
-from core.storage.topic_registry import register_topic
-from core.storage.paths import DATA_DIR
+from core.infrastructure.storage.topic_registry import register_topic
+from core.infrastructure.storage.paths import DATA_DIR
 from exceptions.validation import ValidationError
-from core.utils.logger import log
+from core.infrastructure.logging.logger import log
 
 TOPIC_YAML_TEMPLATE = """\
 id: {topic_id}

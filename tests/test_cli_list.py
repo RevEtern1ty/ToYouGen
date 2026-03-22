@@ -1,4 +1,4 @@
-from core.storage.topic_registry import register_topic
+from core.infrastructure.storage.topic_registry import register_topic
 from cli.main import main
 import sys
 

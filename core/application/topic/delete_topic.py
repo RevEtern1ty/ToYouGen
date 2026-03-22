@@ -1,7 +1,7 @@
 import shutil
-from core.storage.paths import OUTPUT_DIR, DATA_DIR
-from core.utils.logger import log
-from core.storage.topic_registry import remove_topic
+from core.infrastructure.storage.paths import OUTPUT_DIR, DATA_DIR
+from core.infrastructure.logging.logger import log
+from core.infrastructure.storage.topic_registry import remove_topic
 
 
 def delete_topic(topic: str) -> None:

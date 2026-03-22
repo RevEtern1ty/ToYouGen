@@ -1,4 +1,4 @@
-from core.storage.topic_registry import (
+from core.infrastructure.storage.topic_registry import (
     list_topics,
     get_topic,
     register_topic,

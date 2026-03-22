@@ -1,11 +1,11 @@
 from pathlib import Path
 from typing import Dict, Any, List
 
-from core.storage.paths import OUTPUT_DIR
+from core.infrastructure.storage.paths import OUTPUT_DIR
 from core.pipeline.plan import build_pipeline_plan
 from core.config.config import load_generation_config
-from core.utils.logger import log
-from core.storage.topic_registry import get_topic
+from core.infrastructure.logging.logger import log
+from core.infrastructure.storage.topic_registry import get_topic
 
 def analyze_artifacts(topic_dir: Path) -> Dict[str, Any]:
     script = topic_dir / "script.txt"

@@ -2,8 +2,8 @@ from pathlib import Path
 import shutil
 
 from exceptions.validation import ValidationError
-from core.storage.paths import OUTPUT_DIR
-from core.utils.logger import log
+from core.infrastructure.storage.paths import OUTPUT_DIR
+from core.infrastructure.logging.logger import log
 
 
 STEP_CLEAN_TARGETS = {

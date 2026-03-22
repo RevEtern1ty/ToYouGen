@@ -1,8 +1,8 @@
 from pathlib import Path
 import yaml
 
-from core.storage.topic_registry import get_topic
-from core.utils.logger import log
+from core.infrastructure.storage.topic_registry import get_topic
+from core.infrastructure.logging.logger import log
 
 QUEUE_FILE = Path("data/queue.yaml")
 

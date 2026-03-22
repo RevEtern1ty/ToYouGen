@@ -2,8 +2,8 @@ import time
 import json
 from datetime import datetime, timezone
 
-from core.utils.logger import log
-from core.storage.paths import OUTPUT_DIR
+from core.infrastructure.logging.logger import log
+from core.infrastructure.storage import OUTPUT_DIR
 from exceptions.validation import ValidationError
 from exceptions.generation import GenerationError
 
