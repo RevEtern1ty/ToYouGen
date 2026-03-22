@@ -92,7 +92,7 @@ VIDEO_STEPS: list[StepDefinition] = [
         name="generate_metadata",
         fn=generate_metadata,
         produces=["metadata_path"],
-        requires=["script_path"],),]
+        requires=["script_path", "video_path"],),]
 
 # Etsy document product steps
 ETSY_STEPS: list[StepDefinition] = [

@@ -71,25 +71,22 @@ def should_skip_step(step: StepDefinition, result: PipelineResult) -> bool:
         return False
 
     for key in step.produces:
-        if key not in result.artifacts:
-            return False
-
         value = result.artifacts.get(key)
+
+        if value is None:
+            return False
 
         if isinstance(value, (str, Path)):
             path = Path(value)
 
             if not path.exists():
-                return False
-
-        else:
-            if value is None:
+                result.artifacts.pop(key, None)
                 return False
 
     return True
 
 def call_step(step: StepDefinition,*,topic: str,
-              mock: bool,result: PipelineResult,) -> None:
+              mock: bool,result: PipelineResult,) -> dict[str, str] | dict:
     signature = inspect.signature(step.fn)
 
     kwargs = {}
@@ -147,6 +144,11 @@ def run_step(step: StepDefinition,*,topic: str,
 
         validate_step_outputs(step, artifacts)
 
+        produced_artifacts = {
+            key: artifacts[key]
+            for key in step.produces
+            if key in artifacts}
+
         duration = time() - start
 
         result.add(
@@ -155,9 +157,9 @@ def run_step(step: StepDefinition,*,topic: str,
                 success=True,
                 duration_sec=duration,
                 message="done",
-                artifacts=artifacts,))
+                artifacts=produced_artifacts,))
 
-        result.merge_artifacts(artifacts)
+        result.merge_artifacts(produced_artifacts)
 
         log(f"✅ Step OK | {step.name} | {duration:.2f}s")
 
@@ -197,6 +199,7 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True,
     """
     mode = "MOCK" if mock else "REAL"
     pr = PipelineResult(topic=topic, mode=mode)
+    pr.artifacts = {}
 
     log(f"🚀 Pipeline started | Topic={topic} | Product={product} | Mock={mock}")
 
@@ -207,6 +210,15 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True,
     pr.merge_artifacts(discovered_artifacts)
 
     script_path = pr.artifacts.get("script_path")
+
+    # remove invalid artifacts
+    cleaned = {}
+
+    for k, v in pr.artifacts.items():
+        if isinstance(v, (str, Path)) and Path(v).exists():
+            cleaned[k] = v
+
+    pr.artifacts = cleaned
 
     if discovered_artifacts:
         log(f"📦 Discovered artifacts | {list(discovered_artifacts.keys())}")
@@ -224,7 +236,6 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True,
         log(f"Est time: {plan['estimated_time_sec']}s")
 
     else:
-        update_status(topic, "error")
         log("ℹ️ No script yet → planning will happen after generate_text")\
 
     if resume_from == "auto":
