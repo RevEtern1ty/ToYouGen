@@ -1,0 +1,14 @@
+generation:
+  default_scenes_per_script: auto
+  default_images_per_scene: 2
+  default_image_workers: 4
+  default_tts_workers: 2
+
+limits:
+  max_images: 300
+  max_scenes: 50
+  max_duration_sec: 600
+
+features:
+  enable_shorts: true
+  enable_metadata: true
