@@ -3,7 +3,7 @@ from typing import Dict, Any, List
 
 from core.infrastructure.storage.paths import OUTPUT_DIR
 from core.pipeline.plan import build_pipeline_plan
-from core.config.config import load_generation_config
+from core.application.config.generation_config_loader import load_generation_config
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.topic_registry import get_topic
 
@@ -21,8 +21,7 @@ def analyze_artifacts(topic_dir: Path) -> Dict[str, Any]:
         "images_count": len(list(images.glob("*"))) if images.exists() else 0,
         "video": video.exists(),
         "metadata": metadata.exists(),
-        "facts": facts.exists(),
-    }
+        "facts": facts.exists(),}
 
 def build_steps(artifacts: Dict[str, Any], plan: Dict[str, Any] | None) -> List[Dict[str, Any]]:
     steps: List[Dict[str, Any]] = []
@@ -83,8 +82,7 @@ def build_health_report(topic: str) -> Dict[str, Any]:
             get_topic(topic)
             return {
                 "stage": "init",
-                "topic": topic,
-            }
+                "topic": topic,}
         except Exception:
             return {"error": f"Topic not found: {topic}"}
 

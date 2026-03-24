@@ -1,5 +1,5 @@
 from core.infrastructure.storage.paths import OUTPUT_DIR
-from core.config.config import load_generation_config
+from core.application.config.generation_config_loader import load_generation_config
 from core.pipeline.plan import build_pipeline_plan
 from core.infrastructure.logging.logger import log
 

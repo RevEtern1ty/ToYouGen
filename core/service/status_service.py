@@ -4,7 +4,7 @@ from core.infrastructure.storage.paths import OUTPUT_DIR
 from core.infrastructure.storage.topic_registry import list_topics
 from core.pipeline.artifact_discovery import discover_artifacts
 from core.pipeline.plan import build_pipeline_plan
-from core.config.config import load_generation_config
+from core.application.config.generation_config_loader import load_generation_config
 
 
 def get_topic_status(topic: str) -> dict:
