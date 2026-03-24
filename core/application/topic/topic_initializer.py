@@ -1,4 +1,5 @@
 import re
+from datetime import datetime,timezone
 
 from pathlib import Path
 from core.infrastructure.storage.topic_registry import register_topic
@@ -9,13 +10,24 @@ from core.infrastructure.logging.logger import log
 TOPIC_YAML_TEMPLATE = """\
 id: {topic_id}
 title: {title}
-status: ready
+status: {status}
+created_at: {created_at}
 """
 
 CONFIG_YAML_TEMPLATE = """\
-language: en
-style: documentary
-voice: mock
+generation:
+  scenes_per_script: auto
+  images_per_scene: 2
+  image_workers: 4
+  tts_workers: 2
+
+output:
+  shorts_count: 3
+
+content:
+  language: en
+  style: documentary
+  voice: mock
 """
 
 DEFAULT_CONTEXT :dict[str, str] = {
@@ -80,13 +92,24 @@ def init_topic(topic_raw: str,*,title: str | None = None,status: str = "draft",
     topic_dir.mkdir(parents=True, exist_ok=True)
 
     resolved_title = title or topic_id.replace("_", " ").title()
+    created_at = datetime.now(timezone.utc).isoformat()
 
-    (topic_dir / "topic.yaml").write_text(
-        f"id: {topic_id}\ntitle: {resolved_title}\nstatus: {status}\n",
+    topic_yaml = TOPIC_YAML_TEMPLATE.format(
+        topic_id=topic_id,
+        title=resolved_title,
+        status=status,
+        created_at=created_at,)
+
+    (topic_dir / "topic.yaml").write_text(topic_yaml, encoding="utf-8")
+
+    (topic_dir / "config.yaml").write_text(
+        CONFIG_YAML_TEMPLATE,
         encoding="utf-8",)
-    (topic_dir / "config.yaml").write_text("language: en\n", encoding="utf-8")
+
+    context = DEFAULT_CONTEXT.get(topic_id, DEFAULT_CONTEXT["default"])
+
     (topic_dir / "context.txt").write_text(
-        DEFAULT_CONTEXT["default"],
+        context,
         encoding="utf-8",)
 
     register_topic(
