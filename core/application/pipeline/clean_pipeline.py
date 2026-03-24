@@ -35,10 +35,17 @@ def remove_path(path: Path) -> bool:
     return True
 
 
-def clean_topic_output(topic: str) -> None:
+def clean_topic_output(topic: str,force: bool= False) -> None:
     """
     Remove full output directory for a topic.
-    """
+        If force=False:
+        respects locks and only removes unlocked artifacts.
+
+        If force=True:
+            deletes everything regardless of locks.
+
+     """
+
     topic_dir = OUTPUT_DIR / topic
 
     if not topic_dir.exists():
@@ -46,13 +53,21 @@ def clean_topic_output(topic: str) -> None:
         return
 
     locks = load_locks(topic)
-    if locks["steps"] or locks["artifacts"]:
-        log(f"🔒 Locks detected for topic '{topic}'")
-        log(f"   Steps: {locks['steps']}")
-        log(f"   Artifacts: {locks['artifacts']}")
 
-    for step_name in STEP_CLEAN_TARGETS.keys():
-        clean_step_output(topic, step_name)
+    if not force:
+        if locks["topic"]:
+            log(f"🔒 Topic '{topic}' is locked → skip full clean")
+            return
+
+        if locks["steps"] or locks["artifacts"]:
+            log("Partial clean due to locks")
+            log(f"   Steps: {locks['steps']}")
+            log(f"   Artifacts: {locks['artifacts']}")
+
+            for step_name in STEP_CLEAN_TARGETS.keys():
+                clean_step_output(topic, step_name)
+
+            return
 
     shutil.rmtree(topic_dir)
     log(f"🧹 Cleaned full output for topic: {topic}")
@@ -86,8 +101,6 @@ def clean_step_output(topic: str, step_name: str) -> None:
         target = topic_dir / relative_name
 
         rel_path = Path(relative_name).as_posix()
-
-        log(f"🧪 CLEAN CHECK | step={step_name} | rel={rel_path}")
 
         if is_artifact_locked(topic, rel_path):
             log(f"🔒 Artifact locked, skipping: {rel_path}")
