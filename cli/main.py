@@ -10,7 +10,7 @@ from core.application.pipeline.health_pipeline import print_health
 from core.application.topic.delete_topic import delete_topic
 from core.service.inspect_service import inspect_topic
 from core.application.pipeline.clean_pipeline import clean_topic_output, clean_step_output
-from core.application.pipeline.update_pipeline import update_topic
+from core.application.pipeline.update_pipeline import update_topic,update_artifact
 from core.application.topic.lock_topic import (lock_topic_step,unlock_topic_step,lock_topic_artifact,unlock_topic_artifact,get_topic_locks,)
 
 import sys
@@ -151,6 +151,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     update_parser.add_argument("--mock", action="store_true")
     update_parser.add_argument("--fail-fast", action="store_true")
+
+    update_parser = sub.add_parser(
+        "update-file",
+        help="Update a single artifact and rebuild dependent steps")
+
+    update_parser.add_argument("topic", type=str)
+    update_parser.add_argument("--file", required=True, help="Artifact name (e.g. script.txt)")
+    update_parser.add_argument("--mock", action="store_true")
 
     # CLEAN
     clean_parser = sub.add_parser("clean", help="Clean topic output or step artifacts")
@@ -333,6 +341,13 @@ def handle_command(args) -> int:
             step=args.step,
             mock=args.mock,
             fail_fast=args.fail_fast,)
+        return 0 if pr.is_success() else 2
+
+    if args.command == "update-file":
+        pr = update_artifact(
+            topic=args.topic,
+            artifact=args.file,
+            mock=args.mock,)
         return 0 if pr.is_success() else 2
 
     if args.command == "inspect":
