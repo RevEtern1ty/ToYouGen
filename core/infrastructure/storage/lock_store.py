@@ -21,8 +21,10 @@ def load_locks(topic: str) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
 
-    except Exception:
-        log(f"⚠ Failed to read locks file for topic '{topic}', resetting locks")
+    except Exception as e:
+        log(f"⚠ Failed to read locks file for topic '{topic}',: {e}")
+        log("⚠ Resetting locks to default state")
+
         return {
             "topic": False,
             "steps": [],
