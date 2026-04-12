@@ -72,7 +72,15 @@ def unlock_step(topic: str, step: str) -> None:
 
 # Artifact lock
 def normalize_artifact(path: str) -> str:
-    return Path(path).as_posix()
+    p = Path(path)
+
+    # convert to relative path if absolute
+    try:
+        p = p.relative_to(OUTPUT_DIR)
+    except Exception:
+        pass
+
+    return p.as_posix()
 
 def lock_artifact(topic: str, artifact: str) -> None:
     data = load_locks(topic)
