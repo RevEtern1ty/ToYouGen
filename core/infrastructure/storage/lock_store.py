@@ -1,7 +1,8 @@
 import json
-from pathlib import Path
 
+from pathlib import Path
 from core.infrastructure.storage.paths import OUTPUT_DIR
+from core.infrastructure.logging.logger import log
 
 
 LOCKS_FILE_NAME = ".locks.json"
@@ -19,7 +20,9 @@ def load_locks(topic: str) -> dict:
 
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
+
     except Exception:
+        log(f"⚠ Failed to read locks file for topic '{topic}', resetting locks")
         return {
             "topic": False,
             "steps": [],
