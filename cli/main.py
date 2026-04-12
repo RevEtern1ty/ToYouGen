@@ -12,6 +12,7 @@ from core.service.inspect_service import inspect_topic
 from core.application.pipeline.clean_pipeline import clean_topic_output, clean_step_output
 from core.application.pipeline.update_pipeline import update_topic,update_artifact
 from core.application.topic.lock_topic import (lock_topic_step,unlock_topic_step,lock_topic_artifact,unlock_topic_artifact,get_topic_locks,)
+from core.pipeline.artifacts import EXPECTED_ARTIFACTS
 
 import sys
 import argparse
@@ -91,14 +92,7 @@ def cmd_status(topic: str) -> None:
     log("")
     log("Artifacts:")
 
-    expected = [
-        "script_path",
-        "audio_path",
-        "images_dir",
-        "video_path",
-    ]
-
-    for key in expected:
+    for key in EXPECTED_ARTIFACTS:
         if key in data["artifacts"]:
             log(f"  ✔ {key}")
         else:
