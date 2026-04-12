@@ -152,13 +152,13 @@ def build_parser() -> argparse.ArgumentParser:
     update_parser.add_argument("--mock", action="store_true")
     update_parser.add_argument("--fail-fast", action="store_true")
 
-    update_parser = sub.add_parser(
+    update_file_parser = sub.add_parser(
         "update-file",
         help="Update a single artifact and rebuild dependent steps")
 
-    update_parser.add_argument("topic", type=str)
-    update_parser.add_argument("--file", required=True, help="Artifact name (e.g. script.txt)")
-    update_parser.add_argument("--mock", action="store_true")
+    update_file_parser.add_argument("topic", type=str)
+    update_file_parser.add_argument("--file", required=True, help="Artifact name (e.g. script.txt)")
+    update_file_parser.add_argument("--mock", action="store_true")
 
     # CLEAN
     clean_parser = sub.add_parser("clean", help="Clean topic output or step artifacts")
