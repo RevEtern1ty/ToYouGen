@@ -392,7 +392,8 @@ def handle_command(args) -> int:
     if args.command == "run":
         return handle_run(args)
 
-    return 0
+    log(f"Unknown command: {args.command}")
+    return 2
 
 if __name__ == "__main__":
     sys.exit(main())
