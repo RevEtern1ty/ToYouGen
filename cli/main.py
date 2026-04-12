@@ -16,6 +16,7 @@ from core.pipeline.artifacts import EXPECTED_ARTIFACTS
 
 import sys
 import argparse
+import traceback
 
 def cmd_list() -> None:
     """
@@ -112,6 +113,7 @@ def main() -> int:
 
     except Exception as e:
         log(f"Unexpected error: {e}")
+        traceback.print_exc()
         raise
 
 def build_parser() -> argparse.ArgumentParser:
