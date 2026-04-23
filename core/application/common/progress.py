@@ -1,20 +1,27 @@
 import time
 
+from core.infrastructure.logging.logger import log
+
 
 class ProgressTracker:
 
-    def __init__(self, step: str, total: int):
+    def __init__(self, step: str, total: int)-> None:
 
         self.step = step
-        self.total = total
+        self.total = max(total,0)
         self.done = 0
         self.start_time = time.time()
 
-    def update(self):
+    def update(self,increment: int=1)-> None:
 
-        self.done += 1
+        self.done += increment
 
-        percent = int((self.done / self.total) * 100)
+        if self.total <= 0:
+            percent = 100 if self.done > 0 else 0
+            eta = 0
+        else:
+            safe_done = min(self.done, self.total)
+            percent = int((safe_done / self.total) * 100)
 
         elapsed = time.time() - self.start_time
 
@@ -22,7 +29,7 @@ class ProgressTracker:
         if self.done > 0:
             eta = elapsed / self.done * (self.total - self.done)
 
-        print(
+        log(
             f"[{self.step}] "
             f"{self.done}/{self.total} "
             f"({percent}%) "
