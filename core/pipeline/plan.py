@@ -1,6 +1,6 @@
 import math
 from pathlib import Path
-from core.application.common.script_parser import extract_scenes
+from core.domain.script_parser import extract_scenes
 
 
 def build_pipeline_plan(script_path, config):
