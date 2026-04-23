@@ -19,46 +19,71 @@ STEP_CLEAN_TARGETS = {
     "generate_pdf": ["output.pdf"],}
 
 
-def remove_path(topic:str,path: Path) -> bool:
+def remove_path(topic:str,path: Path) -> dict:
     """
     Remove file or directory if it exists.
+    Remove file or directory with respect to artifact locks.
     Returns True if something was removed.
     """
+
+    result = {
+        "removed_any": False,
+        "fully_removed": False,}
+
     if not path.exists():
-        return False
+        return result
+
+    topic_dir = OUTPUT_DIR / topic
 
     # if file just check lock
     if path.is_file():
-        rel = path.relative_to(OUTPUT_DIR / topic).as_posix()
+        rel = path.relative_to(topic_dir).as_posix()
 
         if is_artifact_locked(topic, rel):
             log(f"🔒 Skipping locked file: {rel}")
-            return False
+            return result
 
         path.unlink()
-        return True
+        result["removed_any"] = True
+        result["fully_removed"] = not path.exists()
+        return result
 
-    # if directory check all inside
-    removed_any = False
+    # Directory case
 
     for file in path.rglob("*"):
-        if file.is_file():
-            rel = file.relative_to(OUTPUT_DIR / topic).as_posix()
+        if not file.is_file():
+            continue
 
-            if is_artifact_locked(topic, rel):
-                log(f"🔒 Skipping locked file inside dir: {rel}")
-                continue
+        rel = file.relative_to(OUTPUT_DIR / topic).as_posix()
 
-            file.unlink()
-            removed_any = True
+        if is_artifact_locked(topic, rel):
+            log(f"🔒 Skipping locked file inside dir: {rel}")
+            continue
 
-    # clean empty
+        file.unlink()
+        result["removed_any"] = True
+
+    # Try removing empty subdirectories from deepest to shallowest
+    subdirs = sorted(
+        [p for p in path.rglob("*") if p.is_dir()],
+        key=lambda p: len(p.parts),
+        reverse=True,
+    )
+
+    for subdir in subdirs:
+        try:
+            subdir.rmdir()
+        except OSError:
+            pass
+
+    # Try removing the target directory itself
     try:
         path.rmdir()
-    except Exception:
+    except OSError:
         pass
 
-    return removed_any
+    result["fully_removed"] = not path.exists()
+    return result
 
 
 def clean_topic_output(topic: str,force: bool= False) -> None:
@@ -134,9 +159,13 @@ def clean_step_output(topic: str, step_name: str) -> None:
 
         removed = remove_path(topic,target)
 
-        if removed:
+        if removed["removed_any"]:
             removed_any = True
-            log(f"🗑 Removed: {target}")
+
+            if removed["fully_removed"]:
+                log(f"🗑 Removed fully: {target}")
+            else:
+                log(f"🧹 Removed partially (locked files preserved): {target}")
 
     if not removed_any:
         log(f"⚠ Nothing to clean for step '{step_name}' in topic '{topic}'")
