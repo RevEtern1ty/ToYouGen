@@ -1,12 +1,8 @@
-import yaml
-from pathlib import Path
+from core.infrastructure.config.yaml_loader import load_yaml_file
+from core.infrastructure.storage.paths import BASE_DIR
 
-BASE_DIR = Path(__file__).resolve().parents[2]
-APP_CONFIG_PATH = BASE_DIR / "core/config/app.yaml"
+APP_CONFIG_PATH = BASE_DIR / "core" / "config" / "app.yaml"
 
 
 def load_app_config() -> dict:
-    if not APP_CONFIG_PATH.exists():
-        raise FileNotFoundError(f"Missing app config: {APP_CONFIG_PATH}")
-
-    return yaml.safe_load(APP_CONFIG_PATH.read_text()) or {}
+    return load_yaml_file(APP_CONFIG_PATH, missing_ok=True)
