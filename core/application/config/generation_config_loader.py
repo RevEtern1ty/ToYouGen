@@ -1,45 +1,44 @@
-import yaml
 from pathlib import Path
 
 from core.domain.config.generation_config import GenerationConfig
-from core.config.app_config_loader import load_app_config
+from core.infrastructure.config.yaml_loader import load_yaml_file
+from core.infrastructure.storage.paths import BASE_DIR
 
+APP_CONFIG_PATH = BASE_DIR / "core" / "config" / "app.yaml"
 
-DEFAULT_CONFIG = GenerationConfig(
-    scenes_per_script="auto",
-    images_per_scene=2,
-    image_workers=4,
-    tts_workers=2,
-    show_progress=True,
-    max_images=300,
-    max_scenes=50,
-    max_duration_sec=600,)
+def deep_merge(base: dict, override: dict) -> dict:
+    """
+    Recursively merge two dictionaries.
+    Values from override win over base.
+    """
+    result = dict(base)
+
+    for key, value in override.items():
+        if (
+            key in result
+            and isinstance(result[key], dict)
+            and isinstance(value, dict)
+        ):
+            result[key] = deep_merge(result[key], value)
+        else:
+            result[key] = value
+
+    return result
 
 
 def load_generation_config(topic_dir: Path) -> GenerationConfig:
-    app_config = load_app_config()
+    """
+    Load effective generation config for topic.
 
-    config_path = topic_dir / "config.yaml"
-    topic_data = {}
+    Priority:
+        topic config > app.yaml > dataclass defaults
+    """
 
-    if config_path.exists():
-        topic_data = yaml.safe_load(config_path.read_text()) or {}
+    app_data = load_yaml_file(APP_CONFIG_PATH, missing_ok=True)
 
-    gen_global = app_config.get("generation", {})
-    gen_topic = topic_data.get("generation", {})
+    topic_config_path = topic_dir / "config.yaml"
+    topic_data = load_yaml_file(topic_config_path, missing_ok=True)
 
-    # MERGE (topic overrides global)
-    merged = {**gen_global, **gen_topic}
+    merged = deep_merge(app_data, topic_data)
 
-    config = GenerationConfig(
-        scenes_per_script=merged.get("scenes_per_script", "auto"),
-        images_per_scene=merged.get("images_per_scene", 2),
-        image_workers=merged.get("image_workers", 4),
-        tts_workers=merged.get("tts_workers", 2),
-        show_progress=app_config.get("progress", {}).get("show_progress", True),
-        max_images=app_config.get("limits", {}).get("max_images", 300),
-        max_scenes=app_config.get("limits", {}).get("max_scenes", 50),
-        max_duration_sec=app_config.get("limits", {}).get("max_duration_sec", 600),)
-
-    config.validate()
-    return config
+    return GenerationConfig.from_dict(merged)
