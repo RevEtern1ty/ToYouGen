@@ -19,7 +19,7 @@ STEP_CLEAN_TARGETS = {
     "generate_pdf": ["output.pdf"],}
 
 
-def remove_path(path: Path) -> bool:
+def remove_path(topic:str,path: Path) -> bool:
     """
     Remove file or directory if it exists.
     Returns True if something was removed.
@@ -27,12 +27,38 @@ def remove_path(path: Path) -> bool:
     if not path.exists():
         return False
 
-    if path.is_dir():
-        shutil.rmtree(path)
-    else:
-        path.unlink()
+    # if file just check lock
+    if path.is_file():
+        rel = path.relative_to(OUTPUT_DIR / topic).as_posix()
 
-    return True
+        if is_artifact_locked(topic, rel):
+            log(f"🔒 Skipping locked file: {rel}")
+            return False
+
+        path.unlink()
+        return True
+
+    # if directory check all inside
+    removed_any = False
+
+    for file in path.rglob("*"):
+        if file.is_file():
+            rel = file.relative_to(OUTPUT_DIR / topic).as_posix()
+
+            if is_artifact_locked(topic, rel):
+                log(f"🔒 Skipping locked file inside dir: {rel}")
+                continue
+
+            file.unlink()
+            removed_any = True
+
+    # clean empty
+    try:
+        path.rmdir()
+    except Exception:
+        pass
+
+    return removed_any
 
 
 def clean_topic_output(topic: str,force: bool= False) -> None:
@@ -106,7 +132,7 @@ def clean_step_output(topic: str, step_name: str) -> None:
             log(f"🔒 Artifact locked, skipping: {rel_path}")
             continue
 
-        removed = remove_path(target)
+        removed = remove_path(topic,target)
 
         if removed:
             removed_any = True
