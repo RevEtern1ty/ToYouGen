@@ -1,5 +1,22 @@
 from pathlib import Path
 
+from core.pipeline.artifacts import (FACTS_PATH,SCRIPT_PATH,MARKDOWN_PATH,PDF_PATH,AUDIO_PATH,
+                                     AUDIO_META_PATH,IMAGES_DIR,VIDEO_PATH,SHORTS_DIR,METADATA_PATH,)
+
+def has_files(directory: Path, patterns: tuple[str, ...]) -> bool:
+    """
+    Return True if directory contains at least one matching file.
+    """
+
+    if not directory.exists() or not directory.is_dir():
+        return False
+
+    for pattern in patterns:
+        if any(directory.glob(pattern)):
+            return True
+
+    return False
+
 
 def discover_artifacts(topic_dir: Path) -> dict[str, str]:
     """
@@ -9,44 +26,30 @@ def discover_artifacts(topic_dir: Path) -> dict[str, str]:
 
     artifacts: dict[str, str] = {}
 
-    facts_path = topic_dir / "facts.yaml"
-    if facts_path.exists():
-        artifacts["facts_path"] = str(facts_path)
+    known_files = {
+        FACTS_PATH: "facts.yaml",
+        SCRIPT_PATH: "script.txt",
+        MARKDOWN_PATH: "content.md",
+        PDF_PATH: "output.pdf",
+        AUDIO_PATH: "audio.mp3",
+        AUDIO_META_PATH: "audio.json",
+        VIDEO_PATH: "video.mp4",
+        METADATA_PATH: "metadata.json",}
 
-    script_path = topic_dir / "script.txt"
-    if script_path.exists():
-        artifacts["script_path"] = str(script_path)
+    for artifact_key, file_name in known_files.items():
+        path = topic_dir / file_name
 
-    markdown_path = topic_dir / "script.md"
-    if markdown_path.exists():
-        artifacts["markdown_path"] = str(markdown_path)
-
-    pdf_path = topic_dir / "script.pdf"
-    if pdf_path.exists():
-        artifacts["pdf_path"] = str(pdf_path)
-
-    audio_path = topic_dir / "audio.mp3"
-    if audio_path.exists():
-        artifacts["audio_path"] = str(audio_path)
-
-    audio_meta_path = topic_dir / "audio.json"
-    if audio_meta_path.exists():
-        artifacts["audio_meta_path"] = str(audio_meta_path)
+        if path.exists() and path.is_file() and path.stat().st_size > 0:
+            artifacts[artifact_key] = str(path)
 
     images_dir = topic_dir / "images"
-    if images_dir.exists() and images_dir.is_dir():
-        artifacts["images_dir"] = str(images_dir)
 
-    video_path = topic_dir / "video.mp4"
-    if video_path.exists():
-        artifacts["video_path"] = str(video_path)
+    if has_files(images_dir, ("*.png", "*.jpg", "*.jpeg", "*.webp")):
+        artifacts[IMAGES_DIR] = str(images_dir)
 
     shorts_dir = topic_dir / "shorts"
-    if shorts_dir.exists() and shorts_dir.is_dir():
-        artifacts["shorts_dir"] = str(shorts_dir)
 
-    metadata_path = topic_dir / "metadata.json"
-    if metadata_path.exists():
-        artifacts["metadata_path"] = str(metadata_path)
+    if has_files(shorts_dir, ("*.mp4", "*.mov", "*.mkv")):
+        artifacts[SHORTS_DIR] = str(shorts_dir)
 
     return artifacts
