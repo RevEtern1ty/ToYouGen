@@ -1,4 +1,4 @@
-from core.pipeline.step_registry import build_pipeline_steps
+from core.pipeline.registry.step_registry import build_pipeline_steps
 
 
 def build_dependency_graph(product: str) -> dict[str, list[str]]:

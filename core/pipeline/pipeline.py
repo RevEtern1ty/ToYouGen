@@ -11,10 +11,10 @@ from core.infrastructure.storage.paths import OUTPUT_DIR,DATA_DIR
 
 from core.infrastructure.storage.topic_registry import update_status
 from core.pipeline.result import StepResult, PipelineResult
-from core.pipeline.step_registry import StepDefinition,build_pipeline_steps
-from core.pipeline.plan import build_pipeline_plan
+from core.pipeline.registry.step_registry import StepDefinition,build_pipeline_steps
+from core.pipeline.planning.plan import build_pipeline_plan
 from core.application.config.generation_config_loader import load_generation_config
-from core.pipeline.artifact_discovery import discover_artifacts
+from core.pipeline.artifacts.artifact_discovery import discover_artifacts
 from core.application.common.retry import retry_call
 from core.application.common.timeout import run_with_timeout
 from core.infrastructure.storage.lock_store import is_step_locked,is_topic_locked

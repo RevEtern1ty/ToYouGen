@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Dict, Any, List
 
 from core.infrastructure.storage.paths import OUTPUT_DIR
-from core.pipeline.plan import build_pipeline_plan
+from core.pipeline.planning.plan import build_pipeline_plan
 from core.application.config.generation_config_loader import load_generation_config
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.topic_registry import get_topic
