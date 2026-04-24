@@ -1,4 +1,4 @@
-from core.application.pipeline.health_pipeline import build_health_report
+from core.application.pipeline_operation.health_pipeline import build_health_report
 from core.infrastructure.logging.logger import log
 
 PRIORITY = ["missing", "partial", "blocked"]

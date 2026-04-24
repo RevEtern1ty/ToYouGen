@@ -1,7 +1,7 @@
 import inspect
 from pathlib import Path
 
-from core.application.pipeline.auto_resume import resolve_auto_resume_step
+from core.application.pipeline_operation.auto_resume import resolve_auto_resume_step
 from core.infrastructure.logging.logger import log
 from exceptions.base import ToYouGenError
 from exceptions.validation import ValidationError

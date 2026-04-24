@@ -1,5 +1,5 @@
 from core.infrastructure.logging.logger import log
-from core.application.pipeline.clean_pipeline import clean_step_output
+from core.application.pipeline_operation.clean_pipeline import clean_step_output
 from core.pipeline.dependencies import STEP_DEPENDENCIES
 from core.pipeline.pipeline import run
 from core.pipeline.dependency_graph import build_dependency_graph
