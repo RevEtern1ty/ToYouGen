@@ -5,6 +5,7 @@ from core.infrastructure.config.yaml_loader import load_yaml_file
 from core.infrastructure.storage.paths import BASE_DIR
 
 APP_CONFIG_PATH = BASE_DIR / "core" / "config" / "app.yaml"
+LOCAL_APP_CONFIG_PATH = BASE_DIR / "core" / "config" / "app.local.yaml"
 
 def deep_merge(base: dict, override: dict) -> dict:
     """
@@ -35,10 +36,12 @@ def load_generation_config(topic_dir: Path) -> GenerationConfig:
     """
 
     app_data = load_yaml_file(APP_CONFIG_PATH, missing_ok=True)
+    local_data = load_yaml_file(LOCAL_APP_CONFIG_PATH, missing_ok=True)
 
     topic_config_path = topic_dir / "config.yaml"
     topic_data = load_yaml_file(topic_config_path, missing_ok=True)
 
-    merged = deep_merge(app_data, topic_data)
+    merged = deep_merge(app_data, local_data)
+    merged = deep_merge(merged, topic_data)
 
     return GenerationConfig.from_dict(merged)

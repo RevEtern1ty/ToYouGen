@@ -1,0 +1,22 @@
+pipeline:
+  retry_count: 3
+  step_timeout_sec: 120
+  show_progress: true
+  fail_fast: true
+
+images:
+  images_per_scene: 2
+  workers: 4
+  max_images: 300
+  width: 1280
+  height: 720
+
+tts:
+  workers: 2
+  voice: default
+  speed: 1.0
+
+shorts:
+  enabled: true
+  count: 3
+  duration_sec: 30
