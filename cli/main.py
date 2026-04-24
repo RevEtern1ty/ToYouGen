@@ -13,10 +13,28 @@ from core.application.pipeline.clean_pipeline import clean_topic_output, clean_s
 from core.application.pipeline.update_pipeline import update_topic,update_artifact
 from core.application.topic.lock_topic import (lock_topic_step,unlock_topic_step,lock_topic_artifact,unlock_topic_artifact,get_topic_locks,)
 from core.pipeline.artifacts import EXPECTED_ARTIFACTS
+from core.service.config_service import get_effective_config, flatten_config
 
 import sys
 import argparse
 import traceback
+
+def cmd_config(topic: str) -> None:
+    """
+    Show effective generation config for a topic.
+    """
+
+    try:
+        config = get_effective_config(topic)
+    except ValueError as e:
+        log(str(e))
+        return
+
+    log(f"⚙ Effective config for topic: {topic}")
+    log("")
+
+    for key, value in flatten_config(config):
+        log(f"{key:<35} = {value}")
 
 def cmd_list() -> None:
     """
@@ -196,6 +214,10 @@ def build_parser() -> argparse.ArgumentParser:
     status_parser = sub.add_parser("status", help="Show topic status")
     status_parser.add_argument("topic")
 
+    # CONFIG
+    config_parser = sub.add_parser("config", help="Show effective config for topic")
+    config_parser.add_argument("topic")
+
     # LIST
     sub.add_parser("list", help="List available topics")
 
@@ -294,6 +316,10 @@ def handle_command(args) -> int:
 
     if args.command == "status":
         cmd_status(args.topic)
+        return 0
+
+    if args.command == "config":
+        cmd_config(args.topic)
         return 0
 
     if args.command == "lock":

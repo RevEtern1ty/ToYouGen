@@ -26,6 +26,16 @@ share/python-wheels/
 *.egg
 MANIFEST
 
+# Local ToYouGen config overrides
+core/config/app.local.yaml
+
+# Environment variables / secrets
+.env
+.env.*
+*.secret.yaml
+*.secrets.yaml
+topics.yaml
+
 # PyInstaller
 #  Usually these files are written by a python script from a template
 #  before PyInstaller builds the exe, so as to inject date/other infos into it.
@@ -86,6 +96,7 @@ venv/
 Thumbs.db
 
 # Output
+data/
 output/
 
 # Cache / Tokens
