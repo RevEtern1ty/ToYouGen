@@ -7,7 +7,7 @@ from exceptions.base import ToYouGenError
 from exceptions.validation import ValidationError
 
 from time import time
-from core.infrastructure.storage.paths import OUTPUT_DIR
+from core.infrastructure.storage.paths import OUTPUT_DIR,DATA_DIR
 
 from core.infrastructure.storage.topic_registry import update_status
 from core.pipeline.result import StepResult, PipelineResult
@@ -17,7 +17,7 @@ from core.application.config.generation_config_loader import load_generation_con
 from core.pipeline.artifact_discovery import discover_artifacts
 from core.application.common.retry import retry_call
 from core.application.common.timeout import run_with_timeout
-from core.infrastructure.storage.lock_store import is_step_locked
+from core.infrastructure.storage.lock_store import is_step_locked,is_topic_locked
 
 
 def validate_step_requirements(step: StepDefinition, result: PipelineResult) -> None:
@@ -145,6 +145,15 @@ def run_step(step: StepDefinition,*,topic: str,
 
     validate_step_requirements(step, result)
 
+    config = result.get_context("config")
+
+    retry_count = 3
+    timeout_sec = 120
+
+    if config:
+        retry_count = config.pipeline.retry_count
+        timeout_sec = config.pipeline.step_timeout_sec
+
     try:
         artifacts = retry_call(
             lambda: run_with_timeout(
@@ -153,8 +162,8 @@ def run_step(step: StepDefinition,*,topic: str,
                     topic=topic,
                     mock=mock,
                     result=result,),
-                timeout_sec=120,),
-            retries=3,
+                timeout_sec=timeout_sec,),
+            retries= retry_count,
             step_name=step.name,)
 
         validate_step_outputs(step, artifacts)
@@ -218,25 +227,43 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True,
 
     log(f"🚀 Pipeline started | Topic={topic} | Product={product} | Mock={mock}")
 
-    update_status(topic, "processing")
-
+    data_topic_dir = DATA_DIR / topic
     topic_dir = OUTPUT_DIR / topic
+
+    if is_topic_locked(topic):
+        log(f"🔒 TOPIC LOCKED | {topic} | pipeline execution skipped")
+        return pr
+
+    config = load_generation_config(data_topic_dir)
+    pr.set_context("config", config)
+
+    log("⚙ Config loaded")
+    log(f"   Retry count: {config.pipeline.retry_count}")
+    log(f"   Step timeout: {config.pipeline.step_timeout_sec}s")
+    log(f"   Images per scene: {config.images.images_per_scene}")
+    log(f"   Image workers: {config.images.workers}")
+
+
+    if not dry_run:
+        update_status(topic, "processing")
+
     discovered_artifacts = discover_artifacts(topic_dir)
     pr.merge_artifacts(discovered_artifacts)
 
-    script_path = pr.artifacts.get("script_path")
-
-    # remove invalid artifacts
+    # Remove invalid artifacts from artifact store.
+    # Only existing files/directories stay in result.artifacts.
     cleaned = {}
 
-    for k, v in pr.artifacts.items():
-        if isinstance(v, (str, Path)) and Path(v).exists():
-            cleaned[k] = v
+    for key, value in pr.artifacts.items():
+        if isinstance(value, (str, Path)) and Path(value).exists():
+            cleaned[key] = value
 
     pr.artifacts = cleaned
 
-    if discovered_artifacts:
+    if pr.artifacts:
         log(f"📦 Discovered artifacts | {list(discovered_artifacts.keys())}")
+
+    script_path = pr.artifacts.get("script_path")
 
     if script_path:
         config = load_generation_config(topic_dir)
@@ -275,6 +302,8 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True,
             log(f"Scenes: {plan['scene_count']}")
             log(f"Images: {plan['total_images']}")
             log(f"Estimated time: {plan['estimated_time_sec']}s")
+        else:
+            log("⚠ No pipeline plan available yet. Run generate_text first or provide script.txt.")
 
         return pr
 
