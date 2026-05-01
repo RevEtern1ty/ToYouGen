@@ -4,6 +4,7 @@
 FACTS_PATH = "facts_path"
 
 SCRIPT_PATH = "script_path"
+SCRIPT_VALIDATION_PATH = "script_validation_path"
 MARKDOWN_PATH = "markdown_path"
 PDF_PATH = "pdf_path"
 
@@ -28,6 +29,7 @@ EXPECTED_ARTIFACTS = [
 ALL_ARTIFACT_KEYS = [
     FACTS_PATH,
     SCRIPT_PATH,
+    SCRIPT_VALIDATION_PATH,
     MARKDOWN_PATH,
     PDF_PATH,
     AUDIO_PATH,

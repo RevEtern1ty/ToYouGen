@@ -1,6 +1,7 @@
 from core.pipeline.artifacts.artifacts import (
     FACTS_PATH,
     SCRIPT_PATH,
+    SCRIPT_VALIDATION_PATH,
     MARKDOWN_PATH,
     PDF_PATH,
     AUDIO_PATH,
@@ -15,6 +16,7 @@ from core.pipeline.artifacts.artifacts import (
 __all__ = [
     "FACTS_PATH",
     "SCRIPT_PATH",
+    "SCRIPT_VALIDATION_PATH",
     "MARKDOWN_PATH",
     "PDF_PATH",
     "AUDIO_PATH",

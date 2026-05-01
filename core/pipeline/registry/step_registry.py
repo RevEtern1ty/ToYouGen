@@ -4,6 +4,7 @@ from typing import Callable,Dict
 from core.production.content.generate_text import run as generate_text
 from core.production.content.fact_check import run as fact_check
 from core.production.content.validate_topic import run as validate_topic
+from core.production.content.validate_script import run as validate_script
 
 from core.production.assets.tts_generate import run as tts_generate
 from core.production.assets.generate_images import run as generate_images
@@ -62,7 +63,13 @@ BASE_STEPS: list[StepDefinition] = [
         name="generate_text",
         fn=generate_text,
         produces=["script_path"],
-        requires=["facts_path"]),]
+        requires=["facts_path"]),
+    StepDefinition(
+        name="validate_script",
+        fn=validate_script,
+        produces=["script_validation_path"],
+        requires=["script_path"],
+        depends_on=["generate_text"],),]
 
 # Shared asset generation steps
 ASSET_STEPS: list[StepDefinition] = [
@@ -70,12 +77,12 @@ ASSET_STEPS: list[StepDefinition] = [
         name="tts_generate",
         fn=tts_generate,
         produces=["audio_path"],
-        requires=["script_path"],),
+        requires=["script_path", "script_validation_path"],),
     StepDefinition(
         name="generate_images",
         fn=generate_images,
         produces=["images_dir"],
-        requires=["script_path"],),]
+        requires=["script_path", "script_validation_path"],),]
 
 # Video product steps
 

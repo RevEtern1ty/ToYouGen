@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from core.pipeline.artifacts import (FACTS_PATH,SCRIPT_PATH,MARKDOWN_PATH,PDF_PATH,AUDIO_PATH,
+from core.pipeline.artifacts import (FACTS_PATH,SCRIPT_PATH,SCRIPT_VALIDATION_PATH,MARKDOWN_PATH,PDF_PATH,AUDIO_PATH,
                                      AUDIO_META_PATH,IMAGES_DIR,VIDEO_PATH,SHORTS_DIR,METADATA_PATH,)
 
 def has_files(directory: Path, patterns: tuple[str, ...]) -> bool:
@@ -29,6 +29,7 @@ def discover_artifacts(topic_dir: Path) -> dict[str, str]:
     known_files = {
         FACTS_PATH: "facts.yaml",
         SCRIPT_PATH: "script.txt",
+        SCRIPT_VALIDATION_PATH: "script_validation.json",
         MARKDOWN_PATH: "content.md",
         PDF_PATH: "output.pdf",
         AUDIO_PATH: "audio.mp3",
