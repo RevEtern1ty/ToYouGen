@@ -27,6 +27,29 @@ class ScriptConfig:
 
 
 @dataclass
+class TextConfig:
+    provider: str = "mock"
+    local_model: str = "llama3.1:8b"
+    local_endpoint: str = "http://localhost:11434/api/generate"
+    temperature: float = 0.7
+    max_tokens: int = 4000
+    retries: int = 2
+    require_json: bool = False
+
+    def validate(self) -> None:
+        if self.provider not in {"mock", "local_llm", "openai"}:
+            raise ValueError("text.provider must be one of: mock, local_llm, openai")
+        if not 0 <= self.temperature <= 2:
+            raise ValueError("text.temperature must be between 0 and 2")
+        if self.max_tokens <= 0:
+            raise ValueError("text.max_tokens must be > 0")
+        if self.retries < 0:
+            raise ValueError("text.retries must be >= 0")
+        if self.provider == "local_llm" and not self.local_endpoint:
+            raise ValueError("text.local_endpoint must not be empty when provider is local_llm")
+
+
+@dataclass
 class TTSConfig:
     enabled: bool = True
     workers: int = 2
@@ -117,6 +140,7 @@ class PipelineConfig:
 @dataclass
 class GenerationConfig:
     script: ScriptConfig = field(default_factory=ScriptConfig)
+    text: TextConfig = field(default_factory=TextConfig)
     tts: TTSConfig = field(default_factory=TTSConfig)
     images: ImagesConfig = field(default_factory=ImagesConfig)
     video: VideoConfig = field(default_factory=VideoConfig)
@@ -126,6 +150,7 @@ class GenerationConfig:
 
     def validate(self) -> None:
         self.script.validate()
+        self.text.validate()
         self.tts.validate()
         self.images.validate()
         self.video.validate()
@@ -137,6 +162,7 @@ class GenerationConfig:
     def from_dict(cls, data: dict) -> "GenerationConfig":
         config = cls(
             script=ScriptConfig(**data.get("script", {})),
+            text=TextConfig(**data.get("text", {})),
             tts=TTSConfig(**data.get("tts", {})),
             images=ImagesConfig(**data.get("images", {})),
             video=VideoConfig(**data.get("video", {})),
