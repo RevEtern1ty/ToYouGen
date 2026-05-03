@@ -1,18 +1,18 @@
 from exceptions.base import ToYouGenError
 from core.infrastructure.logging.logger import log
 from cli.parser import build_parser
+from cli.commands.clean_commands import handle_clean
 from cli.commands.config_commands import cmd_config
 from cli.commands.delete_commands import handle_delete
+from cli.commands.health_commands import handle_health
+from cli.commands.inspect_commands import handle_inspect
 from cli.commands.list_commands import cmd_list
 from cli.commands.lock_commands import handle_lock, handle_locks, handle_unlock
 from cli.commands.queue_commands import handle_queue
 from cli.commands.run_commands import handle_run
 from cli.commands.status_commands import cmd_status
-from core.application.topic.topic_initializer import init_topic
-from core.application.pipeline_operation.health_pipeline import print_health
-from core.service.inspect_service import inspect_topic
-from core.application.pipeline_operation.clean_pipeline import clean_topic_output, clean_step_output
-from core.application.pipeline_operation.update_pipeline import update_topic,update_artifact
+from cli.commands.topic_commands import handle_init
+from cli.commands.update_commands import handle_update, handle_update_file
 
 import sys
 import traceback
@@ -57,54 +57,25 @@ def handle_command(args) -> int:
         return handle_locks(args)
 
     if args.command == "update":
-        pr = update_topic(
-            topic=args.topic,
-            step=args.step,
-            mock=args.mock,
-            fail_fast=args.fail_fast,)
-        return 0 if pr.is_success() else 2
+        return handle_update(args)
 
     if args.command == "update-file":
-        pr = update_artifact(
-            topic=args.topic,
-            artifact=args.file,
-            mock=args.mock,)
-        return 0 if pr.is_success() else 2
+        return handle_update_file(args)
 
     if args.command == "inspect":
-        inspect_topic(args.topic)
-        return 0
+        return handle_inspect(args)
 
     if args.command == "clean":
-        if args.all:
-            clean_topic_output(args.topic)
-            return 0
-
-        if args.step:
-            clean_step_output(args.topic, args.step)
-            return 0
-
-        log("Either --step or --all is required.")
-        return 2
+        return handle_clean(args)
 
     if args.command == "init":
-        init_topic(
-            args.topic,
-            title=args.title,
-            status=args.status,
-            niche=args.niche,
-            cluster=args.cluster,
-            episode=args.episode,
-            overwrite=args.overwrite,
-        )
-        return 0
+        return handle_init(args)
 
     if args.command == "queue":
         return handle_queue(args)
 
     if args.command == "health":
-        print_health(args.topic)
-        return 0
+        return handle_health(args)
 
     if args.command == "delete":
         return handle_delete(args.delete_args)
