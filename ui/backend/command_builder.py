@@ -4,9 +4,11 @@ import sys
 
 from ui.backend.validation import (
     CLEAN_ACTIONS,
+    LOCK_ACTIONS,
     RUN_MODE_FLAGS,
     TOPIC_ACTIONS,
     validate_action,
+    validate_artifact_path,
     validate_clean_step,
     validate_mode,
     validate_product,
@@ -49,6 +51,24 @@ def build_clean_command(action: str, topic: str, step: str | None = None) -> lis
         return command
 
     command.extend(["--step", validate_clean_step(step)])
+    return command
+
+
+def build_lock_command(
+    action: str,
+    topic: str,
+    step: str | None = None,
+    artifact: str | None = None,
+) -> list[str]:
+    action = validate_action(action, LOCK_ACTIONS)
+    cli_action = "unlock" if action.startswith("unlock-") else "lock"
+    command = [*base_command(), cli_action, validate_topic_name(topic)]
+
+    if action.endswith("-step"):
+        command.extend(["--step", validate_clean_step(step)])
+        return command
+
+    command.extend(["--artifact", validate_artifact_path(artifact)])
     return command
 
 

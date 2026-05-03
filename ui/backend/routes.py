@@ -5,7 +5,12 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse
 
-from ui.backend.command_builder import build_clean_command, build_run_command, build_topic_command
+from ui.backend.command_builder import (
+    build_clean_command,
+    build_lock_command,
+    build_run_command,
+    build_topic_command,
+)
 from ui.backend.command_runner import run_command
 from ui.backend.response import error_response, json_response, text_response
 from ui.backend.topics_reader import load_topics
@@ -98,6 +103,14 @@ def build_command(action: str, payload: dict) -> list[str]:
             action=action,
             topic=str(payload.get("topic", "")),
             step=optional_str(payload.get("step")),
+        )
+
+    if action in {"lock-step", "unlock-step", "lock-artifact", "unlock-artifact"}:
+        return build_lock_command(
+            action=action,
+            topic=str(payload.get("topic", "")),
+            step=optional_str(payload.get("step")),
+            artifact=optional_str(payload.get("artifact")),
         )
 
     return build_topic_command(action, optional_str(payload.get("topic")))

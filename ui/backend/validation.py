@@ -9,8 +9,9 @@ RUN_MODE_FLAGS = {
     "resume-auto": ["--resume-from", "auto", "--mock"],
 }
 PRODUCTS = ("video", "etsy", "all")
-TOPIC_ACTIONS = ("list", "init", "delete", "status", "health", "config")
+TOPIC_ACTIONS = ("list", "init", "delete", "status", "health", "config", "locks")
 CLEAN_ACTIONS = ("clean-step", "clean-all")
+LOCK_ACTIONS = ("lock-step", "unlock-step", "lock-artifact", "unlock-artifact")
 CLEAN_STEPS = (
     "fact_check",
     "generate_text",
@@ -25,6 +26,7 @@ CLEAN_STEPS = (
     "generate_pdf",
 )
 TOPIC_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
+DRIVE_LETTER_PATTERN = re.compile(r"^[A-Za-z]:")
 
 
 class ValidationError(ValueError):
@@ -55,6 +57,21 @@ def validate_action(value: str, choices: tuple[str, ...]) -> str:
 
 def validate_clean_step(value: str | None) -> str:
     return require_choice(value or "", CLEAN_STEPS, "Step")
+
+
+def validate_artifact_path(value: str | None) -> str:
+    artifact = require_value(value or "", "Artifact")
+
+    if "\0" in artifact or "\r" in artifact or "\n" in artifact:
+        raise ValidationError("Artifact path must be a single relative path.")
+    if artifact.startswith(("/", "\\")):
+        raise ValidationError("Artifact path must be relative.")
+    if DRIVE_LETTER_PATTERN.match(artifact):
+        raise ValidationError("Artifact path must not include a drive letter.")
+    if ".." in re.split(r"[\\/]+", artifact):
+        raise ValidationError("Artifact path must not contain '..'.")
+
+    return artifact
 
 
 def require_value(value: str, label: str) -> str:

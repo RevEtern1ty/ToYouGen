@@ -88,6 +88,40 @@
       </div>
     </section>
 
+    <section class="panel" aria-labelledby="locksPanelTitle">
+      <h2 id="locksPanelTitle">Locks panel</h2>
+      <div class="grid">
+        <div>
+          <label for="lockStepSelect">Step</label>
+          <select id="lockStepSelect">
+            <option value="fact_check">fact_check</option>
+            <option value="generate_text">generate_text</option>
+            <option value="validate_script">validate_script</option>
+            <option value="fact_check_script">fact_check_script</option>
+            <option value="tts_generate">tts_generate</option>
+            <option value="generate_images">generate_images</option>
+            <option value="generate_video">generate_video</option>
+            <option value="generate_shorts">generate_shorts</option>
+            <option value="generate_metadata">generate_metadata</option>
+            <option value="generate_markdown">generate_markdown</option>
+            <option value="generate_pdf">generate_pdf</option>
+          </select>
+        </div>
+        <div>
+          <label for="artifactInput">Artifact path</label>
+          <input id="artifactInput" type="text" placeholder="script.txt">
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="command-button" type="button" data-lock-action="locks">Show Locks</button>
+        <button class="command-button" type="button" data-lock-action="lock-step">Lock Step</button>
+        <button class="command-button" type="button" data-lock-action="unlock-step">Unlock Step</button>
+        <button class="command-button" type="button" data-lock-action="lock-artifact">Lock Artifact</button>
+        <button class="command-button" type="button" data-lock-action="unlock-artifact">Unlock Artifact</button>
+      </div>
+    </section>
+
     <section class="panel logs-panel" aria-labelledby="logsPanelTitle">
       <div class="panel-heading">
         <h2 id="logsPanelTitle">Logs panel</h2>
