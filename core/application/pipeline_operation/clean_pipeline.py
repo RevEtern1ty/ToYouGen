@@ -10,6 +10,7 @@ from core.infrastructure.storage.lock_store import is_step_locked, is_artifact_l
 STEP_CLEAN_TARGETS = {
     "fact_check": ["facts.yaml"],
     "generate_text": ["script.txt"],
+    "fact_check_script": ["claims.json", "script_fact_report.json"],
     "tts_generate": ["audio.mp3"],
     "generate_images": ["images"],
     "generate_video": ["video.mp4"],

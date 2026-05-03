@@ -14,6 +14,8 @@ def analyze_artifacts(topic_dir: Path) -> Dict[str, Any]:
     video = topic_dir / "video.mp4"
     metadata = topic_dir / "metadata.json"
     facts = topic_dir / "facts.yaml"
+    claims = topic_dir / "claims.json"
+    script_fact_report = topic_dir / "script_fact_report.json"
 
     return {
         "script": script.exists(),
@@ -21,7 +23,9 @@ def analyze_artifacts(topic_dir: Path) -> Dict[str, Any]:
         "images_count": len(list(images.glob("*"))) if images.exists() else 0,
         "video": video.exists(),
         "metadata": metadata.exists(),
-        "facts": facts.exists(),}
+        "facts": facts.exists(),
+        "claims": claims.exists(),
+        "script_fact_report": script_fact_report.exists(),}
 
 def build_steps(artifacts: Dict[str, Any], plan: Dict[str, Any] | None) -> List[Dict[str, Any]]:
     steps: List[Dict[str, Any]] = []
@@ -32,6 +36,14 @@ def build_steps(artifacts: Dict[str, Any], plan: Dict[str, Any] | None) -> List[
     steps.append(step("fact_check", "done" if artifacts["facts"] else "missing"))
     # TEXT
     steps.append(step("generate_text", "done" if artifacts["script"] else "missing"))
+    # SCRIPT FACT COVERAGE
+    if not artifacts["script"]:
+        steps.append(step("fact_check_script", "blocked", reason="requires script"))
+    elif not artifacts["facts"]:
+        steps.append(step("fact_check_script", "blocked", reason="requires facts"))
+    else:
+        report_done = artifacts["claims"] and artifacts["script_fact_report"]
+        steps.append(step("fact_check_script", "done" if report_done else "missing"))
     # AUDIO
     steps.append(step("tts_generate", "done" if artifacts["audio"] else "missing"))
 
@@ -136,6 +148,8 @@ def print_health(topic: str) -> None:
     log(f"{'✔' if a['video'] else '✖'} video.mp4\n")
     log(f"{'✔' if a['metadata'] else '✖'} metadata.json")
     log(f"{'✔' if a['facts'] else '✖'} facts.yaml")
+    log(f"{'✔' if a['claims'] else '✖'} claims.json")
+    log(f"{'✔' if a['script_fact_report'] else '✖'} script_fact_report.json")
 
     # STEPS
     log("⚙ STEPS")
