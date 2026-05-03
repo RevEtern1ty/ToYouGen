@@ -1,17 +1,16 @@
 const topicSelect = document.getElementById("topicSelect");
-const topicInput = document.getElementById("topicInput");
+const refreshTopicsButton = document.getElementById("refreshTopicsButton");
+const useSelectedTopicButton = document.getElementById("useSelectedTopicButton");
+const activeTopicText = document.getElementById("activeTopicText");
+const topicStatusText = document.getElementById("topicStatusText");
+const activeTopicHint = document.getElementById("activeTopicHint");
+const newTopicInput = document.getElementById("newTopicInput");
+const createTopicButton = document.getElementById("createTopicButton");
 const productSelect = document.getElementById("productSelect");
-const cleanStepSelect = document.getElementById("cleanStepSelect");
-const lockStepSelect = document.getElementById("lockStepSelect");
-const artifactInput = document.getElementById("artifactInput");
-const updateStepSelect = document.getElementById("updateStepSelect");
-const updateFileInput = document.getElementById("updateFileInput");
 const commandButtons = Array.from(document.querySelectorAll(".command-button"));
+const activeTopicButtons = Array.from(document.querySelectorAll(".requires-active-topic"));
 const topicActionButtons = Array.from(document.querySelectorAll("[data-topic-action]"));
 const runModeButtons = Array.from(document.querySelectorAll("[data-run-mode]"));
-const cleanActionButtons = Array.from(document.querySelectorAll("[data-clean-action]"));
-const lockActionButtons = Array.from(document.querySelectorAll("[data-lock-action]"));
-const updateActionButtons = Array.from(document.querySelectorAll("[data-update-action]"));
 const clearLogsButton = document.getElementById("clearLogsButton");
 const copyLogsButton = document.getElementById("copyLogsButton");
 const statusEl = document.getElementById("status");
@@ -20,25 +19,75 @@ const returnCodeTextEl = document.getElementById("returnCodeText");
 const durationTextEl = document.getElementById("durationText");
 const logsEl = document.getElementById("logs");
 
+let activeTopic = null;
+let topics = [];
+let topicsById = new Map();
+let isBusy = false;
+
 function setStatus(value) {
-  statusEl.className = "status " + value.replace(" ", "-");
+  statusEl.className = "status " + value.replace(/\s+/g, "-");
   statusEl.textContent = value;
 }
 
-function setBusy(isBusy) {
+function setBusy(value) {
+  isBusy = value;
+  updateControls();
+}
+
+function updateControls() {
   for (const button of commandButtons) {
     button.disabled = isBusy;
   }
+
+  if (!isBusy) {
+    for (const button of activeTopicButtons) {
+      button.disabled = !activeTopic;
+    }
+  }
+
+  activeTopicHint.hidden = Boolean(activeTopic);
 }
 
-function selectedTopic() {
-  const typedTopic = topicInput.value.trim();
-  const selectedTopicValue = topicSelect.value.trim();
-  return typedTopic || selectedTopicValue;
+function setActiveTopic(topic) {
+  activeTopic = topic || null;
+
+  if (activeTopic) {
+    topicSelect.value = activeTopic;
+  }
+
+  updateActiveTopicDisplay();
+  updateControls();
+}
+
+function updateActiveTopicDisplay() {
+  activeTopicText.textContent = activeTopic || "none";
+
+  if (!activeTopic) {
+    topicStatusText.textContent = "none";
+    return;
+  }
+
+  const topic = topicsById.get(activeTopic);
+  topicStatusText.textContent = topic?.status || "ready";
+}
+
+function activeTopicOrError() {
+  if (activeTopic) {
+    return activeTopic;
+  }
+
+  setLogs("Choose and confirm active topic first.");
+  setStatus("error");
+  return null;
 }
 
 function setLogs(value) {
   logsEl.textContent = value;
+  logsEl.scrollTop = logsEl.scrollHeight;
+}
+
+function appendLogs(value) {
+  logsEl.textContent = [logsEl.textContent, value].filter(Boolean).join("\n");
   logsEl.scrollTop = logsEl.scrollHeight;
 }
 
@@ -58,6 +107,7 @@ function formatDuration(value) {
 
 function logsSnapshot() {
   return [
+    `Status: ${statusEl.textContent}`,
     `Command: ${commandTextEl.textContent}`,
     `Return code: ${returnCodeTextEl.textContent}`,
     `Duration: ${durationTextEl.textContent}`,
@@ -67,25 +117,61 @@ function logsSnapshot() {
 }
 
 async function loadTopics() {
+  const previousSelection = topicSelect.value;
+
   try {
     const response = await fetch("/api/topics");
     const data = await response.json();
-    topicSelect.innerHTML = '<option value="">Choose a topic</option>';
 
-    for (const topic of data.topics) {
-      const option = document.createElement("option");
-      option.value = topic.id;
-      option.textContent = `${topic.id} [${topic.status}] ${topic.title || ""}`.trim();
-      topicSelect.appendChild(option);
+    if (!response.ok) {
+      throw new Error(data.error || "Could not load topics.");
     }
+
+    topics = Array.isArray(data.topics) ? data.topics : [];
+    topicsById = new Map(topics.map((topic) => [topic.id, topic]));
+    renderTopicOptions(previousSelection);
+
+    if (activeTopic && !topicsById.has(activeTopic)) {
+      setActiveTopic(null);
+    } else {
+      updateActiveTopicDisplay();
+      updateControls();
+    }
+
+    return true;
   } catch (error) {
     topicSelect.innerHTML = '<option value="">Could not load topics</option>';
-    setLogs(String(error));
+    setLogs(`Could not load topics:\n${error}`);
     setStatus("error");
+    updateActiveTopicDisplay();
+    updateControls();
+    return false;
   }
 }
 
-async function runUiCommand(payload, refreshTopics = false) {
+function renderTopicOptions(previousSelection) {
+  topicSelect.innerHTML = "";
+
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = topics.length ? "Choose a topic" : "No topics found";
+  topicSelect.appendChild(placeholder);
+
+  for (const topic of topics) {
+    const option = document.createElement("option");
+    option.value = topic.id;
+    option.textContent = `${topic.id} [${topic.status || "ready"}] ${topic.title || ""}`.trim();
+    topicSelect.appendChild(option);
+  }
+
+  if (activeTopic && topicsById.has(activeTopic)) {
+    topicSelect.value = activeTopic;
+  } else if (previousSelection && topicsById.has(previousSelection)) {
+    topicSelect.value = previousSelection;
+  }
+}
+
+async function runUiCommand(payload, options = {}) {
   setBusy(true);
   setStatus("running");
   setCommandSummary("building command...", "n/a", null);
@@ -98,127 +184,134 @@ async function runUiCommand(payload, refreshTopics = false) {
       body: JSON.stringify(payload)
     });
     const result = await response.json();
-    setCommandSummary(result.command, result.returncode, result.duration_sec);
-    setLogs(result.output || "(no output)");
-    setStatus(result.success ? "success" : "error");
+    const success = response.ok && Boolean(result.success);
 
-    if (refreshTopics) {
+    setCommandSummary(result.command, result.returncode, result.duration_sec);
+    setLogs(formatCommandOutput(result));
+    setStatus(success ? "success" : "error");
+
+    if (success && options.refreshTopics) {
       await loadTopics();
     }
+
+    return { ...result, success };
   } catch (error) {
     setCommandSummary("request failed", "n/a", null);
     setLogs(String(error));
     setStatus("error");
+    return { success: false, error: String(error) };
   } finally {
     setBusy(false);
   }
 }
 
+function formatCommandOutput(result) {
+  const lines = [];
+
+  if (result.error) {
+    lines.push(`Error: ${result.error}`);
+  }
+
+  if ("stdout" in result || "stderr" in result) {
+    lines.push("STDOUT:");
+    lines.push(result.stdout || "(empty)");
+    lines.push("");
+    lines.push("STDERR:");
+    lines.push(result.stderr || "(empty)");
+  } else {
+    lines.push(result.output || "(no output)");
+  }
+
+  return lines.join("\n").trim();
+}
+
+refreshTopicsButton.addEventListener("click", async () => {
+  const loaded = await loadTopics();
+
+  if (loaded) {
+    setCommandSummary("none", "n/a", null);
+    setLogs("Topics refreshed.");
+    setStatus("success");
+  }
+});
+
+useSelectedTopicButton.addEventListener("click", () => {
+  const topic = topicSelect.value.trim();
+
+  if (!topic) {
+    setLogs("Select an existing topic first.");
+    setStatus("error");
+    return;
+  }
+
+  setActiveTopic(topic);
+  setCommandSummary("none", "n/a", null);
+  setLogs(`Active topic set to "${topic}".`);
+  setStatus("success");
+});
+
+createTopicButton.addEventListener("click", async () => {
+  const newTopic = newTopicInput.value.trim();
+
+  if (!newTopic) {
+    setLogs("New topic name is required.");
+    setStatus("error");
+    return;
+  }
+
+  const result = await runUiCommand(
+    { action: "init", topic: newTopic },
+    { refreshTopics: true }
+  );
+
+  if (result.success) {
+    setActiveTopic(newTopic);
+    newTopicInput.value = "";
+    appendLogs(`Active topic set to "${newTopic}".`);
+  }
+});
+
 for (const button of topicActionButtons) {
   button.addEventListener("click", async () => {
     const action = button.dataset.topicAction;
-    const topic = selectedTopic();
 
-    if (action !== "list" && !topic) {
-      setLogs("Choose or type a topic first.");
-      setStatus("error");
+    if (action === "list") {
+      await runUiCommand({ action }, { refreshTopics: true });
       return;
     }
 
-    if (action === "delete" && !window.confirm(`Delete topic "${topic}"?`)) {
+    const topic = activeTopicOrError();
+    if (!topic) {
       return;
     }
 
-    await runUiCommand(
+    if (action === "delete" && !window.confirm(`Delete active topic "${topic}"?`)) {
+      return;
+    }
+
+    const result = await runUiCommand(
       { action, topic },
-      action === "list" || action === "init" || action === "delete"
+      { refreshTopics: action === "delete" }
     );
+
+    if (result.success && action === "delete") {
+      setActiveTopic(null);
+      appendLogs(`Active topic "${topic}" deleted. Choose and confirm another active topic.`);
+    }
   });
 }
 
 for (const button of runModeButtons) {
   button.addEventListener("click", async () => {
-    const topic = selectedTopic();
+    const topic = activeTopicOrError();
     const mode = button.dataset.runMode;
     const product = productSelect.value;
 
     if (!topic) {
-      setLogs("Choose or type a topic first.");
-      setStatus("error");
       return;
     }
 
     await runUiCommand({ action: "run", topic, mode, product });
-  });
-}
-
-for (const button of cleanActionButtons) {
-  button.addEventListener("click", async () => {
-    const action = button.dataset.cleanAction;
-    const topic = selectedTopic();
-
-    if (!topic) {
-      setLogs("Choose or type a topic first.");
-      setStatus("error");
-      return;
-    }
-
-    if (action === "clean-all" && !window.confirm(`Clean all generated artifacts for "${topic}"?`)) {
-      return;
-    }
-
-    const payload = { action, topic };
-    if (action === "clean-step") {
-      payload.step = cleanStepSelect.value;
-    }
-
-    await runUiCommand(payload);
-  });
-}
-
-for (const button of lockActionButtons) {
-  button.addEventListener("click", async () => {
-    const action = button.dataset.lockAction;
-    const topic = selectedTopic();
-
-    if (!topic) {
-      setLogs("Choose or type a topic first.");
-      setStatus("error");
-      return;
-    }
-
-    const payload = { action, topic };
-    if (action.endsWith("-step")) {
-      payload.step = lockStepSelect.value;
-    }
-    if (action.endsWith("-artifact")) {
-      payload.artifact = artifactInput.value.trim();
-    }
-
-    await runUiCommand(payload);
-  });
-}
-
-for (const button of updateActionButtons) {
-  button.addEventListener("click", async () => {
-    const action = button.dataset.updateAction;
-    const topic = selectedTopic();
-
-    if (!topic) {
-      setLogs("Choose or type a topic first.");
-      setStatus("error");
-      return;
-    }
-
-    const payload = { action, topic };
-    if (action === "update-step") {
-      payload.step = updateStepSelect.value;
-    }
-    if (action === "update-file") {
-      payload.file = updateFileInput.value.trim();
-    }
-
-    await runUiCommand(payload);
   });
 }
 
@@ -239,4 +332,5 @@ copyLogsButton.addEventListener("click", async () => {
   }
 });
 
+updateControls();
 loadTopics();

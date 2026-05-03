@@ -15,7 +15,8 @@ TIMEOUT_SECONDS = 600
 class CommandResult:
     args: list[str]
     returncode: int
-    output: str
+    stdout: str
+    stderr: str
     duration_sec: float
 
     @property
@@ -26,12 +27,18 @@ class CommandResult:
     def success(self) -> bool:
         return self.returncode == 0
 
+    @property
+    def output(self) -> str:
+        return "".join([self.stdout, self.stderr])
+
     def to_dict(self) -> dict[str, object]:
         return {
             "success": self.success,
             "returncode": self.returncode,
             "command": self.command,
             "output": self.output,
+            "stdout": self.stdout,
+            "stderr": self.stderr,
             "duration_sec": self.duration_sec,
         }
 
@@ -54,21 +61,22 @@ def run_command(args: list[str], timeout_seconds: int = TIMEOUT_SECONDS) -> Comm
         )
     except subprocess.TimeoutExpired as exc:
         duration_sec = time.perf_counter() - started_at
-        output = "".join(
+        stdout = as_text(exc.stdout)
+        stderr = "".join(
             [
-                as_text(exc.stdout),
                 as_text(exc.stderr),
                 f"\nCommand timed out after {timeout_seconds} seconds.",
             ]
         ).lstrip()
-        return CommandResult(args=args, returncode=124, output=output, duration_sec=duration_sec)
+        return CommandResult(args=args, returncode=124, stdout=stdout, stderr=stderr, duration_sec=duration_sec)
 
     duration_sec = time.perf_counter() - started_at
 
     return CommandResult(
         args=args,
         returncode=completed.returncode,
-        output="".join([completed.stdout, completed.stderr]),
+        stdout=completed.stdout,
+        stderr=completed.stderr,
         duration_sec=duration_sec,
     )
 

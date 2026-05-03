@@ -16,7 +16,7 @@ def create_server(
 def run_server(host: str, port: int) -> None:
     server = create_server(host, port)
     url = f"http://{host}:{port}"
-    print(f"ToYouGen test UI running at {url}")
+    print(f"ToYouGen local admin panel running at {url}")
     print("Press Ctrl+C to stop.")
 
     try:

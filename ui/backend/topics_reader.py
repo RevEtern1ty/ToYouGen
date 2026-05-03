@@ -36,7 +36,7 @@ def parse_topics_yaml(text: str) -> dict[str, dict[str, str]]:
             continue
 
         if not line.startswith((" ", "\t")) and stripped.endswith(":"):
-            current_topic = stripped[:-1]
+            current_topic = normalize_scalar(stripped[:-1])
             topics[current_topic] = {}
             continue
 

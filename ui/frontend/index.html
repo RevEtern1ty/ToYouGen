@@ -9,35 +9,61 @@
 </head>
 <body>
   <main>
-    <h1>ToYouGen Test UI</h1>
+    <header class="page-header">
+      <h1>ToYouGen</h1>
+      <p>Local Admin Panel</p>
+    </header>
 
-    <section class="panel" aria-labelledby="topicPanelTitle">
-      <h2 id="topicPanelTitle">Topic panel</h2>
+    <section class="panel" aria-labelledby="activeTopicPanelTitle">
+      <h2 id="activeTopicPanelTitle">Active Topic</h2>
       <div class="grid">
         <div>
-          <label for="topicSelect">Select topic</label>
+          <label for="topicSelect">Select existing topic</label>
           <select id="topicSelect">
             <option value="">Loading topics...</option>
           </select>
         </div>
-        <div>
-          <label for="topicInput">Or type topic name</label>
-          <input id="topicInput" type="text" placeholder="example_topic">
-        </div>
       </div>
 
-      <div class="actions button-row" aria-label="Topic actions">
-        <button class="command-button" type="button" data-topic-action="list">List</button>
-        <button class="command-button" type="button" data-topic-action="init">Init</button>
-        <button class="command-button" type="button" data-topic-action="delete">Delete</button>
-        <button class="command-button" type="button" data-topic-action="status">Status</button>
-        <button class="command-button" type="button" data-topic-action="health">Health</button>
-        <button class="command-button" type="button" data-topic-action="config">Config</button>
+      <div class="actions">
+        <button class="command-button" id="refreshTopicsButton" type="button">Refresh Topics</button>
+        <button class="command-button" id="useSelectedTopicButton" type="button">Use Selected Topic</button>
+      </div>
+
+      <div class="topic-state" aria-live="polite">
+        <div>Active topic: <strong id="activeTopicText">none</strong></div>
+        <div>Topic status: <strong id="topicStatusText">none</strong></div>
       </div>
     </section>
 
+    <section class="panel" aria-labelledby="createTopicPanelTitle">
+      <h2 id="createTopicPanelTitle">Create New Topic</h2>
+      <div class="grid">
+        <div>
+          <label for="newTopicInput">New topic name</label>
+          <input id="newTopicInput" type="text" placeholder="new_topic" autocomplete="off">
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="command-button" id="createTopicButton" type="button">Create Topic</button>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="topicActionsPanelTitle">
+      <h2 id="topicActionsPanelTitle">Topic Actions</h2>
+      <div class="actions button-row" aria-label="Topic actions">
+        <button class="command-button" type="button" data-topic-action="list">List Topics</button>
+        <button class="command-button danger-button requires-active-topic" type="button" data-topic-action="delete">Delete Active Topic</button>
+        <button class="command-button requires-active-topic" type="button" data-topic-action="status">Status</button>
+        <button class="command-button requires-active-topic" type="button" data-topic-action="health">Health</button>
+        <button class="command-button requires-active-topic" type="button" data-topic-action="config">Config</button>
+      </div>
+      <p class="helper-text" id="activeTopicHint">Choose and confirm active topic first.</p>
+    </section>
+
     <section class="panel" aria-labelledby="runPanelTitle">
-      <h2 id="runPanelTitle">Run panel</h2>
+      <h2 id="runPanelTitle">Run</h2>
       <div class="grid">
         <div>
           <label for="productSelect">Product</label>
@@ -52,118 +78,22 @@
       <p class="warning">Real/prod mode is disabled.</p>
 
       <div class="actions">
-        <button class="command-button" type="button" data-run-mode="dry-run">Dry Run</button>
-        <button class="command-button" type="button" data-run-mode="mock">Run Mock</button>
-        <button class="command-button" type="button" data-run-mode="resume-auto">Resume Auto</button>
-        <span>Status: <span id="status" class="status not-started">not started</span></span>
-      </div>
-    </section>
-
-    <section class="panel" aria-labelledby="cleanPanelTitle">
-      <h2 id="cleanPanelTitle">Clean panel</h2>
-      <div class="grid">
-        <div>
-          <label for="cleanStepSelect">Step</label>
-          <select id="cleanStepSelect">
-            <option value="fact_check">fact_check</option>
-            <option value="generate_text">generate_text</option>
-            <option value="validate_script">validate_script</option>
-            <option value="fact_check_script">fact_check_script</option>
-            <option value="tts_generate">tts_generate</option>
-            <option value="generate_images">generate_images</option>
-            <option value="generate_video">generate_video</option>
-            <option value="generate_shorts">generate_shorts</option>
-            <option value="generate_metadata">generate_metadata</option>
-            <option value="generate_markdown">generate_markdown</option>
-            <option value="generate_pdf">generate_pdf</option>
-          </select>
-        </div>
-      </div>
-
-      <p class="warning">Clean can remove generated artifacts.</p>
-
-      <div class="actions">
-        <button class="command-button" type="button" data-clean-action="clean-step">Clean Step</button>
-        <button class="command-button danger-button" type="button" data-clean-action="clean-all">Clean All</button>
-      </div>
-    </section>
-
-    <section class="panel" aria-labelledby="locksPanelTitle">
-      <h2 id="locksPanelTitle">Locks panel</h2>
-      <div class="grid">
-        <div>
-          <label for="lockStepSelect">Step</label>
-          <select id="lockStepSelect">
-            <option value="fact_check">fact_check</option>
-            <option value="generate_text">generate_text</option>
-            <option value="validate_script">validate_script</option>
-            <option value="fact_check_script">fact_check_script</option>
-            <option value="tts_generate">tts_generate</option>
-            <option value="generate_images">generate_images</option>
-            <option value="generate_video">generate_video</option>
-            <option value="generate_shorts">generate_shorts</option>
-            <option value="generate_metadata">generate_metadata</option>
-            <option value="generate_markdown">generate_markdown</option>
-            <option value="generate_pdf">generate_pdf</option>
-          </select>
-        </div>
-        <div>
-          <label for="artifactInput">Artifact path</label>
-          <input id="artifactInput" type="text" placeholder="script.txt">
-        </div>
-      </div>
-
-      <div class="actions">
-        <button class="command-button" type="button" data-lock-action="locks">Show Locks</button>
-        <button class="command-button" type="button" data-lock-action="lock-step">Lock Step</button>
-        <button class="command-button" type="button" data-lock-action="unlock-step">Unlock Step</button>
-        <button class="command-button" type="button" data-lock-action="lock-artifact">Lock Artifact</button>
-        <button class="command-button" type="button" data-lock-action="unlock-artifact">Unlock Artifact</button>
-      </div>
-    </section>
-
-    <section class="panel" aria-labelledby="updatePanelTitle">
-      <h2 id="updatePanelTitle">Update panel</h2>
-      <div class="grid">
-        <div>
-          <label for="updateStepSelect">Step</label>
-          <select id="updateStepSelect">
-            <option value="fact_check">fact_check</option>
-            <option value="generate_text">generate_text</option>
-            <option value="validate_script">validate_script</option>
-            <option value="fact_check_script">fact_check_script</option>
-            <option value="tts_generate">tts_generate</option>
-            <option value="generate_images">generate_images</option>
-            <option value="generate_video">generate_video</option>
-            <option value="generate_shorts">generate_shorts</option>
-            <option value="generate_metadata">generate_metadata</option>
-            <option value="generate_markdown">generate_markdown</option>
-            <option value="generate_pdf">generate_pdf</option>
-          </select>
-        </div>
-        <div>
-          <label for="updateFileInput">File/artifact path</label>
-          <input id="updateFileInput" type="text" placeholder="script.txt">
-        </div>
-      </div>
-
-      <p class="warning">Update runs in mock mode only.</p>
-
-      <div class="actions">
-        <button class="command-button" type="button" data-update-action="update-step">Update Step</button>
-        <button class="command-button" type="button" data-update-action="update-file">Update File</button>
+        <button class="command-button requires-active-topic" type="button" data-run-mode="dry-run">Dry Run</button>
+        <button class="command-button requires-active-topic" type="button" data-run-mode="mock">Run Mock</button>
+        <button class="command-button requires-active-topic" type="button" data-run-mode="resume-auto">Resume Auto</button>
       </div>
     </section>
 
     <section class="panel logs-panel" aria-labelledby="logsPanelTitle">
       <div class="panel-heading">
-        <h2 id="logsPanelTitle">Logs panel</h2>
+        <h2 id="logsPanelTitle">Logs</h2>
         <div class="actions utility-actions">
           <button class="secondary-button" id="clearLogsButton" type="button">Clear Logs</button>
           <button class="secondary-button" id="copyLogsButton" type="button">Copy Logs</button>
         </div>
       </div>
       <div class="command-summary">
+        <div>Status: <span id="status" class="status not-started">not started</span></div>
         <div class="command-line">Command: <code id="commandText">none</code></div>
         <div class="result-line">
           Return code: <span id="returnCodeText">n/a</span>

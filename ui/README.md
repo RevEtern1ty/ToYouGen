@@ -3,6 +3,7 @@
 Small standard-library web UI for local ToYouGen administration.
 
 The UI uses the existing CLI as its backend contract. It does not import or call pipeline functions directly.
+The active topic is frontend state only: the browser chooses a topic, confirms it, and sends that topic with every topic-specific command.
 
 ## Run
 
@@ -40,8 +41,9 @@ ui/
 ## Current Scope
 
 - Load topics from `topics.yaml` for the dropdown.
+- Confirm one active topic before running topic-specific commands.
+- Create a new topic with `python -m cli.main init <topic>`, refresh topics, and make it active after success.
 - Run `python -m cli.main list`.
-- Run `python -m cli.main init <topic>`.
 - Run `python -m cli.main delete <topic>`.
 - Run `python -m cli.main status <topic>`.
 - Run `python -m cli.main health <topic>`.
@@ -49,18 +51,11 @@ ui/
 - Run `python -m cli.main run <topic> --dry-run --mock --product <product>`.
 - Run `python -m cli.main run <topic> --mock --product <product>`.
 - Run `python -m cli.main run <topic> --resume-from auto --mock --product <product>`.
-- Run `python -m cli.main clean <topic> --step <step>`.
-- Run `python -m cli.main clean <topic> --all`.
-- Run `python -m cli.main locks <topic>`.
-- Run `python -m cli.main lock <topic> --step <step>`.
-- Run `python -m cli.main unlock <topic> --step <step>`.
-- Run `python -m cli.main lock <topic> --artifact <artifact>`.
-- Run `python -m cli.main unlock <topic> --artifact <artifact>`.
-- Run `python -m cli.main update <topic> --step <step> --mock`.
-- Run `python -m cli.main update-file <topic> --file <file> --mock`.
 - Show command, status, stdout, stderr, return code, and duration.
 - Clear and copy command logs from the logs panel.
 - Keep real/prod mode disabled.
+
+Out of scope for this simple web UI: clean, locks, update, job history, databases, persistent backend session state, external API calls, and real/prod runs.
 
 ## Safety
 
