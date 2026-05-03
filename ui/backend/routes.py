@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse
 
-from ui.backend.command_builder import build_run_command, build_topic_command
+from ui.backend.command_builder import build_clean_command, build_run_command, build_topic_command
 from ui.backend.command_runner import run_command
 from ui.backend.response import error_response, json_response, text_response
 from ui.backend.topics_reader import load_topics
@@ -91,6 +91,13 @@ def build_command(action: str, payload: dict) -> list[str]:
             topic=str(payload.get("topic", "")),
             mode=str(payload.get("mode", "")),
             product=optional_str(payload.get("product")),
+        )
+
+    if action in {"clean-step", "clean-all"}:
+        return build_clean_command(
+            action=action,
+            topic=str(payload.get("topic", "")),
+            step=optional_str(payload.get("step")),
         )
 
     return build_topic_command(action, optional_str(payload.get("topic")))

@@ -10,6 +10,20 @@ RUN_MODE_FLAGS = {
 }
 PRODUCTS = ("video", "etsy", "all")
 TOPIC_ACTIONS = ("list", "init", "delete", "status", "health", "config")
+CLEAN_ACTIONS = ("clean-step", "clean-all")
+CLEAN_STEPS = (
+    "fact_check",
+    "generate_text",
+    "validate_script",
+    "fact_check_script",
+    "tts_generate",
+    "generate_images",
+    "generate_video",
+    "generate_shorts",
+    "generate_metadata",
+    "generate_markdown",
+    "generate_pdf",
+)
 TOPIC_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
@@ -37,6 +51,10 @@ def validate_mode(value: str) -> str:
 
 def validate_action(value: str, choices: tuple[str, ...]) -> str:
     return require_choice(value, choices, "Action")
+
+
+def validate_clean_step(value: str | None) -> str:
+    return require_choice(value or "", CLEAN_STEPS, "Step")
 
 
 def require_value(value: str, label: str) -> str:

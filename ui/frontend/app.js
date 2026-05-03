@@ -1,9 +1,11 @@
 const topicSelect = document.getElementById("topicSelect");
 const topicInput = document.getElementById("topicInput");
 const productSelect = document.getElementById("productSelect");
+const cleanStepSelect = document.getElementById("cleanStepSelect");
 const commandButtons = Array.from(document.querySelectorAll(".command-button"));
 const topicActionButtons = Array.from(document.querySelectorAll("[data-topic-action]"));
 const runModeButtons = Array.from(document.querySelectorAll("[data-run-mode]"));
+const cleanActionButtons = Array.from(document.querySelectorAll("[data-clean-action]"));
 const clearLogsButton = document.getElementById("clearLogsButton");
 const copyLogsButton = document.getElementById("copyLogsButton");
 const statusEl = document.getElementById("status");
@@ -141,6 +143,30 @@ for (const button of runModeButtons) {
     }
 
     await runUiCommand({ action: "run", topic, mode, product });
+  });
+}
+
+for (const button of cleanActionButtons) {
+  button.addEventListener("click", async () => {
+    const action = button.dataset.cleanAction;
+    const topic = selectedTopic();
+
+    if (!topic) {
+      setLogs("Choose or type a topic first.");
+      setStatus("error");
+      return;
+    }
+
+    if (action === "clean-all" && !window.confirm(`Clean all generated artifacts for "${topic}"?`)) {
+      return;
+    }
+
+    const payload = { action, topic };
+    if (action === "clean-step") {
+      payload.step = cleanStepSelect.value;
+    }
+
+    await runUiCommand(payload);
   });
 }
 

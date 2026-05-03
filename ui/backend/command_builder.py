@@ -3,9 +3,11 @@ from __future__ import annotations
 import sys
 
 from ui.backend.validation import (
+    CLEAN_ACTIONS,
     RUN_MODE_FLAGS,
     TOPIC_ACTIONS,
     validate_action,
+    validate_clean_step,
     validate_mode,
     validate_product,
     validate_topic_name,
@@ -35,6 +37,18 @@ def build_run_command(
     command = [*base_command(), "run", validate_topic_name(topic), *RUN_MODE_FLAGS[mode]]
     product = validate_product(product)
     command.extend(["--product", product])
+    return command
+
+
+def build_clean_command(action: str, topic: str, step: str | None = None) -> list[str]:
+    action = validate_action(action, CLEAN_ACTIONS)
+    command = [*base_command(), "clean", validate_topic_name(topic)]
+
+    if action == "clean-all":
+        command.append("--all")
+        return command
+
+    command.extend(["--step", validate_clean_step(step)])
     return command
 
 

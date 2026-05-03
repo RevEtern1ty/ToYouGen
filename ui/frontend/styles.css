@@ -170,9 +170,17 @@ button {
   background: #cfd7e0;
 }
 
+.danger-button {
+  background: #b42318;
+}
+
 button:disabled {
   cursor: wait;
   background: #8aa8ec;
+}
+
+.danger-button:disabled {
+  background: #d98b83;
 }
 
 .status {
