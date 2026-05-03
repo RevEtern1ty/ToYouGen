@@ -85,6 +85,12 @@ label {
   margin: 0;
 }
 
+.delete-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 24px;
+}
+
 select,
 input[type="text"] {
   width: 100%;

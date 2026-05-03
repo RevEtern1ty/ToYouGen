@@ -67,6 +67,42 @@
       <p class="helper-text" id="activeTopicHint">Choose and confirm an active topic first.</p>
     </section>
 
+    <section class="panel" aria-labelledby="deletePanelTitle">
+      <h2 id="deletePanelTitle">Delete</h2>
+
+      <div class="grid">
+        <div>
+          <label for="artifactPathInput">Artifact relative path</label>
+          <input id="artifactPathInput" type="text" placeholder="metadata.json" autocomplete="off">
+        </div>
+        <div>
+          <label for="deleteStepSelect">Step</label>
+          <select id="deleteStepSelect"></select>
+        </div>
+      </div>
+
+      <div class="delete-options">
+        <label class="checkbox-row" for="deleteDryRunCheckbox">
+          <input id="deleteDryRunCheckbox" type="checkbox">
+          Dry run
+        </label>
+        <label class="checkbox-row" for="deleteForceCheckbox">
+          <input id="deleteForceCheckbox" type="checkbox">
+          Force artifact or step locks
+        </label>
+      </div>
+
+      <div class="actions button-row" aria-label="Delete actions">
+        <button class="command-button requires-active-topic" type="button" data-delete-target="result">Delete Pipeline Result</button>
+        <button class="command-button requires-active-topic" type="button" data-delete-target="locks">Delete Locks</button>
+        <button class="command-button danger-button requires-active-topic" type="button" data-delete-target="output">Delete Output</button>
+        <button class="command-button danger-button requires-active-topic" type="button" data-delete-target="data">Delete Data</button>
+        <button class="command-button danger-button requires-active-topic" type="button" data-delete-target="topic">Delete Full Topic</button>
+        <button class="command-button requires-active-topic" type="button" data-delete-target="artifact">Delete Artifact</button>
+        <button class="command-button requires-active-topic" type="button" data-delete-target="step">Delete Step Artifacts</button>
+      </div>
+    </section>
+
     <section class="panel" aria-labelledby="runPanelTitle">
       <h2 id="runPanelTitle">Run</h2>
       <div class="grid">

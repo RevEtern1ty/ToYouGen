@@ -8,9 +8,14 @@ const newTopicInput = document.getElementById("newTopicInput");
 const overwriteTopicCheckbox = document.getElementById("overwriteTopicCheckbox");
 const createTopicButton = document.getElementById("createTopicButton");
 const productSelect = document.getElementById("productSelect");
+const artifactPathInput = document.getElementById("artifactPathInput");
+const deleteStepSelect = document.getElementById("deleteStepSelect");
+const deleteDryRunCheckbox = document.getElementById("deleteDryRunCheckbox");
+const deleteForceCheckbox = document.getElementById("deleteForceCheckbox");
 const commandButtons = Array.from(document.querySelectorAll(".command-button"));
 const activeTopicButtons = Array.from(document.querySelectorAll(".requires-active-topic"));
 const topicActionButtons = Array.from(document.querySelectorAll("[data-topic-action]"));
+const deleteButtons = Array.from(document.querySelectorAll("[data-delete-target]"));
 const runModeButtons = Array.from(document.querySelectorAll("[data-run-mode]"));
 const clearLogsButton = document.getElementById("clearLogsButton");
 const copyLogsButton = document.getElementById("copyLogsButton");
@@ -19,6 +24,20 @@ const commandTextEl = document.getElementById("commandText");
 const returnCodeTextEl = document.getElementById("returnCodeText");
 const durationTextEl = document.getElementById("durationText");
 const logsEl = document.getElementById("logs");
+
+const deleteSteps = [
+  "fact_check",
+  "generate_text",
+  "validate_script",
+  "fact_check_script",
+  "tts_generate",
+  "generate_images",
+  "generate_video",
+  "generate_shorts",
+  "generate_metadata",
+  "generate_markdown",
+  "generate_pdf"
+];
 
 let activeTopic = null;
 let topics = [];
@@ -115,6 +134,17 @@ function logsSnapshot() {
     "",
     logsEl.textContent
   ].join("\n");
+}
+
+function renderDeleteSteps() {
+  deleteStepSelect.innerHTML = "";
+
+  for (const step of deleteSteps) {
+    const option = document.createElement("option");
+    option.value = step;
+    option.textContent = step;
+    deleteStepSelect.appendChild(option);
+  }
 }
 
 async function loadTopics() {
@@ -226,6 +256,83 @@ function formatCommandOutput(result) {
   return lines.join("\n").trim();
 }
 
+function validateArtifactPathInput(value) {
+  const raw = value.trim();
+
+  if (!raw) {
+    return { valid: false, message: "Artifact path is required." };
+  }
+
+  if (/^[A-Za-z]:/.test(raw)) {
+    return { valid: false, message: "Artifact path must not include a drive letter." };
+  }
+
+  if (raw.startsWith("/") || raw.startsWith("\\")) {
+    return { valid: false, message: "Artifact path must be relative." };
+  }
+
+  const normalized = raw.replaceAll("\\", "/");
+  const parts = normalized.split("/").filter(Boolean);
+
+  if (parts.includes("..")) {
+    return { valid: false, message: "Artifact path must not contain '..'." };
+  }
+
+  return { valid: true, path: parts.join("/") };
+}
+
+function confirmDelete(target, topic) {
+  if (deleteDryRunCheckbox.checked) {
+    return true;
+  }
+
+  if (target === "output") {
+    return window.confirm(`Delete output for '${topic}'?`);
+  }
+
+  if (target === "data") {
+    return window.confirm(`Delete data for '${topic}'?`);
+  }
+
+  if (target === "topic") {
+    return window.confirm(`Delete full topic '${topic}'?`);
+  }
+
+  return true;
+}
+
+function buildDeletePayload(target, topic) {
+  const dryRun = deleteDryRunCheckbox.checked;
+  const payload = {
+    action: "delete_explicit",
+    target,
+    topic,
+    dryRun
+  };
+
+  if (target === "topic" || target === "data" || target === "output") {
+    payload.yes = !dryRun;
+  }
+
+  if (target === "artifact") {
+    const artifactPath = validateArtifactPathInput(artifactPathInput.value);
+
+    if (!artifactPath.valid) {
+      return { error: artifactPath.message };
+    }
+
+    payload.path = artifactPath.path;
+    payload.force = deleteForceCheckbox.checked;
+  }
+
+  if (target === "step") {
+    payload.step = deleteStepSelect.value;
+    payload.force = deleteForceCheckbox.checked;
+  }
+
+  return { payload };
+}
+
 refreshTopicsButton.addEventListener("click", async () => {
   const loaded = await loadTopics();
 
@@ -303,6 +410,40 @@ for (const button of topicActionButtons) {
   });
 }
 
+for (const button of deleteButtons) {
+  button.addEventListener("click", async () => {
+    const topic = activeTopicOrError();
+    const target = button.dataset.deleteTarget;
+
+    if (!topic) {
+      return;
+    }
+
+    if (!confirmDelete(target, topic)) {
+      return;
+    }
+
+    const built = buildDeletePayload(target, topic);
+
+    if (built.error) {
+      setCommandSummary("none", "n/a", null);
+      setLogs(built.error);
+      setStatus("error");
+      return;
+    }
+
+    const result = await runUiCommand(
+      built.payload,
+      { refreshTopics: target === "topic" }
+    );
+
+    if (result.success && target === "topic" && !deleteDryRunCheckbox.checked) {
+      setActiveTopic(null);
+      appendLogs(`Active topic "${topic}" deleted. Choose and confirm another active topic.`);
+    }
+  });
+}
+
 for (const button of runModeButtons) {
   button.addEventListener("click", async () => {
     const topic = activeTopicOrError();
@@ -334,5 +475,6 @@ copyLogsButton.addEventListener("click", async () => {
   }
 });
 
+renderDeleteSteps();
 updateControls();
 loadTopics();

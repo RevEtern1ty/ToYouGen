@@ -10,7 +10,22 @@ RUN_MODE_FLAGS = {
 }
 PRODUCTS = ("video", "etsy", "all")
 TOPIC_ACTIONS = ("list", "init", "delete", "status", "health", "config")
+DELETE_TARGETS = ("topic", "data", "output", "artifact", "step", "locks", "result")
+DELETE_STEPS = (
+    "fact_check",
+    "generate_text",
+    "validate_script",
+    "fact_check_script",
+    "tts_generate",
+    "generate_images",
+    "generate_video",
+    "generate_shorts",
+    "generate_metadata",
+    "generate_markdown",
+    "generate_pdf",
+)
 TOPIC_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
+DRIVE_PATTERN = re.compile(r"^[A-Za-z]:")
 
 
 class ValidationError(ValueError):
@@ -26,6 +41,37 @@ def validate_topic_name(value: str) -> str:
 
 def validate_product(value: str | None) -> str:
     return require_choice(value or "", PRODUCTS, "Product")
+
+
+def validate_delete_target(value: str) -> str:
+    return require_choice(value, DELETE_TARGETS, "Delete target")
+
+
+def validate_delete_step(value: str) -> str:
+    return require_choice(value, DELETE_STEPS, "Step")
+
+
+def validate_artifact_path(value: str) -> str:
+    path = require_value(value, "Artifact path")
+    normalized = path.replace("\\", "/")
+
+    if path.startswith(("/", "\\")):
+        raise ValidationError("Artifact path must be relative.")
+
+    if DRIVE_PATTERN.match(path):
+        raise ValidationError("Artifact path must not include a drive letter.")
+
+    if normalized.startswith("/"):
+        raise ValidationError("Artifact path must be relative.")
+
+    parts = [part for part in normalized.split("/") if part]
+    if not parts:
+        raise ValidationError("Artifact path is required.")
+
+    if any(part == ".." for part in parts):
+        raise ValidationError("Artifact path must not contain '..'.")
+
+    return "/".join(parts)
 
 
 def validate_mode(value: str) -> str:

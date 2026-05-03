@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from ui.backend.command_builder import (
+    build_delete_command,
     build_run_command,
     build_topic_command,
 )
@@ -98,6 +99,17 @@ def build_command(action: str, payload: dict) -> list[str]:
             topic=str(payload.get("topic", "")),
             mode=str(payload.get("mode", "")),
             product=optional_str(payload.get("product")),
+        )
+
+    if action == "delete_explicit":
+        return build_delete_command(
+            target=str(payload.get("target", "")),
+            topic=str(payload.get("topic", "")),
+            artifact_path=optional_str(payload.get("path")),
+            step=optional_str(payload.get("step")),
+            yes=optional_bool(payload.get("yes")),
+            force=optional_bool(payload.get("force")),
+            dry_run=optional_bool(payload.get("dryRun")),
         )
 
     return build_topic_command(
