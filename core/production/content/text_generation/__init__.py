@@ -4,6 +4,11 @@ from core.production.content.text_generation.io import (
     write_json,
     write_text,
 )
+from core.production.content.text_generation.json_parser import (
+    extract_json_array,
+    extract_json_object,
+    parse_json_response,
+)
 from core.production.content.text_generation.artifact_store import (
     get_outline_candidates_dir,
     get_prompts_dir,
@@ -54,6 +59,8 @@ __all__ = [
     "build_scene_plan_prompt",
     "build_scene_script_prompt",
     "ensure_parent",
+    "extract_json_array",
+    "extract_json_object",
     "get_outline_candidates_dir",
     "get_config_value",
     "get_prompts_dir",
@@ -64,6 +71,7 @@ __all__ = [
     "load_selected_scene_plan",
     "load_selected_scene_scripts",
     "next_candidate_path",
+    "parse_json_response",
     "read_json",
     "save_outline_candidate",
     "save_prompt",
