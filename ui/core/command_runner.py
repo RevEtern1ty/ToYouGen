@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from ui.core.command_builder import CliCommand
 from ui.utils.paths import BASE_DIR
+from ui.utils.python_runtime import resolve_cli_command_args
 
 
 @dataclass(frozen=True)
@@ -20,11 +21,12 @@ class CommandResult:
 
 
 def run_cli_command(command: CliCommand, timeout_sec: int = 600) -> CommandResult:
+    args, _, _ = resolve_cli_command_args(command.args, BASE_DIR)
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
 
     completed = subprocess.run(
-        command.args,
+        args,
         cwd=BASE_DIR,
         text=True,
         encoding="utf-8",
@@ -35,7 +37,15 @@ def run_cli_command(command: CliCommand, timeout_sec: int = 600) -> CommandResul
     )
 
     return CommandResult(
-        command=command.display,
+        command=format_command(args),
         returncode=completed.returncode,
         output="".join([completed.stdout, completed.stderr]),
     )
+
+
+def format_command(command: list[str]) -> str:
+    return " ".join(quote(part) for part in command)
+
+
+def quote(value: str) -> str:
+    return f'"{value}"' if " " in value else value

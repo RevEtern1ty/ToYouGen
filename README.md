@@ -233,6 +233,14 @@ source .venv/bin/activate
 ```bash
 pip install -r requirements.txt
 ```
+
+On Windows, verify the project virtual environment before running the CLI or UI:
+
+```powershell
+.\.venv\Scripts\python.exe -c "import yaml; print('yaml ok')"
+.\.venv\Scripts\python.exe -m cli.main list
+.\.venv\Scripts\python.exe -m ui.app
+```
 ---
 
 ## CLI Usage

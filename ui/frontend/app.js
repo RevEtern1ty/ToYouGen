@@ -243,6 +243,13 @@ function formatCommandOutput(result) {
     lines.push(`Error: ${result.error}`);
   }
 
+  lines.push(`Command: ${result.command || "(unknown)"}`);
+  lines.push(`Python executable: ${result.python_executable || "(unknown)"}`);
+  lines.push(`Used venv: ${result.used_venv === true ? "true" : "false"}`);
+  lines.push(`Working directory: ${result.cwd || "(unknown)"}`);
+  lines.push(`Return code: ${result.returncode === null || result.returncode === undefined ? "n/a" : result.returncode}`);
+  lines.push("");
+
   if ("stdout" in result || "stderr" in result) {
     lines.push("STDOUT:");
     lines.push(result.stdout || "(empty)");
