@@ -42,7 +42,7 @@ ui/
 
 - Load topics from `topics.yaml` for the dropdown.
 - Confirm one active topic before running topic-specific commands.
-- Create a new topic with `python -m cli.main init <topic>`, refresh topics, and make it active after success.
+- Create a topic with `python -m cli.main init <topic>`, optionally adding `--overwrite`, refresh topics, and make it active after success.
 - Run `python -m cli.main list`.
 - Run `python -m cli.main delete <topic>`.
 - Run `python -m cli.main status <topic>`.

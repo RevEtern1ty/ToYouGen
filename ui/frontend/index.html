@@ -45,6 +45,11 @@
         </div>
       </div>
 
+      <label class="checkbox-row" for="overwriteTopicCheckbox">
+        <input id="overwriteTopicCheckbox" type="checkbox">
+        Overwrite if topic exists
+      </label>
+
       <div class="actions">
         <button class="command-button" id="createTopicButton" type="button">Create Topic</button>
       </div>
@@ -59,7 +64,7 @@
         <button class="command-button requires-active-topic" type="button" data-topic-action="health">Health</button>
         <button class="command-button requires-active-topic" type="button" data-topic-action="config">Config</button>
       </div>
-      <p class="helper-text" id="activeTopicHint">Choose and confirm active topic first.</p>
+      <p class="helper-text" id="activeTopicHint">Choose and confirm an active topic first.</p>
     </section>
 
     <section class="panel" aria-labelledby="runPanelTitle">

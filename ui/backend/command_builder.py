@@ -16,12 +16,15 @@ def base_command() -> list[str]:
     return [sys.executable, "-m", "cli.main"]
 
 
-def build_topic_command(action: str, topic: str | None = None) -> list[str]:
+def build_topic_command(action: str, topic: str | None = None, overwrite: bool = False) -> list[str]:
     action = validate_action(action, TOPIC_ACTIONS)
     command = [*base_command(), action]
 
     if action != "list":
         command.append(validate_topic_name(topic or ""))
+
+    if action == "init" and overwrite:
+        command.append("--overwrite")
 
     return command
 

@@ -5,6 +5,7 @@ const activeTopicText = document.getElementById("activeTopicText");
 const topicStatusText = document.getElementById("topicStatusText");
 const activeTopicHint = document.getElementById("activeTopicHint");
 const newTopicInput = document.getElementById("newTopicInput");
+const overwriteTopicCheckbox = document.getElementById("overwriteTopicCheckbox");
 const createTopicButton = document.getElementById("createTopicButton");
 const productSelect = document.getElementById("productSelect");
 const commandButtons = Array.from(document.querySelectorAll(".command-button"));
@@ -76,7 +77,7 @@ function activeTopicOrError() {
     return activeTopic;
   }
 
-  setLogs("Choose and confirm active topic first.");
+  setLogs("Choose and confirm an active topic first.");
   setStatus("error");
   return null;
 }
@@ -252,6 +253,7 @@ useSelectedTopicButton.addEventListener("click", () => {
 
 createTopicButton.addEventListener("click", async () => {
   const newTopic = newTopicInput.value.trim();
+  const overwrite = overwriteTopicCheckbox.checked;
 
   if (!newTopic) {
     setLogs("New topic name is required.");
@@ -260,7 +262,7 @@ createTopicButton.addEventListener("click", async () => {
   }
 
   const result = await runUiCommand(
-    { action: "init", topic: newTopic },
+    { action: "init", topic: newTopic, overwrite },
     { refreshTopics: true }
   );
 
@@ -285,7 +287,7 @@ for (const button of topicActionButtons) {
       return;
     }
 
-    if (action === "delete" && !window.confirm(`Delete active topic "${topic}"?`)) {
+    if (action === "delete" && !window.confirm(`Delete topic '${topic}'?`)) {
       return;
     }
 

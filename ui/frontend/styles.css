@@ -70,6 +70,21 @@ label {
   margin-bottom: 6px;
 }
 
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 0;
+  color: #2f3a45;
+  font-weight: 700;
+}
+
+.checkbox-row input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
 select,
 input[type="text"] {
   width: 100%;

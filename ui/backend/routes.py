@@ -6,11 +6,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from ui.backend.command_builder import (
-    build_clean_command,
-    build_lock_command,
     build_run_command,
     build_topic_command,
-    build_update_command,
 )
 from ui.backend.command_runner import run_command
 from ui.backend.response import error_response, json_response, text_response
@@ -91,6 +88,10 @@ def optional_str(value: object) -> str | None:
     return text or None
 
 
+def optional_bool(value: object) -> bool:
+    return value is True
+
+
 def build_command(action: str, payload: dict) -> list[str]:
     if action == "run":
         return build_run_command(
@@ -99,27 +100,8 @@ def build_command(action: str, payload: dict) -> list[str]:
             product=optional_str(payload.get("product")),
         )
 
-    if action in {"clean-step", "clean-all"}:
-        return build_clean_command(
-            action=action,
-            topic=str(payload.get("topic", "")),
-            step=optional_str(payload.get("step")),
-        )
-
-    if action in {"lock-step", "unlock-step", "lock-artifact", "unlock-artifact"}:
-        return build_lock_command(
-            action=action,
-            topic=str(payload.get("topic", "")),
-            step=optional_str(payload.get("step")),
-            artifact=optional_str(payload.get("artifact")),
-        )
-
-    if action in {"update-step", "update-file"}:
-        return build_update_command(
-            action=action,
-            topic=str(payload.get("topic", "")),
-            step=optional_str(payload.get("step")),
-            file_path=optional_str(payload.get("file")),
-        )
-
-    return build_topic_command(action, optional_str(payload.get("topic")))
+    return build_topic_command(
+        action,
+        optional_str(payload.get("topic")),
+        overwrite=optional_bool(payload.get("overwrite")),
+    )
