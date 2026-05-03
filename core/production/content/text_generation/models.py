@@ -1,0 +1,181 @@
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+
+@dataclass
+class OutlineSection:
+    id: str
+    title: str
+    purpose: str
+    key_points: list[str] = field(default_factory=list)
+    estimated_duration_sec: int = 0
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "OutlineSection":
+        return cls(
+            id=_as_str(data.get("id")),
+            title=_as_str(data.get("title")),
+            purpose=_as_str(data.get("purpose")),
+            key_points=_as_str_list(data.get("key_points")),
+            estimated_duration_sec=_as_int(data.get("estimated_duration_sec")),
+        )
+
+
+@dataclass
+class OutlineDocument:
+    topic: str
+    title: str
+    language: str
+    target_duration_sec: int
+    style: str
+    sections: list[OutlineSection] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "OutlineDocument":
+        return cls(
+            topic=_as_str(data.get("topic")),
+            title=_as_str(data.get("title")),
+            language=_as_str(data.get("language")),
+            target_duration_sec=_as_int(data.get("target_duration_sec")),
+            style=_as_str(data.get("style")),
+            sections=[
+                OutlineSection.from_dict(section)
+                for section in _as_dict_list(data.get("sections"))
+            ],
+        )
+
+
+@dataclass
+class ScenePlan:
+    id: str
+    section_id: str
+    order: int
+    title: str
+    narration_goal: str
+    narration: str
+    duration_sec_estimate: int
+    visual_summary: str
+    mood: str
+    image_count: int
+    fact_claim_ids: list[str] = field(default_factory=list)
+    status: str = "planned"
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "ScenePlan":
+        return cls(
+            id=_as_str(data.get("id")),
+            section_id=_as_str(data.get("section_id")),
+            order=_as_int(data.get("order")),
+            title=_as_str(data.get("title")),
+            narration_goal=_as_str(data.get("narration_goal")),
+            narration=_as_str(data.get("narration")),
+            duration_sec_estimate=_as_int(data.get("duration_sec_estimate")),
+            visual_summary=_as_str(data.get("visual_summary")),
+            mood=_as_str(data.get("mood")),
+            image_count=_as_int(data.get("image_count")),
+            fact_claim_ids=_as_str_list(data.get("fact_claim_ids")),
+            status=_as_str(data.get("status")) or "planned",
+        )
+
+
+@dataclass
+class ScenesDocument:
+    topic: str
+    scenes: list[ScenePlan] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "ScenesDocument":
+        return cls(
+            topic=_as_str(data.get("topic")),
+            scenes=[
+                ScenePlan.from_dict(scene)
+                for scene in _as_dict_list(data.get("scenes"))
+            ],
+        )
+
+
+@dataclass
+class SceneScript:
+    id: str
+    title: str
+    narration: str
+    word_count: int
+    estimated_duration_sec: int
+    status: str
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "SceneScript":
+        return cls(
+            id=_as_str(data.get("id")),
+            title=_as_str(data.get("title")),
+            narration=_as_str(data.get("narration")),
+            word_count=_as_int(data.get("word_count")),
+            estimated_duration_sec=_as_int(data.get("estimated_duration_sec")),
+            status=_as_str(data.get("status")),
+        )
+
+
+@dataclass
+class SceneScriptsDocument:
+    topic: str
+    scenes: list[SceneScript] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "SceneScriptsDocument":
+        return cls(
+            topic=_as_str(data.get("topic")),
+            scenes=[
+                SceneScript.from_dict(scene)
+                for scene in _as_dict_list(data.get("scenes"))
+            ],
+        )
+
+
+def _as_str(value: Any) -> str:
+    if value is None:
+        return ""
+    return str(value)
+
+
+def _as_int(value: Any) -> int:
+    if value is None or value == "":
+        return 0
+    return int(value)
+
+
+def _as_str_list(value: Any) -> list[str]:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise TypeError("expected list")
+    return [_as_str(item) for item in value]
+
+
+def _as_dict_list(value: Any) -> list[dict[str, Any]]:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise TypeError("expected list")
+    if not all(isinstance(item, dict) for item in value):
+        raise TypeError("expected list of objects")
+    return value
