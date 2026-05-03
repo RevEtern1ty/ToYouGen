@@ -21,6 +21,12 @@ h1 {
   font-weight: 700;
 }
 
+h2 {
+  margin: 0 0 16px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
 .panel {
   background: #ffffff;
   border: 1px solid #d7dce2;
@@ -94,8 +100,13 @@ legend {
 .actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
   margin-top: 18px;
+}
+
+.button-row {
+  align-items: stretch;
 }
 
 button {

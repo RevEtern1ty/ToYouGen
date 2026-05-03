@@ -1,12 +1,26 @@
 const topicSelect = document.getElementById("topicSelect");
 const topicInput = document.getElementById("topicInput");
 const runButton = document.getElementById("runButton");
+const commandButtons = Array.from(document.querySelectorAll("button"));
+const topicActionButtons = Array.from(document.querySelectorAll("[data-topic-action]"));
 const statusEl = document.getElementById("status");
 const logsEl = document.getElementById("logs");
 
 function setStatus(value) {
   statusEl.className = "status " + value.replace(" ", "-");
   statusEl.textContent = value;
+}
+
+function setBusy(isBusy) {
+  for (const button of commandButtons) {
+    button.disabled = isBusy;
+  }
+}
+
+function selectedTopic() {
+  const typedTopic = topicInput.value.trim();
+  const selectedTopicValue = topicSelect.value.trim();
+  return typedTopic || selectedTopicValue;
 }
 
 async function loadTopics() {
@@ -28,19 +42,8 @@ async function loadTopics() {
   }
 }
 
-runButton.addEventListener("click", async () => {
-  const typedTopic = topicInput.value.trim();
-  const selectedTopic = topicSelect.value.trim();
-  const topic = typedTopic || selectedTopic;
-  const mode = document.querySelector('input[name="mode"]:checked').value;
-
-  if (!topic) {
-    logsEl.textContent = "Choose or type a topic first.";
-    setStatus("error");
-    return;
-  }
-
-  runButton.disabled = true;
+async function runUiCommand(payload, refreshTopics = false) {
+  setBusy(true);
   setStatus("running");
   logsEl.textContent = "Running...";
 
@@ -48,7 +51,7 @@ runButton.addEventListener("click", async () => {
     const response = await fetch("/api/command", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "run", topic, mode })
+      body: JSON.stringify(payload)
     });
     const result = await response.json();
     logsEl.textContent = [
@@ -57,12 +60,51 @@ runButton.addEventListener("click", async () => {
       result.output || "(no output)"
     ].join("\n");
     setStatus(result.success ? "success" : "error");
+
+    if (refreshTopics) {
+      await loadTopics();
+    }
   } catch (error) {
     logsEl.textContent = String(error);
     setStatus("error");
   } finally {
-    runButton.disabled = false;
+    setBusy(false);
   }
+}
+
+for (const button of topicActionButtons) {
+  button.addEventListener("click", async () => {
+    const action = button.dataset.topicAction;
+    const topic = selectedTopic();
+
+    if (action !== "list" && !topic) {
+      logsEl.textContent = "Choose or type a topic first.";
+      setStatus("error");
+      return;
+    }
+
+    if (action === "delete" && !window.confirm(`Delete topic "${topic}"?`)) {
+      return;
+    }
+
+    await runUiCommand(
+      { action, topic },
+      action === "list" || action === "init" || action === "delete"
+    );
+  });
+}
+
+runButton.addEventListener("click", async () => {
+  const topic = selectedTopic();
+  const mode = document.querySelector('input[name="mode"]:checked').value;
+
+  if (!topic) {
+    logsEl.textContent = "Choose or type a topic first.";
+    setStatus("error");
+    return;
+  }
+
+  await runUiCommand({ action: "run", topic, mode });
 });
 
 loadTopics();

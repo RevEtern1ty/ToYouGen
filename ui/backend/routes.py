@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse
 
-from ui.backend.command_builder import build_run_command
+from ui.backend.command_builder import build_run_command, build_topic_command
 from ui.backend.command_runner import run_command
 from ui.backend.response import error_response, json_response, text_response
 from ui.backend.topics_reader import load_topics
@@ -45,17 +45,9 @@ class UIHandler(BaseHTTPRequestHandler):
 
         payload = self.read_json()
         action = str(payload.get("action", "run")).strip()
-        if action != "run":
-            error_response(self, "Only run commands are enabled in this UI prototype.", status=400)
-            return
 
         try:
-            args = build_run_command(
-                topic=str(payload.get("topic", "")),
-                mode=str(payload.get("mode", "")),
-                product=optional_str(payload.get("product")),
-                resume_from=optional_str(payload.get("resume_from")),
-            )
+            args = build_command(action, payload)
         except ValidationError as exc:
             error_response(self, str(exc), status=400)
             return
@@ -91,3 +83,15 @@ def optional_str(value: object) -> str | None:
 
     text = str(value).strip()
     return text or None
+
+
+def build_command(action: str, payload: dict) -> list[str]:
+    if action == "run":
+        return build_run_command(
+            topic=str(payload.get("topic", "")),
+            mode=str(payload.get("mode", "")),
+            product=optional_str(payload.get("product")),
+            resume_from=optional_str(payload.get("resume_from")),
+        )
+
+    return build_topic_command(action, optional_str(payload.get("topic")))

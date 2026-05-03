@@ -11,7 +11,8 @@
   <main>
     <h1>ToYouGen Test UI</h1>
 
-    <section class="panel">
+    <section class="panel" aria-labelledby="topicPanelTitle">
+      <h2 id="topicPanelTitle">Topic panel</h2>
       <div class="grid">
         <div>
           <label for="topicSelect">Select topic</label>
@@ -25,6 +26,18 @@
         </div>
       </div>
 
+      <div class="actions button-row" aria-label="Topic actions">
+        <button type="button" data-topic-action="list">List</button>
+        <button type="button" data-topic-action="init">Init</button>
+        <button type="button" data-topic-action="delete">Delete</button>
+        <button type="button" data-topic-action="status">Status</button>
+        <button type="button" data-topic-action="health">Health</button>
+        <button type="button" data-topic-action="config">Config</button>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="runPanelTitle">
+      <h2 id="runPanelTitle">Run panel</h2>
       <fieldset>
         <legend>Mode</legend>
         <div class="mode-row">

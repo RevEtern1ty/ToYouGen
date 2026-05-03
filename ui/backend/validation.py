@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import re
+
 
 RUN_MODE_FLAGS = {
     "dry-run": ["--dry-run"],
     "mock": ["--mock"],
 }
 PRODUCTS = ("video", "etsy", "all")
-TOPIC_ACTIONS = ("list", "init", "delete", "status", "health")
+TOPIC_ACTIONS = ("list", "init", "delete", "status", "health", "config")
 RESUME_FROM_VALUES = ("auto",)
+TOPIC_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
 class ValidationError(ValueError):
@@ -16,8 +19,8 @@ class ValidationError(ValueError):
 
 def validate_topic_name(value: str) -> str:
     topic = require_value(value, "Topic")
-    if any(char in topic for char in "\r\n"):
-        raise ValidationError("Topic must be a single line.")
+    if not TOPIC_NAME_PATTERN.fullmatch(topic):
+        raise ValidationError("Topic may contain only letters, digits, underscore, and hyphen.")
     return topic
 
 
