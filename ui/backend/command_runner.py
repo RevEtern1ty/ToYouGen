@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,6 +16,7 @@ class CommandResult:
     args: list[str]
     returncode: int
     output: str
+    duration_sec: float
 
     @property
     def command(self) -> str:
@@ -30,12 +32,14 @@ class CommandResult:
             "returncode": self.returncode,
             "command": self.command,
             "output": self.output,
+            "duration_sec": self.duration_sec,
         }
 
 
 def run_command(args: list[str], timeout_seconds: int = TIMEOUT_SECONDS) -> CommandResult:
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
+    started_at = time.perf_counter()
 
     try:
         completed = subprocess.run(
@@ -49,6 +53,7 @@ def run_command(args: list[str], timeout_seconds: int = TIMEOUT_SECONDS) -> Comm
             timeout=timeout_seconds,
         )
     except subprocess.TimeoutExpired as exc:
+        duration_sec = time.perf_counter() - started_at
         output = "".join(
             [
                 as_text(exc.stdout),
@@ -56,12 +61,15 @@ def run_command(args: list[str], timeout_seconds: int = TIMEOUT_SECONDS) -> Comm
                 f"\nCommand timed out after {timeout_seconds} seconds.",
             ]
         ).lstrip()
-        return CommandResult(args=args, returncode=124, output=output)
+        return CommandResult(args=args, returncode=124, output=output, duration_sec=duration_sec)
+
+    duration_sec = time.perf_counter() - started_at
 
     return CommandResult(
         args=args,
         returncode=completed.returncode,
         output="".join([completed.stdout, completed.stderr]),
+        duration_sec=duration_sec,
     )
 
 

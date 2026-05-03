@@ -27,12 +27,12 @@
       </div>
 
       <div class="actions button-row" aria-label="Topic actions">
-        <button type="button" data-topic-action="list">List</button>
-        <button type="button" data-topic-action="init">Init</button>
-        <button type="button" data-topic-action="delete">Delete</button>
-        <button type="button" data-topic-action="status">Status</button>
-        <button type="button" data-topic-action="health">Health</button>
-        <button type="button" data-topic-action="config">Config</button>
+        <button class="command-button" type="button" data-topic-action="list">List</button>
+        <button class="command-button" type="button" data-topic-action="init">Init</button>
+        <button class="command-button" type="button" data-topic-action="delete">Delete</button>
+        <button class="command-button" type="button" data-topic-action="status">Status</button>
+        <button class="command-button" type="button" data-topic-action="health">Health</button>
+        <button class="command-button" type="button" data-topic-action="config">Config</button>
       </div>
     </section>
 
@@ -52,14 +52,29 @@
       <p class="warning">Real/prod mode is disabled.</p>
 
       <div class="actions">
-        <button type="button" data-run-mode="dry-run">Dry Run</button>
-        <button type="button" data-run-mode="mock">Run Mock</button>
-        <button type="button" data-run-mode="resume-auto">Resume Auto</button>
+        <button class="command-button" type="button" data-run-mode="dry-run">Dry Run</button>
+        <button class="command-button" type="button" data-run-mode="mock">Run Mock</button>
+        <button class="command-button" type="button" data-run-mode="resume-auto">Resume Auto</button>
         <span>Status: <span id="status" class="status not-started">not started</span></span>
       </div>
     </section>
 
-    <section class="panel">
+    <section class="panel logs-panel" aria-labelledby="logsPanelTitle">
+      <div class="panel-heading">
+        <h2 id="logsPanelTitle">Logs panel</h2>
+        <div class="actions utility-actions">
+          <button class="secondary-button" id="clearLogsButton" type="button">Clear Logs</button>
+          <button class="secondary-button" id="copyLogsButton" type="button">Copy Logs</button>
+        </div>
+      </div>
+      <div class="command-summary">
+        <div class="command-line">Command: <code id="commandText">none</code></div>
+        <div class="result-line">
+          Return code: <span id="returnCodeText">n/a</span>
+          <span aria-hidden="true">|</span>
+          Duration: <span id="durationText">n/a</span>
+        </div>
+      </div>
       <pre id="logs">Command output will appear here.</pre>
     </section>
   </main>

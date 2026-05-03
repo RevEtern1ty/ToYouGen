@@ -49,7 +49,8 @@ ui/
 - Run `python -m cli.main run <topic> --dry-run --mock --product <product>`.
 - Run `python -m cli.main run <topic> --mock --product <product>`.
 - Run `python -m cli.main run <topic> --resume-from auto --mock --product <product>`.
-- Show command, status, stdout, stderr, and return code.
+- Show command, status, stdout, stderr, return code, and duration.
+- Clear and copy command logs from the logs panel.
 - Keep real/prod mode disabled.
 
 ## Safety

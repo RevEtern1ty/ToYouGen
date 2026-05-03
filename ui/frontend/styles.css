@@ -35,6 +35,18 @@ h2 {
   margin-bottom: 18px;
 }
 
+.panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.panel-heading h2 {
+  margin-bottom: 0;
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -104,6 +116,24 @@ legend {
   font-weight: 700;
 }
 
+.command-summary {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: #2f3a45;
+  font-size: 14px;
+}
+
+.command-line,
+.result-line {
+  overflow-wrap: anywhere;
+}
+
+code {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 13px;
+}
+
 .actions {
   display: flex;
   align-items: center;
@@ -116,6 +146,10 @@ legend {
   align-items: stretch;
 }
 
+.utility-actions {
+  margin-top: 0;
+}
+
 button {
   border: 0;
   border-radius: 6px;
@@ -125,6 +159,15 @@ button {
   color: #ffffff;
   background: #2563eb;
   cursor: pointer;
+}
+
+.secondary-button {
+  color: #17202a;
+  background: #e7ebf0;
+}
+
+.secondary-button:disabled {
+  background: #cfd7e0;
 }
 
 button:disabled {
@@ -141,7 +184,7 @@ button:disabled {
 }
 
 .status.running {
-  color: #9a5b00;
+  color: #1d5f9f;
 }
 
 .status.success {

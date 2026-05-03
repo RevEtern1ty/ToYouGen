@@ -1,10 +1,15 @@
 const topicSelect = document.getElementById("topicSelect");
 const topicInput = document.getElementById("topicInput");
 const productSelect = document.getElementById("productSelect");
-const commandButtons = Array.from(document.querySelectorAll("button"));
+const commandButtons = Array.from(document.querySelectorAll(".command-button"));
 const topicActionButtons = Array.from(document.querySelectorAll("[data-topic-action]"));
 const runModeButtons = Array.from(document.querySelectorAll("[data-run-mode]"));
+const clearLogsButton = document.getElementById("clearLogsButton");
+const copyLogsButton = document.getElementById("copyLogsButton");
 const statusEl = document.getElementById("status");
+const commandTextEl = document.getElementById("commandText");
+const returnCodeTextEl = document.getElementById("returnCodeText");
+const durationTextEl = document.getElementById("durationText");
 const logsEl = document.getElementById("logs");
 
 function setStatus(value) {
@@ -24,6 +29,35 @@ function selectedTopic() {
   return typedTopic || selectedTopicValue;
 }
 
+function setLogs(value) {
+  logsEl.textContent = value;
+  logsEl.scrollTop = logsEl.scrollHeight;
+}
+
+function setCommandSummary(command, returncode = "n/a", durationSec = null) {
+  commandTextEl.textContent = command || "none";
+  returnCodeTextEl.textContent = returncode === null || returncode === undefined ? "n/a" : String(returncode);
+  durationTextEl.textContent = formatDuration(durationSec);
+}
+
+function formatDuration(value) {
+  if (typeof value !== "number" || Number.isNaN(value)) {
+    return "n/a";
+  }
+
+  return `${value.toFixed(2)}s`;
+}
+
+function logsSnapshot() {
+  return [
+    `Command: ${commandTextEl.textContent}`,
+    `Return code: ${returnCodeTextEl.textContent}`,
+    `Duration: ${durationTextEl.textContent}`,
+    "",
+    logsEl.textContent
+  ].join("\n");
+}
+
 async function loadTopics() {
   try {
     const response = await fetch("/api/topics");
@@ -38,7 +72,7 @@ async function loadTopics() {
     }
   } catch (error) {
     topicSelect.innerHTML = '<option value="">Could not load topics</option>';
-    logsEl.textContent = String(error);
+    setLogs(String(error));
     setStatus("error");
   }
 }
@@ -46,7 +80,8 @@ async function loadTopics() {
 async function runUiCommand(payload, refreshTopics = false) {
   setBusy(true);
   setStatus("running");
-  logsEl.textContent = "Running...";
+  setCommandSummary("building command...", "n/a", null);
+  setLogs("Running...");
 
   try {
     const response = await fetch("/api/command", {
@@ -55,18 +90,16 @@ async function runUiCommand(payload, refreshTopics = false) {
       body: JSON.stringify(payload)
     });
     const result = await response.json();
-    logsEl.textContent = [
-      "$ " + result.command,
-      "",
-      result.output || "(no output)"
-    ].join("\n");
+    setCommandSummary(result.command, result.returncode, result.duration_sec);
+    setLogs(result.output || "(no output)");
     setStatus(result.success ? "success" : "error");
 
     if (refreshTopics) {
       await loadTopics();
     }
   } catch (error) {
-    logsEl.textContent = String(error);
+    setCommandSummary("request failed", "n/a", null);
+    setLogs(String(error));
     setStatus("error");
   } finally {
     setBusy(false);
@@ -79,7 +112,7 @@ for (const button of topicActionButtons) {
     const topic = selectedTopic();
 
     if (action !== "list" && !topic) {
-      logsEl.textContent = "Choose or type a topic first.";
+      setLogs("Choose or type a topic first.");
       setStatus("error");
       return;
     }
@@ -102,7 +135,7 @@ for (const button of runModeButtons) {
     const product = productSelect.value;
 
     if (!topic) {
-      logsEl.textContent = "Choose or type a topic first.";
+      setLogs("Choose or type a topic first.");
       setStatus("error");
       return;
     }
@@ -110,5 +143,22 @@ for (const button of runModeButtons) {
     await runUiCommand({ action: "run", topic, mode, product });
   });
 }
+
+clearLogsButton.addEventListener("click", () => {
+  setCommandSummary("none", "n/a", null);
+  setLogs("");
+  setStatus("not started");
+});
+
+copyLogsButton.addEventListener("click", async () => {
+  const text = logsSnapshot();
+
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (error) {
+    setLogs([logsEl.textContent, "", `Copy failed: ${error}`].join("\n").trim());
+    setStatus("error");
+  }
+});
 
 loadTopics();
