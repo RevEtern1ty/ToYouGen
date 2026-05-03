@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ToYouGen</title>
+  <link rel="stylesheet" href="/frontend/styles.css">
+  <script src="/frontend/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>ToYouGen Test UI</h1>
+
+    <section class="panel">
+      <div class="grid">
+        <div>
+          <label for="topicSelect">Select topic</label>
+          <select id="topicSelect">
+            <option value="">Loading topics...</option>
+          </select>
+        </div>
+        <div>
+          <label for="topicInput">Or type topic name</label>
+          <input id="topicInput" type="text" placeholder="example_topic">
+        </div>
+      </div>
+
+      <fieldset>
+        <legend>Mode</legend>
+        <div class="mode-row">
+          <label class="mode"><input type="radio" name="mode" value="dry-run" checked> dry-run</label>
+          <label class="mode"><input type="radio" name="mode" value="mock"> mock</label>
+          <label class="mode disabled"><input type="radio" name="mode" value="prod" disabled> real/prod unsafe disabled</label>
+        </div>
+      </fieldset>
+
+      <div class="actions">
+        <button id="runButton" type="button">Run pipeline command</button>
+        <span>Status: <span id="status" class="status not-started">not started</span></span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <pre id="logs">Command output will appear here.</pre>
+    </section>
+  </main>
+</body>
+</html>
