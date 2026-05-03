@@ -2,14 +2,13 @@ from core.pipeline.pipeline import run
 from exceptions.base import ToYouGenError
 from core.infrastructure.logging.logger import log
 from cli.parser import build_parser
+from cli.commands.delete_commands import handle_delete
 from core.infrastructure.storage.topic_registry import list_topics
 from core.application.pipeline_operation.cluster_runner import run_cluster
 from core.application.topic.topic_initializer import init_topic
 from core.service.status_service import get_topic_status
 from core.service.queue_service import (add_to_queue,list_queue,pop_next,clear_queue,)
 from core.application.pipeline_operation.health_pipeline import print_health
-from core.application.topic.delete_topic import delete_topic
-from core.application.delete import (delete_artifact,delete_locks,delete_pipeline_result,delete_step_artifacts,delete_topic_data,delete_topic_full,delete_topic_output,)
 from core.service.inspect_service import inspect_topic
 from core.application.pipeline_operation.clean_pipeline import clean_topic_output, clean_step_output
 from core.application.pipeline_operation.update_pipeline import update_topic,update_artifact
@@ -18,7 +17,6 @@ from core.pipeline.artifacts import EXPECTED_ARTIFACTS
 from core.service.config_service import get_effective_config, flatten_config
 
 import sys
-import argparse
 import traceback
 
 def cmd_config(topic: str) -> None:
@@ -200,221 +198,6 @@ def handle_run(args) -> int:
         product=args.product,
         dry_run=args.dry_run,
         resume_from=args.resume_from,)
-
-class DeleteArgsError(Exception):
-    pass
-
-
-class DeleteArgumentParser(argparse.ArgumentParser):
-    def error(self, message: str) -> None:
-        log(f"{self.prog}: {message}")
-        raise DeleteArgsError
-
-
-def handle_delete(delete_args: list[str]) -> int:
-    if not delete_args:
-        log("Delete target is required.")
-        log("Legacy: python -m cli.main delete <topic>")
-        log("Explicit: python -m cli.main delete topic <topic> --yes")
-        return 2
-
-    target = delete_args[0]
-
-    # Preserve legacy delete behavior for existing scripts.
-    if target not in {"topic", "data", "output", "artifact", "step", "locks", "result"}:
-        if len(delete_args) != 1:
-            log("Legacy delete accepts only one topic argument.")
-            return 2
-
-        delete_topic(target)
-        return 0
-
-    if len(delete_args) == 1:
-        delete_topic(target)
-        return 0
-
-    if target == "topic":
-        parser = build_delete_action_parser("delete topic")
-        parser.add_argument("topic")
-        add_yes_dry_run_args(parser)
-        parsed = parse_delete_args(parser, delete_args[1:])
-        if parsed is None:
-            return 2
-
-        if not parsed.yes and not parsed.dry_run:
-            log("Refusing full topic delete without --yes")
-            return 2
-
-        return finish_delete_result(
-            delete_topic_full(
-                parsed.topic,
-                yes=parsed.yes,
-                dry_run=parsed.dry_run,
-            )
-        )
-
-    if target == "data":
-        parser = build_delete_action_parser("delete data")
-        parser.add_argument("topic")
-        add_yes_dry_run_args(parser)
-        parsed = parse_delete_args(parser, delete_args[1:])
-        if parsed is None:
-            return 2
-
-        if not parsed.yes and not parsed.dry_run:
-            log("Refusing data delete without --yes")
-            return 2
-
-        return finish_delete_result(
-            delete_topic_data(
-                parsed.topic,
-                yes=parsed.yes,
-                dry_run=parsed.dry_run,
-            )
-        )
-
-    if target == "output":
-        parser = build_delete_action_parser("delete output")
-        parser.add_argument("topic")
-        add_yes_dry_run_args(parser)
-        parsed = parse_delete_args(parser, delete_args[1:])
-        if parsed is None:
-            return 2
-
-        if not parsed.yes and not parsed.dry_run:
-            log("Refusing output delete without --yes")
-            return 2
-
-        return finish_delete_result(
-            delete_topic_output(
-                parsed.topic,
-                yes=parsed.yes,
-                dry_run=parsed.dry_run,
-            )
-        )
-
-    if target == "artifact":
-        parser = build_delete_action_parser("delete artifact")
-        parser.add_argument("topic")
-        parser.add_argument("--path", required=True)
-        parser.add_argument("--force", action="store_true")
-        parser.add_argument("--dry-run", action="store_true")
-        parsed = parse_delete_args(parser, delete_args[1:])
-        if parsed is None:
-            return 2
-
-        return finish_delete_result(
-            delete_artifact(
-                parsed.topic,
-                parsed.path,
-                force=parsed.force,
-                dry_run=parsed.dry_run,
-            )
-        )
-
-    if target == "step":
-        parser = build_delete_action_parser("delete step")
-        parser.add_argument("topic")
-        parser.add_argument("--step", required=True)
-        parser.add_argument("--force", action="store_true")
-        parser.add_argument("--dry-run", action="store_true")
-        parsed = parse_delete_args(parser, delete_args[1:])
-        if parsed is None:
-            return 2
-
-        return finish_delete_result(
-            delete_step_artifacts(
-                parsed.topic,
-                parsed.step,
-                force=parsed.force,
-                dry_run=parsed.dry_run,
-            )
-        )
-
-    if target == "locks":
-        parser = build_delete_action_parser("delete locks")
-        parser.add_argument("topic")
-        parser.add_argument("--dry-run", action="store_true")
-        parsed = parse_delete_args(parser, delete_args[1:])
-        if parsed is None:
-            return 2
-
-        return finish_delete_result(
-            delete_locks(
-                parsed.topic,
-                dry_run=parsed.dry_run,
-            )
-        )
-
-    if target == "result":
-        parser = build_delete_action_parser("delete result")
-        parser.add_argument("topic")
-        parser.add_argument("--dry-run", action="store_true")
-        parsed = parse_delete_args(parser, delete_args[1:])
-        if parsed is None:
-            return 2
-
-        return finish_delete_result(
-            delete_pipeline_result(
-                parsed.topic,
-                dry_run=parsed.dry_run,
-            )
-        )
-
-    log(f"Unknown delete target: {target}")
-    return 2
-
-
-def build_delete_action_parser(prog: str) -> argparse.ArgumentParser:
-    return DeleteArgumentParser(
-        prog=f"python -m cli.main {prog}",
-        add_help=True,
-    )
-
-
-def add_yes_dry_run_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--yes", action="store_true")
-    parser.add_argument("--dry-run", action="store_true")
-
-
-def parse_delete_args(
-    parser: argparse.ArgumentParser,
-    args: list[str],
-) -> argparse.Namespace | None:
-    try:
-        return parser.parse_args(args)
-    except DeleteArgsError:
-        return None
-    except SystemExit:
-        return None
-
-
-def finish_delete_result(result: dict) -> int:
-    log(
-        f"Delete {result['action']} | topic={result['topic']} | "
-        f"dry_run={result['dry_run']}"
-    )
-
-    if result["deleted"]:
-        label = "Would delete" if result["dry_run"] else "Deleted"
-        for item in result["deleted"]:
-            log(f"{label}: {item['path']}")
-
-    for item in result["skipped"]:
-        log(f"Skipped: {item['path']} ({item['reason']})")
-
-    for warning in result["warnings"]:
-        log(f"Warning: {warning}")
-
-    for error in result["errors"]:
-        log(f"Error: {error}")
-
-    if result["success"]:
-        log("Delete completed.")
-        return 0
-
-    log("Delete failed.")
-    return 2
 
 def handle_command(args) -> int:
 
