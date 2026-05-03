@@ -2,121 +2,21 @@ from core.pipeline.pipeline import run
 from exceptions.base import ToYouGenError
 from core.infrastructure.logging.logger import log
 from cli.parser import build_parser
+from cli.commands.config_commands import cmd_config
 from cli.commands.delete_commands import handle_delete
-from core.infrastructure.storage.topic_registry import list_topics
-from core.application.pipeline_operation.cluster_runner import run_cluster
+from cli.commands.list_commands import cmd_list
+from cli.commands.run_commands import handle_run
+from cli.commands.status_commands import cmd_status
 from core.application.topic.topic_initializer import init_topic
-from core.service.status_service import get_topic_status
 from core.service.queue_service import (add_to_queue,list_queue,pop_next,clear_queue,)
 from core.application.pipeline_operation.health_pipeline import print_health
 from core.service.inspect_service import inspect_topic
 from core.application.pipeline_operation.clean_pipeline import clean_topic_output, clean_step_output
 from core.application.pipeline_operation.update_pipeline import update_topic,update_artifact
 from core.application.topic.lock_topic import (lock_topic_step,unlock_topic_step,lock_topic_artifact,unlock_topic_artifact,get_topic_locks,)
-from core.pipeline.artifacts import EXPECTED_ARTIFACTS
-from core.service.config_service import get_effective_config, flatten_config
 
 import sys
 import traceback
-
-def cmd_config(topic: str) -> None:
-    """
-    Show effective generation config for a topic.
-    """
-
-    try:
-        config = get_effective_config(topic)
-    except ValueError as e:
-        log(str(e))
-        return
-
-    log(f"⚙ Effective config for topic: {topic}")
-    log("")
-
-    for key, value in flatten_config(config):
-        log(f"{key:<35} = {value}")
-
-def cmd_list() -> None:
-    """
-    List all topics stored in the topic registry.
-    """
-
-    topics = list_topics()
-
-    if not topics:
-        log("No topics found.")
-        return
-
-    log("Available topics:")
-
-    for topic_id, entry in topics.items():
-        log(
-            f"- {topic_id:<15} "
-            f"[{entry.status:<10}] "
-            f"{entry.title}")
-
-
-def cmd_run_topic(topic: str, mock: bool, fail_fast: bool,
-                  product: str,dry_run: bool,resume_from: str | None,) -> int:
-    """
-    Execute pipeline for a single topic.
-    """
-
-    log(f"▶ Running pipeline | topic={topic}")
-
-    pr = run(
-        topic=topic,
-        mock=mock,
-        fail_fast=fail_fast,
-        product=product,
-        dry_run=dry_run,
-        resume_from=resume_from,)
-
-    return 0 if pr.is_success() else 2
-
-def cmd_run_cluster(cluster: str, mock: bool) -> None:
-    """
-    Execute pipeline for all topics belonging to a cluster.
-    """
-
-    log(f"🚀 Running cluster | {cluster}")
-
-    run_cluster(cluster, mock=mock)
-
-def cmd_status(topic: str) -> None:
-
-    try:
-        data = get_topic_status(topic)
-    except ValueError as e:
-        log(str(e))
-        return
-
-    log(f"📌 Topic: {data['topic']}")
-    log(f"Status: {data['status']}")
-    log("")
-
-    log("Steps:")
-
-    for step in data["steps"]:
-        name = step["name"]
-        status = step["status"]
-
-        if status == "done":
-            log(f"✔ {name}")
-        elif status == "partial":
-            log(f"✖ {name} ({step.get('generated')} / {step.get('total')})")
-        else:
-            log(f"✖ {name}")
-
-    log("")
-    log("Artifacts:")
-
-    for key in EXPECTED_ARTIFACTS:
-        if key in data["artifacts"]:
-            log(f"  ✔ {key}")
-        else:
-            log(f"  ✖ {key}")
-
 
 def main() -> int:
     parser = build_parser()
@@ -180,24 +80,6 @@ def handle_queue(args) -> int:
 
     log("Unknown queue command")
     return 2
-
-def handle_run(args) -> int:
-
-    if args.cluster:
-        cmd_run_cluster(args.cluster, args.mock)
-        return 0
-
-    if not args.topic:
-        log("Topic id is required.")
-        return 2
-
-    return cmd_run_topic(
-        topic=args.topic,
-        mock=args.mock,
-        fail_fast=args.fail_fast,
-        product=args.product,
-        dry_run=args.dry_run,
-        resume_from=args.resume_from,)
 
 def handle_command(args) -> int:
 
