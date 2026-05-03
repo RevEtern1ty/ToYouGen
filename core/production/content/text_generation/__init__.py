@@ -12,6 +12,12 @@ from core.production.content.text_generation.models import (
     SceneScriptsDocument,
     ScenesDocument,
 )
+from core.production.content.text_generation.prompt_builder import (
+    build_outline_prompt,
+    build_scene_plan_prompt,
+    build_scene_script_prompt,
+    get_config_value,
+)
 from core.production.content.text_generation.validators import (
     validate_assembled_script,
     validate_outline,
@@ -26,7 +32,11 @@ __all__ = [
     "SceneScript",
     "SceneScriptsDocument",
     "ScenesDocument",
+    "build_outline_prompt",
+    "build_scene_plan_prompt",
+    "build_scene_script_prompt",
     "ensure_parent",
+    "get_config_value",
     "read_json",
     "validate_assembled_script",
     "validate_outline",
