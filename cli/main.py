@@ -4,6 +4,7 @@ from cli.parser import build_parser
 from cli.commands.config_commands import cmd_config
 from cli.commands.delete_commands import handle_delete
 from cli.commands.list_commands import cmd_list
+from cli.commands.lock_commands import handle_lock, handle_locks, handle_unlock
 from cli.commands.queue_commands import handle_queue
 from cli.commands.run_commands import handle_run
 from cli.commands.status_commands import cmd_status
@@ -12,7 +13,6 @@ from core.application.pipeline_operation.health_pipeline import print_health
 from core.service.inspect_service import inspect_topic
 from core.application.pipeline_operation.clean_pipeline import clean_topic_output, clean_step_output
 from core.application.pipeline_operation.update_pipeline import update_topic,update_artifact
-from core.application.topic.lock_topic import (lock_topic_step,unlock_topic_step,lock_topic_artifact,unlock_topic_artifact,get_topic_locks,)
 
 import sys
 import traceback
@@ -48,39 +48,13 @@ def handle_command(args) -> int:
         return 0
 
     if args.command == "lock":
-        if args.step:
-            lock_topic_step(args.topic, args.step)
-            log(f"🔒 Locked step: {args.step}")
-            return 0
-
-        if args.artifact:
-            lock_topic_artifact(args.topic, args.artifact)
-            log(f"🔒 Locked artifact: {args.artifact}")
-            return 0
-
-        log("Specify --step or --artifact")
-        return 2
+        return handle_lock(args)
 
     if args.command == "unlock":
-        if args.step:
-            unlock_topic_step(args.topic, args.step)
-            log(f"🔓 Unlocked step: {args.step}")
-            return 0
-
-        if args.artifact:
-            unlock_topic_artifact(args.topic, args.artifact)
-            log(f"🔓 Unlocked artifact: {args.artifact}")
-            return 0
-
-        log("Specify --step or --artifact")
-        return 2
+        return handle_unlock(args)
 
     if args.command == "locks":
-        data = get_topic_locks(args.topic)
-        log(f"🔐 Locks for topic: {args.topic}")
-        log(f"Steps: {data['steps']}")
-        log(f"Artifacts: {data['artifacts']}")
-        return 0
+        return handle_locks(args)
 
     if args.command == "update":
         pr = update_topic(
