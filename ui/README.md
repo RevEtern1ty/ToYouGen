@@ -9,14 +9,27 @@ The active topic is frontend state only: the browser chooses a topic, confirms i
 
 From the project root:
 
-```bash
-python -m ui.app
+```powershell
+.\.venv\Scripts\python.exe -m ui.app
 ```
 
 Optional host and port:
 
-```bash
-python -m ui.app --host 127.0.0.1 --port 8765
+```powershell
+.\.venv\Scripts\python.exe -m ui.app --host 127.0.0.1 --port 8765
+```
+
+Install dependencies first:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Quick environment checks:
+
+```powershell
+.\.venv\Scripts\python.exe -c "import yaml; print('yaml ok')"
+.\.venv\Scripts\python.exe -m cli.main list
 ```
 
 ## Structure

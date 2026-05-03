@@ -1,0 +1,187 @@
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from core.infrastructure.storage.paths import OUTPUT_DIR
+from core.production.content.text_generation.io import read_json, write_json, write_text
+
+TEXT_GENERATION_DIR_NAME = "text_generation"
+OUTLINE_CANDIDATES_DIR_NAME = "outline_candidates"
+SCENE_PLAN_CANDIDATES_DIR_NAME = "scene_plan_candidates"
+SCENE_SCRIPT_CANDIDATES_DIR_NAME = "scene_script_candidates"
+PROMPTS_DIR_NAME = "prompts"
+
+OUTLINE_SELECTED_FILE_NAME = "outline_selected.json"
+SCENES_SELECTED_FILE_NAME = "scenes_selected.json"
+SCENE_SCRIPTS_SELECTED_FILE_NAME = "scene_scripts_selected.json"
+
+_SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+
+
+def get_text_generation_dir(topic: str) -> Path:
+    return _topic_root(topic)
+
+
+def get_outline_candidates_dir(topic: str) -> Path:
+    return _topic_root(topic) / OUTLINE_CANDIDATES_DIR_NAME
+
+
+def get_scene_plan_candidates_dir(topic: str) -> Path:
+    return _topic_root(topic) / SCENE_PLAN_CANDIDATES_DIR_NAME
+
+
+def get_scene_script_candidates_dir(topic: str) -> Path:
+    return _topic_root(topic) / SCENE_SCRIPT_CANDIDATES_DIR_NAME
+
+
+def get_prompts_dir(topic: str) -> Path:
+    return _topic_root(topic) / PROMPTS_DIR_NAME
+
+
+def next_candidate_path(directory: Path, prefix: str, suffix: str = ".json") -> Path:
+    _validate_filename_part(prefix, "prefix")
+    _validate_suffix(suffix)
+
+    existing_numbers = [
+        number
+        for path in sorted(directory.glob(f"{prefix}*{suffix}"))
+        if (number := _candidate_number(path.name, prefix, suffix)) is not None
+    ]
+    next_number = (max(existing_numbers) + 1) if existing_numbers else 1
+    candidate_path = directory / f"{prefix}{next_number:03d}{suffix}"
+
+    if candidate_path.exists():
+        raise FileExistsError(f"Candidate artifact already exists: {candidate_path}")
+    return candidate_path
+
+
+def save_outline_candidate(topic: str, data: dict) -> Path:
+    directory = get_outline_candidates_dir(topic)
+    path = next_candidate_path(directory, "outline_")
+    return _write_json_within_topic(topic, path, data)
+
+
+def save_selected_outline(topic: str, data: dict) -> Path:
+    path = get_text_generation_dir(topic) / OUTLINE_SELECTED_FILE_NAME
+    return _write_json_within_topic(topic, path, data)
+
+
+def save_scene_plan_candidate(topic: str, data: dict) -> Path:
+    directory = get_scene_plan_candidates_dir(topic)
+    path = next_candidate_path(directory, "scenes_")
+    return _write_json_within_topic(topic, path, data)
+
+
+def save_selected_scene_plan(topic: str, data: dict) -> Path:
+    path = get_text_generation_dir(topic) / SCENES_SELECTED_FILE_NAME
+    return _write_json_within_topic(topic, path, data)
+
+
+def save_scene_script_candidate(topic: str, scene_id: str, data: dict) -> Path:
+    _validate_filename_part(scene_id, "scene_id")
+    directory = get_scene_script_candidates_dir(topic)
+    path = next_candidate_path(directory, f"{scene_id}_v")
+    return _write_json_within_topic(topic, path, data)
+
+
+def save_selected_scene_scripts(topic: str, data: dict) -> Path:
+    path = get_text_generation_dir(topic) / SCENE_SCRIPTS_SELECTED_FILE_NAME
+    return _write_json_within_topic(topic, path, data)
+
+
+def save_prompt(topic: str, name: str, prompt_text: str) -> Path:
+    _validate_filename_part(name, "name")
+    directory = get_prompts_dir(topic)
+    path = next_candidate_path(directory, f"{name}_", suffix=".txt")
+    return _write_text_within_topic(topic, path, prompt_text)
+
+
+def load_selected_outline(topic: str) -> dict:
+    path = get_text_generation_dir(topic) / OUTLINE_SELECTED_FILE_NAME
+    return _read_json_within_topic(topic, path)
+
+
+def load_selected_scene_plan(topic: str) -> dict:
+    path = get_text_generation_dir(topic) / SCENES_SELECTED_FILE_NAME
+    return _read_json_within_topic(topic, path)
+
+
+def load_selected_scene_scripts(topic: str) -> dict:
+    path = get_text_generation_dir(topic) / SCENE_SCRIPTS_SELECTED_FILE_NAME
+    return _read_json_within_topic(topic, path)
+
+
+def _topic_root(topic: str) -> Path:
+    _validate_topic(topic)
+    root = OUTPUT_DIR / topic / TEXT_GENERATION_DIR_NAME
+    return _ensure_within(root, OUTPUT_DIR / topic)
+
+
+def _write_json_within_topic(topic: str, path: Path, data: dict) -> Path:
+    safe_path = _ensure_within(path, _topic_root(topic))
+    return write_json(safe_path, data)
+
+
+def _write_text_within_topic(topic: str, path: Path, text: str) -> Path:
+    safe_path = _ensure_within(path, _topic_root(topic))
+    return write_text(safe_path, text)
+
+
+def _read_json_within_topic(topic: str, path: Path) -> dict:
+    safe_path = _ensure_within(path, _topic_root(topic))
+    return read_json(safe_path)
+
+
+def _candidate_number(filename: str, prefix: str, suffix: str) -> int | None:
+    if not filename.startswith(prefix) or not filename.endswith(suffix):
+        return None
+
+    raw_number = filename[len(prefix) : len(filename) - len(suffix)]
+    if not re.fullmatch(r"\d{3}", raw_number):
+        return None
+    return int(raw_number)
+
+
+def _validate_topic(topic: str) -> None:
+    if not isinstance(topic, str) or not topic:
+        raise ValueError("topic must be a non-empty string")
+
+    topic_path = Path(topic)
+    if topic_path.is_absolute() or len(topic_path.parts) != 1:
+        raise ValueError("topic must be a single directory name")
+
+    if topic in {".", ".."}:
+        raise ValueError("topic must not be a relative path segment")
+
+
+def _validate_filename_part(value: str, field_name: str) -> None:
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"{field_name} must be a non-empty string")
+
+    if Path(value).is_absolute() or len(Path(value).parts) != 1:
+        raise ValueError(f"{field_name} must be a filename-safe value")
+
+    if not _SAFE_NAME_RE.fullmatch(value):
+        raise ValueError(f"{field_name} must contain only letters, numbers, underscores, and hyphens")
+
+
+def _validate_suffix(suffix: str) -> None:
+    if not isinstance(suffix, str) or not suffix.startswith("."):
+        raise ValueError("suffix must start with '.'")
+
+    if Path(suffix).is_absolute() or len(Path(suffix).parts) != 1:
+        raise ValueError("suffix must be a filename suffix")
+
+    if not re.fullmatch(r"\.[A-Za-z0-9]+", suffix):
+        raise ValueError("suffix must contain only letters and numbers after '.'")
+
+
+def _ensure_within(path: Path, root: Path) -> Path:
+    resolved_path = path.resolve()
+    resolved_root = root.resolve()
+
+    if resolved_path != resolved_root and resolved_root not in resolved_path.parents:
+        raise ValueError(f"Path escapes expected root: {path}")
+
+    return path
