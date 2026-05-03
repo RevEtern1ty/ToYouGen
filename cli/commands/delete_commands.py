@@ -1,4 +1,4 @@
-from cli.utils.delete_arg_parser import (
+from cli.parser import (
     add_yes_dry_run_args,
     build_delete_action_parser,
     parse_delete_args,
