@@ -1,0 +1,211 @@
+from __future__ import annotations
+
+import re
+from dataclasses import replace
+
+from core.production.content.script_fact_check.models import (
+    Claim,
+    ClaimCheckResult,
+    Evidence,
+)
+
+SUPPORTED_THRESHOLD = 0.45
+UNCERTAIN_THRESHOLD = 0.20
+
+STOPWORDS = {
+    "a",
+    "about",
+    "above",
+    "after",
+    "again",
+    "against",
+    "all",
+    "also",
+    "am",
+    "an",
+    "and",
+    "any",
+    "are",
+    "as",
+    "at",
+    "be",
+    "because",
+    "been",
+    "before",
+    "being",
+    "between",
+    "both",
+    "but",
+    "by",
+    "can",
+    "did",
+    "do",
+    "does",
+    "doing",
+    "down",
+    "during",
+    "each",
+    "few",
+    "for",
+    "from",
+    "further",
+    "had",
+    "has",
+    "have",
+    "having",
+    "he",
+    "her",
+    "here",
+    "hers",
+    "him",
+    "his",
+    "how",
+    "i",
+    "if",
+    "in",
+    "into",
+    "is",
+    "it",
+    "its",
+    "itself",
+    "just",
+    "more",
+    "most",
+    "no",
+    "nor",
+    "not",
+    "of",
+    "off",
+    "on",
+    "once",
+    "only",
+    "or",
+    "other",
+    "our",
+    "out",
+    "over",
+    "own",
+    "same",
+    "she",
+    "so",
+    "some",
+    "such",
+    "than",
+    "that",
+    "the",
+    "their",
+    "them",
+    "then",
+    "there",
+    "these",
+    "they",
+    "this",
+    "those",
+    "through",
+    "to",
+    "too",
+    "under",
+    "until",
+    "up",
+    "very",
+    "was",
+    "we",
+    "were",
+    "what",
+    "when",
+    "where",
+    "which",
+    "while",
+    "who",
+    "whom",
+    "why",
+    "will",
+    "with",
+    "you",
+    "your",
+}
+TOKEN_RE = re.compile(r"[A-Za-z0-9]+(?:'[A-Za-z0-9]+)?")
+
+
+def match_claim_to_evidence(
+    claim: Claim,
+    evidence_items: list[Evidence],
+) -> ClaimCheckResult:
+    """
+    Compare a claim against local evidence using simple token overlap.
+    """
+
+    if not evidence_items:
+        return ClaimCheckResult(
+            claim_id=claim.id,
+            claim=claim.text,
+            verdict="not_checkable",
+            confidence=0.0,
+            evidence=[],
+            reason="No local evidence sources were available.",
+        )
+
+    claim_tokens = _tokens(claim.text)
+    if not claim_tokens:
+        return ClaimCheckResult(
+            claim_id=claim.id,
+            claim=claim.text,
+            verdict="not_checkable",
+            confidence=0.0,
+            evidence=[],
+            reason="Claim has too few checkable terms for offline matching.",
+        )
+
+    scored = [
+        replace(item, score=_score(claim_tokens, _tokens(item.snippet)))
+        for item in evidence_items
+    ]
+    scored.sort(key=lambda item: (-item.score, item.source_id))
+
+    top_evidence = scored[:3]
+    best_score = top_evidence[0].score if top_evidence else 0.0
+
+    if best_score >= SUPPORTED_THRESHOLD:
+        verdict = "supported"
+        reason = "Best local evidence has strong token overlap with the claim."
+    elif best_score >= UNCERTAIN_THRESHOLD:
+        verdict = "uncertain"
+        reason = "Some local evidence overlaps, but coverage is not strong enough."
+    else:
+        verdict = "not_checkable"
+        reason = "No local evidence had enough token overlap to cover the claim."
+
+    return ClaimCheckResult(
+        claim_id=claim.id,
+        claim=claim.text,
+        verdict=verdict,
+        confidence=round(best_score, 4),
+        evidence=top_evidence,
+        reason=reason,
+    )
+
+
+def _tokens(text: str) -> set[str]:
+    tokens = set()
+
+    for token in TOKEN_RE.findall(text.lower()):
+        if len(token) <= 1:
+            continue
+        if token in STOPWORDS:
+            continue
+        tokens.add(token)
+
+    return tokens
+
+
+def _score(claim_tokens: set[str], evidence_tokens: set[str]) -> float:
+    if not claim_tokens or not evidence_tokens:
+        return 0.0
+
+    overlap = claim_tokens & evidence_tokens
+    if not overlap:
+        return 0.0
+
+    coverage = len(overlap) / len(claim_tokens)
+    jaccard = len(overlap) / len(claim_tokens | evidence_tokens)
+    return round((coverage * 0.75) + (jaccard * 0.25), 4)

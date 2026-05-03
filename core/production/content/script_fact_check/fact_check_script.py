@@ -1,0 +1,130 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from core.infrastructure.logging.logger import log
+from core.infrastructure.storage.paths import OUTPUT_DIR
+from core.production.content.script_fact_check.claim_extractor import extract_claims
+from core.production.content.script_fact_check.evidence_matcher import match_claim_to_evidence
+from core.production.content.script_fact_check.local_source_loader import load_local_sources
+from core.production.content.script_fact_check.models import FactCheckReport
+from core.production.content.script_fact_check.report_writer import (
+    write_claims,
+    write_fact_report,
+)
+from exceptions.validation import ValidationError
+
+NOT_CHECKABLE_WARNING_RATIO = 0.5
+
+
+def run(
+    topic: str,
+    artifacts: dict | None = None,
+    mock: bool = False,
+    context: dict | None = None,
+) -> dict:
+    """
+    Build an offline fact coverage report for the generated script.
+    """
+
+    log(f"[FACT-CHECK] Checking generated script | Topic={topic} | Mock={mock}")
+
+    artifacts = artifacts or {}
+    context = context or {}
+
+    script_path_value = artifacts.get("script_path")
+    if not script_path_value:
+        raise ValidationError("script_path artifact missing")
+
+    script_path = Path(script_path_value)
+    if not script_path.exists():
+        raise ValidationError(f"script file not found: {script_path}")
+
+    if not script_path.is_file():
+        raise ValidationError(f"script_path is not a file: {script_path}")
+
+    try:
+        script_text = script_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ValidationError(f"script file is not readable: {script_path}") from exc
+
+    claims = extract_claims(script_text)
+    evidence_items = load_local_sources(topic, artifacts)
+    results = [
+        match_claim_to_evidence(claim, evidence_items)
+        for claim in claims
+    ]
+
+    report = _build_report(
+        topic=topic,
+        claims_checked=len(claims),
+        results=results,
+        evidence_count=len(evidence_items),
+    )
+
+    topic_dir = OUTPUT_DIR / topic
+    claims_path = write_claims(topic_dir / "claims.json", claims)
+    report_path = write_fact_report(topic_dir / "script_fact_report.json", report)
+
+    log(
+        "[FACT-CHECK] Script report written | "
+        f"Claims={len(claims)} | Status={report.status} | Path={report_path}"
+    )
+
+    return {
+        "claims_path": str(claims_path),
+        "script_fact_report_path": str(report_path),
+    }
+
+
+def _build_report(
+    *,
+    topic: str,
+    claims_checked: int,
+    results: list,
+    evidence_count: int,
+) -> FactCheckReport:
+    supported = _count(results, "supported")
+    uncertain = _count(results, "uncertain")
+    contradicted = _count(results, "contradicted")
+    not_checkable = _count(results, "not_checkable")
+
+    warnings: list[str] = []
+
+    if claims_checked == 0:
+        warnings.append("No likely factual claims were found in script.txt.")
+
+    if evidence_count == 0:
+        warnings.append("No local evidence sources were available.")
+
+    if claims_checked > 0:
+        ratio = not_checkable / claims_checked
+        if ratio > NOT_CHECKABLE_WARNING_RATIO:
+            warnings.append(
+                f"Many claims were not checkable from local sources: "
+                f"{not_checkable}/{claims_checked}."
+            )
+
+    if contradicted:
+        warnings.append(
+            "Potential contradictions were found, but strict failure is not enabled."
+        )
+
+    status = "warning" if warnings else "passed"
+
+    return FactCheckReport(
+        status=status,
+        topic=topic,
+        claims_checked=claims_checked,
+        supported=supported,
+        uncertain=uncertain,
+        contradicted=contradicted,
+        not_checkable=not_checkable,
+        results=results,
+        warnings=warnings,
+        errors=[],
+    )
+
+
+def _count(results: list, verdict: str) -> int:
+    return sum(1 for result in results if result.verdict == verdict)
