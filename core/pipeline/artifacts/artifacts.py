@@ -5,6 +5,8 @@ FACTS_PATH = "facts_path"
 
 SCRIPT_PATH = "script_path"
 SCRIPT_VALIDATION_PATH = "script_validation_path"
+CLAIMS_PATH = "claims_path"
+SCRIPT_FACT_REPORT_PATH = "script_fact_report_path"
 MARKDOWN_PATH = "markdown_path"
 PDF_PATH = "pdf_path"
 
@@ -30,6 +32,8 @@ ALL_ARTIFACT_KEYS = [
     FACTS_PATH,
     SCRIPT_PATH,
     SCRIPT_VALIDATION_PATH,
+    CLAIMS_PATH,
+    SCRIPT_FACT_REPORT_PATH,
     MARKDOWN_PATH,
     PDF_PATH,
     AUDIO_PATH,

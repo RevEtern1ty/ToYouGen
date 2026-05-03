@@ -5,6 +5,7 @@ from core.production.content.generate_text import run as generate_text
 from core.production.content.fact_check import run as fact_check
 from core.production.content.validate_topic import run as validate_topic
 from core.production.content.validate_script import run as validate_script
+from core.production.content.fact_check_script import run as fact_check_script
 
 from core.production.assets.tts_generate import run as tts_generate
 from core.production.assets.generate_images import run as generate_images
@@ -69,7 +70,13 @@ BASE_STEPS: list[StepDefinition] = [
         fn=validate_script,
         produces=["script_validation_path"],
         requires=["script_path"],
-        depends_on=["generate_text"],),]
+        depends_on=["generate_text"],),
+    StepDefinition(
+        name="fact_check_script",
+        fn=fact_check_script,
+        produces=["claims_path", "script_fact_report_path"],
+        requires=["script_path", "script_validation_path", "facts_path"],
+        depends_on=["validate_script"],),]
 
 # Shared asset generation steps
 ASSET_STEPS: list[StepDefinition] = [
