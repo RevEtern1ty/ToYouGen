@@ -8,7 +8,6 @@ from ui.backend.validation import (
     validate_action,
     validate_mode,
     validate_product,
-    validate_resume_from,
     validate_topic_name,
 )
 
@@ -30,20 +29,12 @@ def build_topic_command(action: str, topic: str | None = None) -> list[str]:
 def build_run_command(
     topic: str,
     mode: str,
-    product: str | None = None,
-    resume_from: str | None = None,
+    product: str | None,
 ) -> list[str]:
     mode = validate_mode(mode)
     command = [*base_command(), "run", validate_topic_name(topic), *RUN_MODE_FLAGS[mode]]
-
-    resume_from = validate_resume_from(resume_from)
-    if resume_from:
-        command.extend(["--resume-from", resume_from])
-
     product = validate_product(product)
-    if product:
-        command.extend(["--product", product])
-
+    command.extend(["--product", product])
     return command
 
 

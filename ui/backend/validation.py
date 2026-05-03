@@ -4,12 +4,12 @@ import re
 
 
 RUN_MODE_FLAGS = {
-    "dry-run": ["--dry-run"],
+    "dry-run": ["--dry-run", "--mock"],
     "mock": ["--mock"],
+    "resume-auto": ["--resume-from", "auto", "--mock"],
 }
 PRODUCTS = ("video", "etsy", "all")
 TOPIC_ACTIONS = ("list", "init", "delete", "status", "health", "config")
-RESUME_FROM_VALUES = ("auto",)
 TOPIC_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
@@ -24,27 +24,19 @@ def validate_topic_name(value: str) -> str:
     return topic
 
 
-def validate_product(value: str | None) -> str | None:
-    if value is None:
-        return None
-    return require_choice(value, PRODUCTS, "Product")
+def validate_product(value: str | None) -> str:
+    return require_choice(value or "", PRODUCTS, "Product")
 
 
 def validate_mode(value: str) -> str:
     normalized = require_value(value, "Mode")
     if normalized not in RUN_MODE_FLAGS:
-        raise ValidationError("Only dry-run and mock modes are enabled in this UI prototype.")
+        raise ValidationError("Only safe dry-run, mock, and resume-auto modes are enabled.")
     return normalized
 
 
 def validate_action(value: str, choices: tuple[str, ...]) -> str:
     return require_choice(value, choices, "Action")
-
-
-def validate_resume_from(value: str | None) -> str | None:
-    if value is None:
-        return None
-    return require_choice(value, RESUME_FROM_VALUES, "Resume")
 
 
 def require_value(value: str, label: str) -> str:

@@ -1,8 +1,9 @@
 const topicSelect = document.getElementById("topicSelect");
 const topicInput = document.getElementById("topicInput");
-const runButton = document.getElementById("runButton");
+const productSelect = document.getElementById("productSelect");
 const commandButtons = Array.from(document.querySelectorAll("button"));
 const topicActionButtons = Array.from(document.querySelectorAll("[data-topic-action]"));
+const runModeButtons = Array.from(document.querySelectorAll("[data-run-mode]"));
 const statusEl = document.getElementById("status");
 const logsEl = document.getElementById("logs");
 
@@ -94,17 +95,20 @@ for (const button of topicActionButtons) {
   });
 }
 
-runButton.addEventListener("click", async () => {
-  const topic = selectedTopic();
-  const mode = document.querySelector('input[name="mode"]:checked').value;
+for (const button of runModeButtons) {
+  button.addEventListener("click", async () => {
+    const topic = selectedTopic();
+    const mode = button.dataset.runMode;
+    const product = productSelect.value;
 
-  if (!topic) {
-    logsEl.textContent = "Choose or type a topic first.";
-    setStatus("error");
-    return;
-  }
+    if (!topic) {
+      logsEl.textContent = "Choose or type a topic first.";
+      setStatus("error");
+      return;
+    }
 
-  await runUiCommand({ action: "run", topic, mode });
-});
+    await runUiCommand({ action: "run", topic, mode, product });
+  });
+}
 
 loadTopics();

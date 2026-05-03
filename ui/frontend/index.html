@@ -38,17 +38,23 @@
 
     <section class="panel" aria-labelledby="runPanelTitle">
       <h2 id="runPanelTitle">Run panel</h2>
-      <fieldset>
-        <legend>Mode</legend>
-        <div class="mode-row">
-          <label class="mode"><input type="radio" name="mode" value="dry-run" checked> dry-run</label>
-          <label class="mode"><input type="radio" name="mode" value="mock"> mock</label>
-          <label class="mode disabled"><input type="radio" name="mode" value="prod" disabled> real/prod unsafe disabled</label>
+      <div class="grid">
+        <div>
+          <label for="productSelect">Product</label>
+          <select id="productSelect">
+            <option value="video">video</option>
+            <option value="etsy">etsy</option>
+            <option value="all">all</option>
+          </select>
         </div>
-      </fieldset>
+      </div>
+
+      <p class="warning">Real/prod mode is disabled.</p>
 
       <div class="actions">
-        <button id="runButton" type="button">Run pipeline command</button>
+        <button type="button" data-run-mode="dry-run">Dry Run</button>
+        <button type="button" data-run-mode="mock">Run Mock</button>
+        <button type="button" data-run-mode="resume-auto">Resume Auto</button>
         <span>Status: <span id="status" class="status not-started">not started</span></span>
       </div>
     </section>

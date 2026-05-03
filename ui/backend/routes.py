@@ -91,7 +91,6 @@ def build_command(action: str, payload: dict) -> list[str]:
             topic=str(payload.get("topic", "")),
             mode=str(payload.get("mode", "")),
             product=optional_str(payload.get("product")),
-            resume_from=optional_str(payload.get("resume_from")),
         )
 
     return build_topic_command(action, optional_str(payload.get("topic")))

@@ -40,8 +40,15 @@ ui/
 ## Current Scope
 
 - Load topics from `topics.yaml` for the dropdown.
-- Run `python -m cli.main run <topic> --dry-run`.
-- Run `python -m cli.main run <topic> --mock`.
+- Run `python -m cli.main list`.
+- Run `python -m cli.main init <topic>`.
+- Run `python -m cli.main delete <topic>`.
+- Run `python -m cli.main status <topic>`.
+- Run `python -m cli.main health <topic>`.
+- Run `python -m cli.main config <topic>`.
+- Run `python -m cli.main run <topic> --dry-run --mock --product <product>`.
+- Run `python -m cli.main run <topic> --mock --product <product>`.
+- Run `python -m cli.main run <topic> --resume-from auto --mock --product <product>`.
 - Show command, status, stdout, stderr, and return code.
 - Keep real/prod mode disabled.
 
