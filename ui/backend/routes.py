@@ -10,6 +10,7 @@ from ui.backend.command_builder import (
     build_lock_command,
     build_run_command,
     build_topic_command,
+    build_update_command,
 )
 from ui.backend.command_runner import run_command
 from ui.backend.response import error_response, json_response, text_response
@@ -111,6 +112,14 @@ def build_command(action: str, payload: dict) -> list[str]:
             topic=str(payload.get("topic", "")),
             step=optional_str(payload.get("step")),
             artifact=optional_str(payload.get("artifact")),
+        )
+
+    if action in {"update-step", "update-file"}:
+        return build_update_command(
+            action=action,
+            topic=str(payload.get("topic", "")),
+            step=optional_str(payload.get("step")),
+            file_path=optional_str(payload.get("file")),
         )
 
     return build_topic_command(action, optional_str(payload.get("topic")))

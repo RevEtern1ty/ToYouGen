@@ -12,6 +12,7 @@ PRODUCTS = ("video", "etsy", "all")
 TOPIC_ACTIONS = ("list", "init", "delete", "status", "health", "config", "locks")
 CLEAN_ACTIONS = ("clean-step", "clean-all")
 LOCK_ACTIONS = ("lock-step", "unlock-step", "lock-artifact", "unlock-artifact")
+UPDATE_ACTIONS = ("update-step", "update-file")
 CLEAN_STEPS = (
     "fact_check",
     "generate_text",
@@ -72,6 +73,14 @@ def validate_artifact_path(value: str | None) -> str:
         raise ValidationError("Artifact path must not contain '..'.")
 
     return artifact
+
+
+def validate_file_path(value: str | None) -> str:
+    try:
+        return validate_artifact_path(value)
+    except ValidationError as exc:
+        message = str(exc).replace("Artifact", "File").replace("artifact", "file")
+        raise ValidationError(message) from exc
 
 
 def require_value(value: str, label: str) -> str:

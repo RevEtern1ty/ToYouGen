@@ -122,6 +122,39 @@
       </div>
     </section>
 
+    <section class="panel" aria-labelledby="updatePanelTitle">
+      <h2 id="updatePanelTitle">Update panel</h2>
+      <div class="grid">
+        <div>
+          <label for="updateStepSelect">Step</label>
+          <select id="updateStepSelect">
+            <option value="fact_check">fact_check</option>
+            <option value="generate_text">generate_text</option>
+            <option value="validate_script">validate_script</option>
+            <option value="fact_check_script">fact_check_script</option>
+            <option value="tts_generate">tts_generate</option>
+            <option value="generate_images">generate_images</option>
+            <option value="generate_video">generate_video</option>
+            <option value="generate_shorts">generate_shorts</option>
+            <option value="generate_metadata">generate_metadata</option>
+            <option value="generate_markdown">generate_markdown</option>
+            <option value="generate_pdf">generate_pdf</option>
+          </select>
+        </div>
+        <div>
+          <label for="updateFileInput">File/artifact path</label>
+          <input id="updateFileInput" type="text" placeholder="script.txt">
+        </div>
+      </div>
+
+      <p class="warning">Update runs in mock mode only.</p>
+
+      <div class="actions">
+        <button class="command-button" type="button" data-update-action="update-step">Update Step</button>
+        <button class="command-button" type="button" data-update-action="update-file">Update File</button>
+      </div>
+    </section>
+
     <section class="panel logs-panel" aria-labelledby="logsPanelTitle">
       <div class="panel-heading">
         <h2 id="logsPanelTitle">Logs panel</h2>

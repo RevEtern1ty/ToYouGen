@@ -4,11 +4,14 @@ const productSelect = document.getElementById("productSelect");
 const cleanStepSelect = document.getElementById("cleanStepSelect");
 const lockStepSelect = document.getElementById("lockStepSelect");
 const artifactInput = document.getElementById("artifactInput");
+const updateStepSelect = document.getElementById("updateStepSelect");
+const updateFileInput = document.getElementById("updateFileInput");
 const commandButtons = Array.from(document.querySelectorAll(".command-button"));
 const topicActionButtons = Array.from(document.querySelectorAll("[data-topic-action]"));
 const runModeButtons = Array.from(document.querySelectorAll("[data-run-mode]"));
 const cleanActionButtons = Array.from(document.querySelectorAll("[data-clean-action]"));
 const lockActionButtons = Array.from(document.querySelectorAll("[data-lock-action]"));
+const updateActionButtons = Array.from(document.querySelectorAll("[data-update-action]"));
 const clearLogsButton = document.getElementById("clearLogsButton");
 const copyLogsButton = document.getElementById("copyLogsButton");
 const statusEl = document.getElementById("status");
@@ -190,6 +193,29 @@ for (const button of lockActionButtons) {
     }
     if (action.endsWith("-artifact")) {
       payload.artifact = artifactInput.value.trim();
+    }
+
+    await runUiCommand(payload);
+  });
+}
+
+for (const button of updateActionButtons) {
+  button.addEventListener("click", async () => {
+    const action = button.dataset.updateAction;
+    const topic = selectedTopic();
+
+    if (!topic) {
+      setLogs("Choose or type a topic first.");
+      setStatus("error");
+      return;
+    }
+
+    const payload = { action, topic };
+    if (action === "update-step") {
+      payload.step = updateStepSelect.value;
+    }
+    if (action === "update-file") {
+      payload.file = updateFileInput.value.trim();
     }
 
     await runUiCommand(payload);

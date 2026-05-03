@@ -7,9 +7,11 @@ from ui.backend.validation import (
     LOCK_ACTIONS,
     RUN_MODE_FLAGS,
     TOPIC_ACTIONS,
+    UPDATE_ACTIONS,
     validate_action,
     validate_artifact_path,
     validate_clean_step,
+    validate_file_path,
     validate_mode,
     validate_product,
     validate_topic_name,
@@ -70,6 +72,21 @@ def build_lock_command(
 
     command.extend(["--artifact", validate_artifact_path(artifact)])
     return command
+
+
+def build_update_command(
+    action: str,
+    topic: str,
+    step: str | None = None,
+    file_path: str | None = None,
+) -> list[str]:
+    action = validate_action(action, UPDATE_ACTIONS)
+    topic = validate_topic_name(topic)
+
+    if action == "update-step":
+        return [*base_command(), "update", topic, "--step", validate_clean_step(step), "--mock"]
+
+    return [*base_command(), "update-file", topic, "--file", validate_file_path(file_path), "--mock"]
 
 
 def build_config_command(topic: str) -> list[str]:

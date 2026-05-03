@@ -56,6 +56,8 @@ ui/
 - Run `python -m cli.main unlock <topic> --step <step>`.
 - Run `python -m cli.main lock <topic> --artifact <artifact>`.
 - Run `python -m cli.main unlock <topic> --artifact <artifact>`.
+- Run `python -m cli.main update <topic> --step <step> --mock`.
+- Run `python -m cli.main update-file <topic> --file <file> --mock`.
 - Show command, status, stdout, stderr, return code, and duration.
 - Clear and copy command logs from the logs panel.
 - Keep real/prod mode disabled.
