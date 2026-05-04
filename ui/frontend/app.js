@@ -3,6 +3,8 @@ const refreshTopicsButton = document.getElementById("refreshTopicsButton");
 const useSelectedTopicButton = document.getElementById("useSelectedTopicButton");
 const activeTopicText = document.getElementById("activeTopicText");
 const topicStatusText = document.getElementById("topicStatusText");
+const headerActiveTopicText = document.getElementById("headerActiveTopicText");
+const headerTopicStatusText = document.getElementById("headerTopicStatusText");
 const activeTopicHint = document.getElementById("activeTopicHint");
 const newTopicInput = document.getElementById("newTopicInput");
 const overwriteTopicCheckbox = document.getElementById("overwriteTopicCheckbox");
@@ -19,6 +21,8 @@ const deleteButtons = Array.from(document.querySelectorAll("[data-delete-target]
 const runModeButtons = Array.from(document.querySelectorAll("[data-run-mode]"));
 const clearLogsButton = document.getElementById("clearLogsButton");
 const copyLogsButton = document.getElementById("copyLogsButton");
+const tabButtons = Array.from(document.querySelectorAll("[data-tab-target]"));
+const tabPanels = Array.from(document.querySelectorAll(".tab-panel"));
 const statusEl = document.getElementById("status");
 const commandTextEl = document.getElementById("commandText");
 const returnCodeTextEl = document.getElementById("returnCodeText");
@@ -84,11 +88,18 @@ function updateActiveTopicDisplay() {
 
   if (!activeTopic) {
     topicStatusText.textContent = "none";
+    headerActiveTopicText.textContent = "none";
+    headerTopicStatusText.hidden = true;
     return;
   }
 
   const topic = topicsById.get(activeTopic);
-  topicStatusText.textContent = topic?.status || "ready";
+  const status = topic?.status || "ready";
+
+  topicStatusText.textContent = status;
+  headerActiveTopicText.textContent = activeTopic;
+  headerTopicStatusText.textContent = status;
+  headerTopicStatusText.hidden = false;
 }
 
 function activeTopicOrError() {
@@ -144,6 +155,18 @@ function renderDeleteSteps() {
     option.value = step;
     option.textContent = step;
     deleteStepSelect.appendChild(option);
+  }
+}
+
+function activateTab(targetId) {
+  for (const button of tabButtons) {
+    const isActive = button.dataset.tabTarget === targetId;
+    button.classList.toggle("is-active", isActive);
+    button.setAttribute("aria-selected", String(isActive));
+  }
+
+  for (const panel of tabPanels) {
+    panel.hidden = panel.id !== targetId;
   }
 }
 
@@ -462,6 +485,12 @@ for (const button of runModeButtons) {
     }
 
     await runUiCommand({ action: "run", topic, mode, product });
+  });
+}
+
+for (const button of tabButtons) {
+  button.addEventListener("click", () => {
+    activateTab(button.dataset.tabTarget);
   });
 }
 

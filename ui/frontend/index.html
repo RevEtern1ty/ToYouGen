@@ -8,142 +8,162 @@
   <script src="/frontend/app.js" defer></script>
 </head>
 <body>
-  <main>
-    <header class="page-header">
-      <h1>ToYouGen</h1>
-      <p>Local Admin Panel</p>
+  <main class="app-shell">
+    <header class="app-header">
+      <div>
+        <h1>ToYouGen</h1>
+        <p>Local Admin Panel</p>
+      </div>
+      <div class="header-topic" aria-live="polite">
+        <span>Active:</span>
+        <strong id="headerActiveTopicText">none</strong>
+        <span id="headerTopicStatusText" class="topic-status-pill" hidden>none</span>
+      </div>
     </header>
 
-    <section class="panel" aria-labelledby="activeTopicPanelTitle">
-      <h2 id="activeTopicPanelTitle">Active Topic</h2>
-      <div class="grid">
-        <div>
-          <label for="topicSelect">Select existing topic</label>
-          <select id="topicSelect">
-            <option value="">Loading topics...</option>
-          </select>
-        </div>
+    <div class="admin-layout">
+      <div class="controls-column">
+        <section class="panel" aria-labelledby="activeTopicPanelTitle">
+          <h2 id="activeTopicPanelTitle">Active Topic</h2>
+          <div class="field-group">
+            <label for="topicSelect">Select existing topic</label>
+            <select id="topicSelect">
+              <option value="">Loading topics...</option>
+            </select>
+          </div>
+
+          <div class="actions compact-actions">
+            <button class="command-button secondary-command" id="refreshTopicsButton" type="button">Refresh Topics</button>
+            <button class="command-button" id="useSelectedTopicButton" type="button">Use Selected Topic</button>
+          </div>
+
+          <div class="topic-state" aria-live="polite">
+            <div>Active topic: <strong id="activeTopicText">none</strong></div>
+            <div>Topic status: <strong id="topicStatusText">none</strong></div>
+          </div>
+        </section>
+
+        <details class="panel create-topic-panel">
+          <summary>
+            <span>Create Topic</span>
+            <span class="summary-hint">New topic</span>
+          </summary>
+          <div class="details-body">
+            <div class="field-group">
+              <label for="newTopicInput">New topic name</label>
+              <input id="newTopicInput" type="text" placeholder="new_topic" autocomplete="off">
+            </div>
+
+            <label class="checkbox-row" for="overwriteTopicCheckbox">
+              <input id="overwriteTopicCheckbox" type="checkbox">
+              Overwrite if topic exists
+            </label>
+
+            <div class="actions compact-actions">
+              <button class="command-button" id="createTopicButton" type="button">Create Topic</button>
+            </div>
+          </div>
+        </details>
+
+        <section class="panel command-panel" aria-labelledby="commandPanelTitle">
+          <div class="panel-heading compact-heading">
+            <h2 id="commandPanelTitle">Commands</h2>
+            <p class="helper-text" id="activeTopicHint">Choose and confirm an active topic first.</p>
+          </div>
+
+          <div class="tab-list" role="tablist" aria-label="Command sections">
+            <button class="tab-button is-active" id="runTab" type="button" role="tab" aria-selected="true" aria-controls="runTabPanel" data-tab-target="runTabPanel">Run</button>
+            <button class="tab-button" id="topicTab" type="button" role="tab" aria-selected="false" aria-controls="topicTabPanel" data-tab-target="topicTabPanel">Topic</button>
+            <button class="tab-button" id="deleteTab" type="button" role="tab" aria-selected="false" aria-controls="deleteTabPanel" data-tab-target="deleteTabPanel">Delete</button>
+          </div>
+
+          <section class="tab-panel" id="runTabPanel" role="tabpanel" aria-labelledby="runTab">
+            <div class="field-group">
+              <label for="productSelect">Product</label>
+              <select id="productSelect">
+                <option value="video">video</option>
+                <option value="etsy">etsy</option>
+                <option value="all">all</option>
+              </select>
+            </div>
+
+            <p class="warning">Real/prod mode is disabled.</p>
+
+            <div class="actions button-row">
+              <button class="command-button requires-active-topic" type="button" data-run-mode="dry-run">Dry Run</button>
+              <button class="command-button requires-active-topic" type="button" data-run-mode="mock">Run Mock</button>
+              <button class="command-button requires-active-topic" type="button" data-run-mode="resume-auto">Resume Auto</button>
+            </div>
+          </section>
+
+          <section class="tab-panel" id="topicTabPanel" role="tabpanel" aria-labelledby="topicTab" hidden>
+            <div class="actions button-row" aria-label="Topic actions">
+              <button class="command-button" type="button" data-topic-action="list">List Topics</button>
+              <button class="command-button requires-active-topic" type="button" data-topic-action="status">Status</button>
+              <button class="command-button requires-active-topic" type="button" data-topic-action="health">Health</button>
+              <button class="command-button requires-active-topic" type="button" data-topic-action="config">Config</button>
+              <button class="command-button danger-button requires-active-topic" type="button" data-topic-action="delete">Delete Active Topic</button>
+            </div>
+          </section>
+
+          <section class="tab-panel" id="deleteTabPanel" role="tabpanel" aria-labelledby="deleteTab" hidden>
+            <div class="compact-grid">
+              <div class="field-group">
+                <label for="artifactPathInput">Artifact relative path</label>
+                <input id="artifactPathInput" type="text" placeholder="metadata.json" autocomplete="off">
+              </div>
+              <div class="field-group">
+                <label for="deleteStepSelect">Step</label>
+                <select id="deleteStepSelect"></select>
+              </div>
+            </div>
+
+            <div class="delete-options">
+              <label class="checkbox-row" for="deleteDryRunCheckbox">
+                <input id="deleteDryRunCheckbox" type="checkbox">
+                Dry run
+              </label>
+              <label class="checkbox-row" for="deleteForceCheckbox">
+                <input id="deleteForceCheckbox" type="checkbox">
+                Force artifact or step locks
+              </label>
+            </div>
+
+            <div class="actions button-row destructive-row" aria-label="Delete actions">
+              <button class="command-button requires-active-topic" type="button" data-delete-target="result">Delete Pipeline Result</button>
+              <button class="command-button requires-active-topic" type="button" data-delete-target="locks">Delete Locks</button>
+              <button class="command-button danger-button requires-active-topic" type="button" data-delete-target="output">Delete Output</button>
+              <button class="command-button danger-button requires-active-topic" type="button" data-delete-target="data">Delete Data</button>
+              <button class="command-button danger-button requires-active-topic" type="button" data-delete-target="topic">Delete Full Topic</button>
+              <button class="command-button requires-active-topic" type="button" data-delete-target="artifact">Delete Artifact</button>
+              <button class="command-button requires-active-topic" type="button" data-delete-target="step">Delete Step Artifacts</button>
+            </div>
+          </section>
+        </section>
       </div>
 
-      <div class="actions">
-        <button class="command-button" id="refreshTopicsButton" type="button">Refresh Topics</button>
-        <button class="command-button" id="useSelectedTopicButton" type="button">Use Selected Topic</button>
-      </div>
-
-      <div class="topic-state" aria-live="polite">
-        <div>Active topic: <strong id="activeTopicText">none</strong></div>
-        <div>Topic status: <strong id="topicStatusText">none</strong></div>
-      </div>
-    </section>
-
-    <section class="panel" aria-labelledby="createTopicPanelTitle">
-      <h2 id="createTopicPanelTitle">Create New Topic</h2>
-      <div class="grid">
-        <div>
-          <label for="newTopicInput">New topic name</label>
-          <input id="newTopicInput" type="text" placeholder="new_topic" autocomplete="off">
-        </div>
-      </div>
-
-      <label class="checkbox-row" for="overwriteTopicCheckbox">
-        <input id="overwriteTopicCheckbox" type="checkbox">
-        Overwrite if topic exists
-      </label>
-
-      <div class="actions">
-        <button class="command-button" id="createTopicButton" type="button">Create Topic</button>
-      </div>
-    </section>
-
-    <section class="panel" aria-labelledby="topicActionsPanelTitle">
-      <h2 id="topicActionsPanelTitle">Topic Actions</h2>
-      <div class="actions button-row" aria-label="Topic actions">
-        <button class="command-button" type="button" data-topic-action="list">List Topics</button>
-        <button class="command-button danger-button requires-active-topic" type="button" data-topic-action="delete">Delete Active Topic</button>
-        <button class="command-button requires-active-topic" type="button" data-topic-action="status">Status</button>
-        <button class="command-button requires-active-topic" type="button" data-topic-action="health">Health</button>
-        <button class="command-button requires-active-topic" type="button" data-topic-action="config">Config</button>
-      </div>
-      <p class="helper-text" id="activeTopicHint">Choose and confirm an active topic first.</p>
-    </section>
-
-    <section class="panel" aria-labelledby="deletePanelTitle">
-      <h2 id="deletePanelTitle">Delete</h2>
-
-      <div class="grid">
-        <div>
-          <label for="artifactPathInput">Artifact relative path</label>
-          <input id="artifactPathInput" type="text" placeholder="metadata.json" autocomplete="off">
-        </div>
-        <div>
-          <label for="deleteStepSelect">Step</label>
-          <select id="deleteStepSelect"></select>
-        </div>
-      </div>
-
-      <div class="delete-options">
-        <label class="checkbox-row" for="deleteDryRunCheckbox">
-          <input id="deleteDryRunCheckbox" type="checkbox">
-          Dry run
-        </label>
-        <label class="checkbox-row" for="deleteForceCheckbox">
-          <input id="deleteForceCheckbox" type="checkbox">
-          Force artifact or step locks
-        </label>
-      </div>
-
-      <div class="actions button-row" aria-label="Delete actions">
-        <button class="command-button requires-active-topic" type="button" data-delete-target="result">Delete Pipeline Result</button>
-        <button class="command-button requires-active-topic" type="button" data-delete-target="locks">Delete Locks</button>
-        <button class="command-button danger-button requires-active-topic" type="button" data-delete-target="output">Delete Output</button>
-        <button class="command-button danger-button requires-active-topic" type="button" data-delete-target="data">Delete Data</button>
-        <button class="command-button danger-button requires-active-topic" type="button" data-delete-target="topic">Delete Full Topic</button>
-        <button class="command-button requires-active-topic" type="button" data-delete-target="artifact">Delete Artifact</button>
-        <button class="command-button requires-active-topic" type="button" data-delete-target="step">Delete Step Artifacts</button>
-      </div>
-    </section>
-
-    <section class="panel" aria-labelledby="runPanelTitle">
-      <h2 id="runPanelTitle">Run</h2>
-      <div class="grid">
-        <div>
-          <label for="productSelect">Product</label>
-          <select id="productSelect">
-            <option value="video">video</option>
-            <option value="etsy">etsy</option>
-            <option value="all">all</option>
-          </select>
-        </div>
-      </div>
-
-      <p class="warning">Real/prod mode is disabled.</p>
-
-      <div class="actions">
-        <button class="command-button requires-active-topic" type="button" data-run-mode="dry-run">Dry Run</button>
-        <button class="command-button requires-active-topic" type="button" data-run-mode="mock">Run Mock</button>
-        <button class="command-button requires-active-topic" type="button" data-run-mode="resume-auto">Resume Auto</button>
-      </div>
-    </section>
-
-    <section class="panel logs-panel" aria-labelledby="logsPanelTitle">
-      <div class="panel-heading">
-        <h2 id="logsPanelTitle">Logs</h2>
-        <div class="actions utility-actions">
-          <button class="secondary-button" id="clearLogsButton" type="button">Clear Logs</button>
-          <button class="secondary-button" id="copyLogsButton" type="button">Copy Logs</button>
-        </div>
-      </div>
-      <div class="command-summary">
-        <div>Status: <span id="status" class="status not-started">not started</span></div>
-        <div class="command-line">Command: <code id="commandText">none</code></div>
-        <div class="result-line">
-          Return code: <span id="returnCodeText">n/a</span>
-          <span aria-hidden="true">|</span>
-          Duration: <span id="durationText">n/a</span>
-        </div>
-      </div>
-      <pre id="logs">Command output will appear here.</pre>
-    </section>
+      <aside class="logs-column" aria-labelledby="logsPanelTitle">
+        <section class="panel logs-panel">
+          <div class="panel-heading logs-heading">
+            <h2 id="logsPanelTitle">Logs</h2>
+            <div class="actions utility-actions">
+              <button class="secondary-button" id="clearLogsButton" type="button">Clear Logs</button>
+              <button class="secondary-button" id="copyLogsButton" type="button">Copy Logs</button>
+            </div>
+          </div>
+          <div class="command-summary">
+            <div>Status: <span id="status" class="status not-started">not started</span></div>
+            <div class="command-line">Command: <code id="commandText">none</code></div>
+            <div class="result-line">
+              Return code: <span id="returnCodeText">n/a</span>
+              <span aria-hidden="true">|</span>
+              Duration: <span id="durationText">n/a</span>
+            </div>
+          </div>
+          <pre id="logs">Command output will appear here.</pre>
+        </section>
+      </aside>
+    </div>
   </main>
 </body>
 </html>
