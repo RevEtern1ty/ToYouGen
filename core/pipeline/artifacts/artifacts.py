@@ -3,6 +3,9 @@
 
 FACTS_PATH = "facts_path"
 
+OUTLINE_PATH = "outline_path"
+SCENES_PATH = "scenes_path"
+SCENE_SCRIPTS_PATH = "scene_scripts_path"
 SCRIPT_PATH = "script_path"
 SCRIPT_VALIDATION_PATH = "script_validation_path"
 CLAIMS_PATH = "claims_path"
@@ -30,6 +33,9 @@ EXPECTED_ARTIFACTS = [
 
 ALL_ARTIFACT_KEYS = [
     FACTS_PATH,
+    OUTLINE_PATH,
+    SCENES_PATH,
+    SCENE_SCRIPTS_PATH,
     SCRIPT_PATH,
     SCRIPT_VALIDATION_PATH,
     CLAIMS_PATH,

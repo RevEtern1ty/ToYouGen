@@ -1,8 +1,11 @@
 from dataclasses import dataclass, field
 from typing import Callable,Dict
 
-from core.production.content.generate_text import run as generate_text
 from core.production.content.fact_check import run as fact_check
+from core.production.content.generate_outline import run as generate_outline
+from core.production.content.generate_scenes import run as generate_scenes
+from core.production.content.generate_scene_scripts import run as generate_scene_scripts
+from core.production.content.assemble_script import run as assemble_script
 from core.production.content.validate_topic import run as validate_topic
 from core.production.content.validate_script import run as validate_script
 from core.production.content.fact_check_script import run as fact_check_script
@@ -61,16 +64,35 @@ BASE_STEPS: list[StepDefinition] = [
         produces=["facts_path"],
         requires=[],),
     StepDefinition(
-        name="generate_text",
-        fn=generate_text,
+        name="generate_outline",
+        fn=generate_outline,
+        produces=["outline_path"],
+        requires=["facts_path"],
+        depends_on=["fact_check"],),
+    StepDefinition(
+        name="generate_scenes",
+        fn=generate_scenes,
+        produces=["scenes_path"],
+        requires=["outline_path", "facts_path"],
+        depends_on=["generate_outline"],),
+    StepDefinition(
+        name="generate_scene_scripts",
+        fn=generate_scene_scripts,
+        produces=["scene_scripts_path"],
+        requires=["outline_path", "scenes_path", "facts_path"],
+        depends_on=["generate_scenes"],),
+    StepDefinition(
+        name="assemble_script",
+        fn=assemble_script,
         produces=["script_path"],
-        requires=["facts_path"]),
+        requires=["scene_scripts_path"],
+        depends_on=["generate_scene_scripts"],),
     StepDefinition(
         name="validate_script",
         fn=validate_script,
         produces=["script_validation_path"],
         requires=["script_path"],
-        depends_on=["generate_text"],),
+        depends_on=["assemble_script"],),
     StepDefinition(
         name="fact_check_script",
         fn=fact_check_script,
@@ -84,12 +106,14 @@ ASSET_STEPS: list[StepDefinition] = [
         name="tts_generate",
         fn=tts_generate,
         produces=["audio_path"],
-        requires=["script_path", "script_validation_path"],),
+        requires=["script_path", "script_validation_path"],
+        depends_on=["validate_script"],),
     StepDefinition(
         name="generate_images",
         fn=generate_images,
         produces=["images_dir"],
-        requires=["script_path", "script_validation_path"],),]
+        requires=["script_path", "script_validation_path"],
+        depends_on=["validate_script"],),]
 
 # Video product steps
 
@@ -104,7 +128,8 @@ VIDEO_STEPS: list[StepDefinition] = [
         name="generate_shorts",
         fn=generate_shorts,
         produces=["shorts_dir"],
-        requires=["video_path"],),
+        requires=["video_path"],
+        depends_on=["generate_video"],),
     StepDefinition(
         name="generate_metadata",
         fn=generate_metadata,

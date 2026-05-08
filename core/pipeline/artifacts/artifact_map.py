@@ -1,6 +1,10 @@
 ARTIFACT_TO_STEP = {
     "facts.yaml": "fact_check",
-    "script.txt": "generate_text",
+    "outline.json": "generate_outline",
+    "scenes.json": "generate_scenes",
+    "scene_scripts.json": "generate_scene_scripts",
+    "script.txt": "assemble_script",
+    "script_validation.json": "validate_script",
     "claims.json": "fact_check_script",
     "script_fact_report.json": "fact_check_script",
     "audio.mp3": "tts_generate",

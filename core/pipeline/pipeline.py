@@ -68,8 +68,18 @@ def should_skip_step(step: StepDefinition, result: PipelineResult) -> bool:
     A step is skipped only if:
     - it declares produced artifacts
     - all declared produced artifacts already exist in the pipeline artifact store
+    - none of its direct dependencies were rebuilt in this run
     """
     if not step.produces:
+        return False
+
+    rebuilt_dependencies = {
+        item.name
+        for item in result.steps
+        if item.success and item.message == "done"
+    }
+
+    if any(dependency in rebuilt_dependencies for dependency in step.depends_on):
         return False
 
     for key in step.produces:
@@ -303,7 +313,7 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool = True,
             log(f"Images: {plan['total_images']}")
             log(f"Estimated time: {plan['estimated_time_sec']}s")
         else:
-            log("⚠ No pipeline plan available yet. Run generate_text first or provide script.txt.")
+            log("⚠ No pipeline plan available yet. Run assemble_script first or provide script.txt.")
 
         return pr
 

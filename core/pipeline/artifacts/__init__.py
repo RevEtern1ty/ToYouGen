@@ -1,5 +1,8 @@
 from core.pipeline.artifacts.artifacts import (
     FACTS_PATH,
+    OUTLINE_PATH,
+    SCENES_PATH,
+    SCENE_SCRIPTS_PATH,
     SCRIPT_PATH,
     SCRIPT_VALIDATION_PATH,
     CLAIMS_PATH,
@@ -17,6 +20,9 @@ from core.pipeline.artifacts.artifacts import (
 
 __all__ = [
     "FACTS_PATH",
+    "OUTLINE_PATH",
+    "SCENES_PATH",
+    "SCENE_SCRIPTS_PATH",
     "SCRIPT_PATH",
     "SCRIPT_VALIDATION_PATH",
     "CLAIMS_PATH",
