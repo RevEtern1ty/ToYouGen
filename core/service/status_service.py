@@ -33,9 +33,21 @@ def get_topic_status(topic: str) -> dict:
     # --- STEPS ---
     steps = []
 
-    # generate_text
+    # structured text
     steps.append({
-        "name": "generate_text",
+        "name": "generate_outline",
+        "status": "done" if "outline_path" in artifacts else "missing",})
+
+    steps.append({
+        "name": "generate_scenes",
+        "status": "done" if "scenes_path" in artifacts else "missing",})
+
+    steps.append({
+        "name": "generate_scene_scripts",
+        "status": "done" if "scene_scripts_path" in artifacts else "missing",})
+
+    steps.append({
+        "name": "assemble_script",
         "status": "done" if "script_path" in artifacts else "missing",})
 
     # tts
