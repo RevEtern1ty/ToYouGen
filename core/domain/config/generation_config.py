@@ -7,12 +7,48 @@ class SceneMode(str, Enum):
     FIXED = "fixed"
 
 @dataclass
+class ScriptGenerationConfig:
+    provider: str = "mock"
+    endpoint: str = "http://localhost:11434/api/generate"
+    model: str = "llama3.1:8b"
+    timeout_sec: float = 30
+    temperature: float = 0.7
+
+    def validate(self) -> None:
+        if self.provider not in {"mock", "local_http"}:
+            raise ValueError("script.generation.provider must be one of: mock, local_http")
+        if not self.endpoint:
+            raise ValueError("script.generation.endpoint must not be empty")
+        if not self.model:
+            raise ValueError("script.generation.model must not be empty")
+        if self.timeout_sec <= 0:
+            raise ValueError("script.generation.timeout_sec must be > 0")
+        if not 0 <= self.temperature <= 2:
+            raise ValueError("script.generation.temperature must be between 0 and 2")
+
+    @classmethod
+    def from_dict(cls, data: dict | None) -> "ScriptGenerationConfig":
+        data = data or {}
+        return cls(
+            provider=data.get("provider", "mock"),
+            endpoint=data.get("endpoint", "http://localhost:11434/api/generate"),
+            model=data.get("model", "llama3.1:8b"),
+            timeout_sec=data.get("timeout_sec", 30),
+            temperature=data.get("temperature", 0.7),
+        )
+
+
+@dataclass
 class ScriptConfig:
     scene_mode: str = "auto"
     fixed_scene_count: int | None = None
     max_scenes: int = 50
+    generation: ScriptGenerationConfig = field(default_factory=ScriptGenerationConfig)
 
     def validate(self) -> None:
+        if isinstance(self.generation, dict):
+            self.generation = ScriptGenerationConfig.from_dict(self.generation)
+
         if self.scene_mode not in {"auto", "fixed"}:
             raise ValueError("script.scene_mode must be 'auto' or 'fixed'")
 
@@ -24,6 +60,18 @@ class ScriptConfig:
 
         if self.max_scenes <= 0:
             raise ValueError("script.max_scenes must be > 0")
+
+        self.generation.validate()
+
+    @classmethod
+    def from_dict(cls, data: dict | None) -> "ScriptConfig":
+        data = data or {}
+        return cls(
+            scene_mode=data.get("scene_mode", "auto"),
+            fixed_scene_count=data.get("fixed_scene_count"),
+            max_scenes=data.get("max_scenes", 50),
+            generation=ScriptGenerationConfig.from_dict(data.get("generation")),
+        )
 
 
 @dataclass
@@ -161,7 +209,7 @@ class GenerationConfig:
     @classmethod
     def from_dict(cls, data: dict) -> "GenerationConfig":
         config = cls(
-            script=ScriptConfig(**data.get("script", {})),
+            script=ScriptConfig.from_dict(data.get("script", {})),
             text=TextConfig(**data.get("text", {})),
             tts=TTSConfig(**data.get("tts", {})),
             images=ImagesConfig(**data.get("images", {})),

@@ -9,6 +9,18 @@ from core.production.content.text_generation.json_parser import (
     extract_json_object,
     parse_json_response,
 )
+from core.production.content.text_generation.generation_service import (
+    StructuredTextGenerationService,
+)
+from core.production.content.text_generation.mock_engine import (
+    MockStructuredTextGenerationEngine,
+)
+from core.production.content.text_generation.providers import (
+    LocalHttpTextProvider,
+    MockTextProvider,
+    TextGenerationProvider,
+    create_text_generation_provider,
+)
 from core.production.content.text_generation.artifact_store import (
     get_outline_candidates_dir,
     get_prompts_dir,
@@ -55,6 +67,11 @@ __all__ = [
     "SceneScript",
     "SceneScriptsDocument",
     "ScenesDocument",
+    "StructuredTextGenerationService",
+    "MockStructuredTextGenerationEngine",
+    "LocalHttpTextProvider",
+    "MockTextProvider",
+    "TextGenerationProvider",
     "build_outline_prompt",
     "build_scene_plan_prompt",
     "build_scene_script_prompt",
@@ -86,4 +103,5 @@ __all__ = [
     "validate_scenes",
     "write_json",
     "write_text",
+    "create_text_generation_provider",
 ]
