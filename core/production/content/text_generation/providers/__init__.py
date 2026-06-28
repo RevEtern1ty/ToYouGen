@@ -18,14 +18,31 @@ def create_text_generation_provider(
     *,
     mock: bool = False,
 ) -> TextGenerationProvider:
-    if mock:
-        return MockTextProvider()
-
-    provider = get_provider_name(config)
+    provider = resolve_text_generation_provider_name(config, mock=mock)
     if provider == "mock":
         return MockTextProvider()
     if provider == "local_http":
         return LocalHttpTextProvider(config)
+
+    raise AssertionError(f"Unsupported resolved text provider: {provider}")
+
+
+def resolve_text_generation_provider_name(
+    config: object | None = None,
+    *,
+    mock: bool = False,
+) -> str:
+    if mock:
+        return "mock"
+
+    provider = get_provider_name(config)
+    if provider == "mock":
+        raise ValueError(
+            "REAL mode cannot use script.generation.provider=mock; "
+            "configure local_http or run with --mock"
+        )
+    if provider == "local_http":
+        return provider
 
     raise ValueError(
         "script.generation.provider must be one of: mock, local_http"
@@ -39,4 +56,5 @@ __all__ = [
     "create_text_generation_provider",
     "get_config_value",
     "get_provider_name",
+    "resolve_text_generation_provider_name",
 ]

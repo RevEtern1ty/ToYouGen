@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from core.infrastructure.storage.atomic import atomic_write_text
 from exceptions.validation import ValidationError
 
 
@@ -11,12 +12,8 @@ def ensure_parent(path: Path) -> None:
 
 
 def write_json(path: Path, data: dict) -> Path:
-    ensure_parent(path)
-    path.write_text(
-        json.dumps(data, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
-    return path
+    payload = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    return atomic_write_text(path, payload)
 
 
 def read_json(path: Path) -> dict:
@@ -36,6 +33,4 @@ def read_json(path: Path) -> dict:
 
 
 def write_text(path: Path, text: str) -> Path:
-    ensure_parent(path)
-    path.write_text(text, encoding="utf-8")
-    return path
+    return atomic_write_text(path, text)

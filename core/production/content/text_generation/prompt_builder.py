@@ -25,12 +25,12 @@ def build_outline_prompt(
         "Context:",
         _source_text(context_text, "No context provided."),
         "",
-        "Verified facts and source notes:",
-        _source_text(facts_text, "No verified facts provided."),
+        "Local source statements and notes (not independently verified):",
+        _source_text(facts_text, "No local source statements provided."),
         "",
         "Task:",
         "- Create a high-level outline for a scene-based narration video.",
-        "- Use the context and verified facts as the factual source of truth.",
+        "- Use the provided local source statements as the factual boundary.",
         "- Do not invent unsupported facts, dates, sources, quotations, or statistics.",
         "- If a claim is uncertain, phrase it carefully instead of presenting it as certain.",
         "- Make each section useful for later scene planning and narration writing.",
@@ -89,6 +89,9 @@ def build_scene_plan_prompt(
     min_duration = get_config_value(config, "script.scenes.min_scene_duration_sec", None)
     max_duration = get_config_value(config, "script.scenes.max_scene_duration_sec", None)
     images_per_scene = get_config_value(config, "script.scenes.images_per_scene", 2)
+    scene_mode = get_config_value(config, "script.scene_mode", "auto")
+    fixed_scene_count = get_config_value(config, "script.fixed_scene_count", None)
+    max_scenes = get_config_value(config, "script.max_scenes", 50)
 
     sections = [
         "You are converting a documentary outline into a production scene plan.",
@@ -102,18 +105,23 @@ def build_scene_plan_prompt(
         "Context:",
         _source_text(context_text, "No context provided."),
         "",
-        "Verified facts and source notes:",
-        _source_text(facts_text, "No verified facts provided."),
+        "Local source statements and notes (not independently verified):",
+        _source_text(facts_text, "No local source statements provided."),
         "",
         "Task:",
         "- Create a sequence of video scenes that covers the outline in order.",
         "- Each scene must have a clear narration goal and visual production direction.",
         "- Keep narration empty for this planning step.",
-        "- Use the context, outline, and verified facts as the factual source of truth.",
+        "- Use the context, outline, and local source statements as the factual boundary.",
         "- Do not invent unsupported facts, dates, sources, quotations, or statistics.",
         "- If a claim is uncertain, phrase the narration goal carefully.",
         "- Include fact_claim_ids only when ids are present in the provided facts.",
     ]
+
+    if scene_mode == "fixed":
+        sections.append(f"- Return exactly {fixed_scene_count} scenes.")
+    else:
+        sections.append(f"- Return no more than {max_scenes} scenes.")
 
     duration_text = _duration_limits_text(scene_duration, min_duration, max_duration)
     if duration_text:
@@ -184,14 +192,14 @@ def build_scene_script_prompt(
         "Scene JSON:",
         _json_block(scene),
         "",
-        "Verified facts and source notes:",
-        _source_text(facts_text, "No verified facts provided."),
+        "Local source statements and notes (not independently verified):",
+        _source_text(facts_text, "No local source statements provided."),
         "",
         "Task:",
         "- Write polished narration for this single scene only.",
         "- Make the narration suitable for voice-over in a scene-based video.",
         "- Match the scene narration_goal, mood, visual_summary, and duration estimate.",
-        "- Use the outline and verified facts as the factual source of truth.",
+        "- Use the outline and local source statements as the factual boundary.",
         "- Do not invent unsupported facts, dates, sources, quotations, or statistics.",
         "- If a claim is uncertain, phrase it carefully instead of presenting it as certain.",
         "- Do not mention production instructions, image prompts, or camera directions in the narration.",

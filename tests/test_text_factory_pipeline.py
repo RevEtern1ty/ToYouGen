@@ -26,8 +26,29 @@ def test_video_pipeline_uses_text_factory_steps():
     assert "generate_text" not in names
 
 
-def test_step_with_rebuilt_dependency_is_not_skipped():
-    script_path = _test_output_path("rebuilt_script.txt")
+def test_text_pipeline_stops_at_validated_script_boundary():
+    assert [step.name for step in build_pipeline_steps("text")] == [
+        "validate_topic",
+        "fact_check",
+        "generate_outline",
+        "generate_scenes",
+        "generate_scene_scripts",
+        "assemble_script",
+        "validate_script",
+        "fact_check_script",
+    ]
+
+
+def test_legacy_single_script_provider_stack_is_removed():
+    assert not Path("core/production/content/generate_text.py").exists()
+    assert not Path("core/production/content/script_prompt_builder.py").exists()
+    assert not (
+        Path("core/production/content/providers") / "provider_factory.py"
+    ).exists()
+
+
+def test_step_with_rebuilt_dependency_is_not_skipped(tmp_path):
+    script_path = tmp_path / "rebuilt_script.txt"
     script_path.write_text("Scene 1: Demo", encoding="utf-8")
 
     result = PipelineResult(topic="demo", mode="MOCK")
@@ -49,8 +70,8 @@ def test_step_with_rebuilt_dependency_is_not_skipped():
     assert not should_skip_step(step, result)
 
 
-def test_step_with_existing_artifact_and_skipped_dependency_is_skipped():
-    script_path = _test_output_path("skipped_script.txt")
+def test_step_with_existing_artifact_and_skipped_dependency_is_skipped(tmp_path):
+    script_path = tmp_path / "skipped_script.txt"
     script_path.write_text("Scene 1: Demo", encoding="utf-8")
 
     result = PipelineResult(topic="demo", mode="MOCK")
@@ -70,9 +91,3 @@ def test_step_with_existing_artifact_and_skipped_dependency_is_skipped():
     )
 
     assert should_skip_step(step, result)
-
-
-def _test_output_path(name: str):
-    path = Path("output") / ".test_text_factory" / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    return path

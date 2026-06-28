@@ -24,6 +24,7 @@ from core.production.content.text_generation.providers import (
 from core.production.content.text_generation.artifact_store import (
     get_outline_candidates_dir,
     get_prompts_dir,
+    get_raw_responses_dir,
     get_scene_plan_candidates_dir,
     get_scene_script_candidates_dir,
     get_text_generation_dir,
@@ -33,6 +34,7 @@ from core.production.content.text_generation.artifact_store import (
     next_candidate_path,
     save_outline_candidate,
     save_prompt,
+    save_raw_response,
     save_scene_plan_candidate,
     save_scene_script_candidate,
     save_selected_outline,
@@ -56,8 +58,11 @@ from core.production.content.text_generation.prompt_builder import (
 from core.production.content.text_generation.validators import (
     validate_assembled_script,
     validate_outline,
+    validate_scene_script_against_plan,
     validate_scene_scripts,
+    validate_scene_scripts_against_plan,
     validate_scenes,
+    validate_scenes_against_outline,
 )
 
 __all__ = [
@@ -81,6 +86,7 @@ __all__ = [
     "get_outline_candidates_dir",
     "get_config_value",
     "get_prompts_dir",
+    "get_raw_responses_dir",
     "get_scene_plan_candidates_dir",
     "get_scene_script_candidates_dir",
     "get_text_generation_dir",
@@ -92,6 +98,7 @@ __all__ = [
     "read_json",
     "save_outline_candidate",
     "save_prompt",
+    "save_raw_response",
     "save_scene_plan_candidate",
     "save_scene_script_candidate",
     "save_selected_outline",
@@ -99,8 +106,11 @@ __all__ = [
     "save_selected_scene_scripts",
     "validate_assembled_script",
     "validate_outline",
+    "validate_scene_script_against_plan",
     "validate_scene_scripts",
+    "validate_scene_scripts_against_plan",
     "validate_scenes",
+    "validate_scenes_against_outline",
     "write_json",
     "write_text",
     "create_text_generation_provider",

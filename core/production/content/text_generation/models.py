@@ -17,6 +17,17 @@ class OutlineSection:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "OutlineSection":
+        _reject_unknown_fields(
+            data,
+            {
+                "id",
+                "title",
+                "purpose",
+                "key_points",
+                "estimated_duration_sec",
+            },
+            "outline section",
+        )
         return cls(
             id=_as_str(data.get("id")),
             title=_as_str(data.get("title")),
@@ -40,6 +51,18 @@ class OutlineDocument:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "OutlineDocument":
+        _reject_unknown_fields(
+            data,
+            {
+                "topic",
+                "title",
+                "language",
+                "target_duration_sec",
+                "style",
+                "sections",
+            },
+            "outline",
+        )
         return cls(
             topic=_as_str(data.get("topic")),
             title=_as_str(data.get("title")),
@@ -73,6 +96,24 @@ class ScenePlan:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "ScenePlan":
+        _reject_unknown_fields(
+            data,
+            {
+                "id",
+                "section_id",
+                "order",
+                "title",
+                "narration_goal",
+                "narration",
+                "duration_sec_estimate",
+                "visual_summary",
+                "mood",
+                "image_count",
+                "fact_claim_ids",
+                "status",
+            },
+            "scene plan",
+        )
         return cls(
             id=_as_str(data.get("id")),
             section_id=_as_str(data.get("section_id")),
@@ -99,6 +140,7 @@ class ScenesDocument:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "ScenesDocument":
+        _reject_unknown_fields(data, {"topic", "scenes"}, "scenes document")
         return cls(
             topic=_as_str(data.get("topic")),
             scenes=[
@@ -122,6 +164,18 @@ class SceneScript:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "SceneScript":
+        _reject_unknown_fields(
+            data,
+            {
+                "id",
+                "title",
+                "narration",
+                "word_count",
+                "estimated_duration_sec",
+                "status",
+            },
+            "scene script",
+        )
         return cls(
             id=_as_str(data.get("id")),
             title=_as_str(data.get("title")),
@@ -142,6 +196,11 @@ class SceneScriptsDocument:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "SceneScriptsDocument":
+        _reject_unknown_fields(
+            data,
+            {"topic", "scenes"},
+            "scene scripts document",
+        )
         return cls(
             topic=_as_str(data.get("topic")),
             scenes=[
@@ -154,13 +213,17 @@ class SceneScriptsDocument:
 def _as_str(value: Any) -> str:
     if value is None:
         return ""
-    return str(value)
+    if not isinstance(value, str):
+        raise TypeError("expected string")
+    return value
 
 
 def _as_int(value: Any) -> int:
-    if value is None or value == "":
+    if value is None:
         return 0
-    return int(value)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError("expected integer")
+    return value
 
 
 def _as_str_list(value: Any) -> list[str]:
@@ -168,7 +231,9 @@ def _as_str_list(value: Any) -> list[str]:
         return []
     if not isinstance(value, list):
         raise TypeError("expected list")
-    return [_as_str(item) for item in value]
+    if not all(isinstance(item, str) for item in value):
+        raise TypeError("expected list of strings")
+    return value
 
 
 def _as_dict_list(value: Any) -> list[dict[str, Any]]:
@@ -179,3 +244,13 @@ def _as_dict_list(value: Any) -> list[dict[str, Any]]:
     if not all(isinstance(item, dict) for item in value):
         raise TypeError("expected list of objects")
     return value
+
+
+def _reject_unknown_fields(
+    data: dict[str, Any],
+    allowed: set[str],
+    label: str,
+) -> None:
+    unknown = sorted(set(data) - allowed)
+    if unknown:
+        raise ValueError(f"unknown {label} fields: {', '.join(unknown)}")

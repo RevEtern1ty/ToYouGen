@@ -1,9 +1,13 @@
+import io
 import json
-from pathlib import Path
+import urllib.error
 
 import pytest
 
 import core.production.content.text_generation.artifact_store as artifact_store
+from core.production.content.text_generation.providers import (
+    local_http_provider,
+)
 from core.domain.config.generation_config import GenerationConfig
 from core.production.content.text_generation import StructuredTextGenerationService
 from core.production.content.text_generation.providers import (
@@ -11,6 +15,7 @@ from core.production.content.text_generation.providers import (
     MockTextProvider,
     create_text_generation_provider,
 )
+from exceptions.generation import GenerationError
 
 
 def test_mock_provider_is_deterministic_without_network():
@@ -35,10 +40,15 @@ def test_mock_provider_can_use_service_response_factory():
     assert json.loads(response)["topic"] == "factory_topic"
 
 
-def test_default_structured_text_provider_is_mock():
-    provider = create_text_generation_provider()
+def test_explicit_mock_mode_selects_mock_provider():
+    provider = create_text_generation_provider(mock=True)
 
     assert isinstance(provider, MockTextProvider)
+
+
+def test_default_real_mode_rejects_implicit_mock_provider():
+    with pytest.raises(ValueError, match="REAL mode cannot use"):
+        create_text_generation_provider()
 
 
 def test_local_http_provider_constructs_from_script_generation_config():
@@ -64,6 +74,210 @@ def test_local_http_provider_constructs_from_script_generation_config():
     assert provider.last_raw_response is None
 
 
+@pytest.mark.parametrize(
+    ("endpoint", "message"),
+    [
+        ("file:///tmp/model", "must use http or https"),
+        ("localhost:11434/api/generate", "must use http or https"),
+        ("http:///api/generate", "must include a valid host"),
+        (
+            "http://user:secret@localhost:11434/api/generate",
+            "must not include credentials",
+        ),
+        (
+            "http://localhost:11434/api/generate#debug",
+            "must not include a fragment",
+        ),
+        ("http://localhost:not-a-port/api/generate", "must be a valid"),
+    ],
+)
+def test_local_http_provider_rejects_invalid_endpoint(endpoint, message):
+    config = _local_http_config()
+    config["script"]["generation"]["endpoint"] = endpoint
+
+    with pytest.raises(ValueError, match=message):
+        LocalHttpTextProvider(config)
+
+
+def test_local_http_provider_accepts_https_endpoint_and_trims_whitespace():
+    config = _local_http_config()
+    config["script"]["generation"]["endpoint"] = (
+        "  https://localhost:11434/api/generate?format=json  "
+    )
+
+    provider = LocalHttpTextProvider(config)
+
+    assert provider.endpoint == "https://localhost:11434/api/generate?format=json"
+
+
+def test_local_http_provider_posts_expected_ollama_payload(monkeypatch):
+    provider = LocalHttpTextProvider(_local_http_config())
+    captured = {}
+
+    def fake_urlopen(request, timeout):
+        captured["request"] = request
+        captured["timeout"] = timeout
+        return FakeHttpResponse(b'{"response":"{\\"topic\\":\\"demo\\"}"}')
+
+    monkeypatch.setattr(local_http_provider.urllib.request, "urlopen", fake_urlopen)
+
+    response = provider.generate_text("Topic: Demo", purpose="outline")
+
+    request = captured["request"]
+    payload = json.loads(request.data.decode("utf-8"))
+    assert request.full_url == "http://localhost:11434/api/generate"
+    assert request.get_method() == "POST"
+    assert request.headers["Content-type"] == "application/json"
+    assert captured["timeout"] == 5
+    assert payload == {
+        "model": "llama3.1:8b",
+        "prompt": "Topic: Demo",
+        "stream": False,
+        "options": {"temperature": 0.2},
+        "metadata": {"purpose": "outline"},
+    }
+    assert response == '{"topic":"demo"}'
+    assert provider.last_raw_response == '{"response":"{\\"topic\\":\\"demo\\"}"}'
+
+
+def test_local_http_provider_resets_raw_response_before_transport_error(monkeypatch):
+    provider = LocalHttpTextProvider(_local_http_config())
+    provider.last_raw_response = "stale response"
+
+    def fail_urlopen(request, timeout):
+        raise urllib.error.URLError("offline")
+
+    monkeypatch.setattr(local_http_provider.urllib.request, "urlopen", fail_urlopen)
+
+    with pytest.raises(ConnectionError, match="unavailable"):
+        provider.generate_text("Topic: Demo", purpose="outline")
+
+    assert provider.last_raw_response is None
+
+
+def test_local_http_provider_rejects_oversized_response_with_diagnostic(
+    monkeypatch,
+):
+    provider = LocalHttpTextProvider(_local_http_config())
+    monkeypatch.setattr(local_http_provider, "MAX_RESPONSE_BYTES", 16)
+    body = b'{"response":"' + (b"x" * 32) + b'"}'
+    monkeypatch.setattr(
+        local_http_provider.urllib.request,
+        "urlopen",
+        lambda request, timeout: FakeHttpResponse(body),
+    )
+
+    with pytest.raises(ValueError, match="response exceeds 16 bytes"):
+        provider.generate_text("Topic: Demo", purpose="outline")
+
+    assert provider.last_raw_response is not None
+    assert provider.last_raw_response.startswith(body[:16].decode("utf-8"))
+    assert provider.last_raw_response.endswith("[truncated after 16 bytes]")
+
+
+def test_service_persists_oversized_response_diagnostic(tmp_path, monkeypatch):
+    output_root = tmp_path / "output"
+    monkeypatch.setattr(artifact_store, "OUTPUT_DIR", output_root)
+    monkeypatch.setattr(local_http_provider, "MAX_RESPONSE_BYTES", 16)
+    body = b'{"response":"' + (b"x" * 32) + b'"}'
+    monkeypatch.setattr(
+        local_http_provider.urllib.request,
+        "urlopen",
+        lambda request, timeout: FakeHttpResponse(body),
+    )
+    service = StructuredTextGenerationService(
+        provider=LocalHttpTextProvider(_local_http_config())
+    )
+
+    with pytest.raises(GenerationError, match="response exceeds 16 bytes"):
+        service.generate_outline(
+            topic="oversized_demo",
+            context_text="Context.",
+            facts_text="- fact_001: Context.",
+        )
+
+    raw_files = list(
+        (
+            output_root
+            / "oversized_demo"
+            / "text_generation"
+            / "raw_responses"
+            / "outline"
+        ).glob("outline_*.txt")
+    )
+    assert len(raw_files) == 1
+    assert raw_files[0].read_text(encoding="utf-8").endswith(
+        "[truncated after 16 bytes]"
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "error_type"),
+    [(400, ValueError), (429, ConnectionError), (500, ConnectionError)],
+)
+def test_local_http_provider_preserves_http_error_body(
+    monkeypatch,
+    status,
+    error_type,
+):
+    provider = LocalHttpTextProvider(_local_http_config())
+    body = b'{"error":"model rejected request"}'
+
+    def fail_urlopen(request, timeout):
+        raise urllib.error.HTTPError(
+            request.full_url,
+            status,
+            "provider error",
+            hdrs=None,
+            fp=io.BytesIO(body),
+        )
+
+    monkeypatch.setattr(local_http_provider.urllib.request, "urlopen", fail_urlopen)
+
+    with pytest.raises(error_type, match=f"HTTP {status}"):
+        provider.generate_text("Topic: Demo", purpose="outline")
+
+    assert provider.last_raw_response == body.decode("utf-8")
+
+
+def test_service_persists_http_error_body_before_failure(tmp_path, monkeypatch):
+    output_root = tmp_path / "output"
+    monkeypatch.setattr(artifact_store, "OUTPUT_DIR", output_root)
+    provider = LocalHttpTextProvider(_local_http_config())
+    body = b'{"error":"request rejected with diagnostics"}'
+
+    def fail_urlopen(request, timeout):
+        raise urllib.error.HTTPError(
+            request.full_url,
+            400,
+            "bad request",
+            hdrs=None,
+            fp=io.BytesIO(body),
+        )
+
+    monkeypatch.setattr(local_http_provider.urllib.request, "urlopen", fail_urlopen)
+    service = StructuredTextGenerationService(provider=provider)
+
+    with pytest.raises(GenerationError, match="HTTP 400"):
+        service.generate_outline(
+            topic="http_400_demo",
+            context_text="Context.",
+            facts_text="- fact_001: Context.",
+        )
+
+    raw_files = list(
+        (
+            output_root
+            / "http_400_demo"
+            / "text_generation"
+            / "raw_responses"
+            / "outline"
+        ).glob("outline_*.txt")
+    )
+    assert len(raw_files) == 1
+    assert raw_files[0].read_bytes() == body
+
+
 def test_generation_config_accepts_script_generation_config():
     config = GenerationConfig.from_dict(
         {
@@ -83,8 +297,22 @@ def test_generation_config_accepts_script_generation_config():
     assert config.script.generation.model == "llama3.1:8b"
 
 
-def test_service_uses_injected_provider_without_network(monkeypatch):
-    output_dir = Path("output") / ".test_text_generation_provider"
+def test_generation_config_rejects_non_http_provider_endpoint():
+    with pytest.raises(ValueError, match="must use http or https"):
+        GenerationConfig.from_dict(
+            {
+                "script": {
+                    "generation": {
+                        "provider": "local_http",
+                        "endpoint": "file:///tmp/provider.json",
+                    }
+                }
+            }
+        )
+
+
+def test_service_uses_injected_provider_without_network(tmp_path, monkeypatch):
+    output_dir = tmp_path / "output"
     monkeypatch.setattr(artifact_store, "OUTPUT_DIR", output_dir)
 
     provider = FakeProvider()
@@ -137,3 +365,31 @@ class FakeProvider:
                 ],
             }
         )
+
+
+def _local_http_config() -> dict:
+    return {
+        "script": {
+            "generation": {
+                "provider": "local_http",
+                "endpoint": "http://localhost:11434/api/generate",
+                "model": "llama3.1:8b",
+                "timeout_sec": 5,
+                "temperature": 0.2,
+            }
+        }
+    }
+
+
+class FakeHttpResponse:
+    def __init__(self, body: bytes) -> None:
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        return False
+
+    def read(self, size: int = -1) -> bytes:
+        return self.body if size < 0 else self.body[:size]

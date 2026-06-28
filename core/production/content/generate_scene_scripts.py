@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import OUTPUT_DIR
 from core.production.content.generate_outline import (
@@ -11,7 +9,9 @@ from core.production.content.generate_outline import (
 )
 from core.production.content.text_generation import (
     StructuredTextGenerationService,
-    read_json,
+    load_selected_outline,
+    load_selected_scene_plan,
+    load_selected_scene_scripts,
     write_json,
 )
 from exceptions.validation import ValidationError
@@ -36,8 +36,8 @@ def run(
     if not scenes_path:
         raise ValidationError("scenes_path artifact missing")
 
-    outline_json = read_json(Path(outline_path))
-    scenes_json = read_json(Path(scenes_path))
+    outline_json = load_selected_outline(topic)
+    scenes_json = load_selected_scene_plan(topic)
 
     topic_dir = OUTPUT_DIR / topic
     topic_dir.mkdir(parents=True, exist_ok=True)
@@ -46,14 +46,17 @@ def run(
         mock=mock,
         config=_context_config(context),
     )
-    scene_scripts = service.generate_scene_scripts(
+    service.generate_scene_scripts(
         topic=topic,
         outline_json=outline_json,
         scenes_json=scenes_json,
         facts_text=_read_facts_text(artifacts.get("facts_path")),
     )
 
-    scene_scripts_path = write_json(topic_dir / "scene_scripts.json", scene_scripts)
+    scene_scripts_path = write_json(
+        topic_dir / "scene_scripts.json",
+        load_selected_scene_scripts(topic),
+    )
     log(f"[TEXT] Scene scripts generated | Path={scene_scripts_path}")
 
     return {"scene_scripts_path": str(scene_scripts_path)}

@@ -9,6 +9,7 @@ from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import DATA_DIR, OUTPUT_DIR
 from core.production.content.text_generation import (
     StructuredTextGenerationService,
+    load_selected_outline,
     write_json,
 )
 from exceptions.validation import ValidationError
@@ -33,13 +34,16 @@ def run(
         mock=mock,
         config=_context_config(context),
     )
-    outline = service.generate_outline(
+    service.generate_outline(
         topic=topic,
         context_text=_read_topic_context(topic),
         facts_text=_read_facts_text(artifacts.get("facts_path")),
     )
 
-    outline_path = write_json(topic_dir / "outline.json", outline)
+    outline_path = write_json(
+        topic_dir / "outline.json",
+        load_selected_outline(topic),
+    )
     log(f"[TEXT] Outline generated | Path={outline_path}")
 
     return {"outline_path": str(outline_path)}
@@ -79,12 +83,15 @@ def _format_facts(facts: Any) -> str:
                 continue
             text = str(fact.get("text") or "").strip()
             fact_id = str(fact.get("id") or f"fact_{index:03d}").strip()
+            scope = str(fact.get("verification_scope") or "").strip()
         else:
             text = str(fact or "").strip()
             fact_id = f"fact_{index:03d}"
+            scope = ""
 
         if text:
-            lines.append(f"- {fact_id}: {text}")
+            scope_note = f" [{scope}; not internet-verified]" if scope else ""
+            lines.append(f"- {fact_id}:{scope_note} {text}")
 
     return "\n".join(lines)
 

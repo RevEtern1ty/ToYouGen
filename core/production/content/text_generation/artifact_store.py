@@ -11,6 +11,7 @@ OUTLINE_CANDIDATES_DIR_NAME = "outline_candidates"
 SCENE_PLAN_CANDIDATES_DIR_NAME = "scene_plan_candidates"
 SCENE_SCRIPT_CANDIDATES_DIR_NAME = "scene_script_candidates"
 PROMPTS_DIR_NAME = "prompts"
+RAW_RESPONSES_DIR_NAME = "raw_responses"
 
 OUTLINE_SELECTED_FILE_NAME = "outline_selected.json"
 SCENES_SELECTED_FILE_NAME = "scenes_selected.json"
@@ -37,6 +38,14 @@ def get_scene_script_candidates_dir(topic: str) -> Path:
 
 def get_prompts_dir(topic: str) -> Path:
     return _topic_root(topic) / PROMPTS_DIR_NAME
+
+
+def get_raw_responses_dir(topic: str, group: str | None = None) -> Path:
+    root = _topic_root(topic) / RAW_RESPONSES_DIR_NAME
+    if group is None:
+        return root
+    _validate_filename_part(group, "group")
+    return root / group
 
 
 def next_candidate_path(directory: Path, prefix: str, suffix: str = ".json") -> Path:
@@ -95,6 +104,23 @@ def save_prompt(topic: str, name: str, prompt_text: str) -> Path:
     directory = get_prompts_dir(topic)
     path = next_candidate_path(directory, f"{name}_", suffix=".txt")
     return _write_text_within_topic(topic, path, prompt_text)
+
+
+def save_raw_response(
+    topic: str,
+    group: str,
+    response_text: str,
+    *,
+    prefix: str | None = None,
+) -> Path:
+    _validate_filename_part(group, "group")
+    if not isinstance(response_text, str):
+        raise ValueError("response_text must be a string")
+
+    candidate_prefix = prefix or f"{group}_"
+    directory = get_raw_responses_dir(topic, group)
+    path = next_candidate_path(directory, candidate_prefix, suffix=".txt")
+    return _write_text_within_topic(topic, path, response_text)
 
 
 def load_selected_outline(topic: str) -> dict:

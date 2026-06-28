@@ -1,10 +1,11 @@
-import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
 
 from core.infrastructure.logging.logger import log
+from core.infrastructure.storage.atomic import atomic_write_json
 from core.infrastructure.storage.paths import OUTPUT_DIR
+from core.production.content.script_integrity import calculate_script_sha256
 from exceptions.validation import ValidationError
 
 MIN_SCRIPT_CHARS = 20
@@ -70,6 +71,7 @@ def run(
     validation = {
         "valid": True,
         "script_path": str(script_path),
+        "script_sha256": calculate_script_sha256(script_path),
         "char_count": len(script_text),
         "word_count": len(script_text.split()),
         "line_count": len([line for line in script.splitlines() if line.strip()]),
@@ -81,9 +83,7 @@ def run(
     if context:
         validation["context_keys"] = sorted(context.keys())
 
-    validation_path.write_text(
-        json.dumps(validation, indent=2, ensure_ascii=False),
-        encoding="utf-8",)
+    atomic_write_json(validation_path, validation)
 
     log(f"[SCRIPT] Validation passed | Path={validation_path}")
 

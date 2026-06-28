@@ -84,8 +84,19 @@ class MockStructuredTextGenerationEngine:
             )
         )
 
+        scene_count = len(sections)
+        if get_config_value(config, "script.scene_mode", "auto") == "fixed":
+            scene_count = int(
+                get_config_value(config, "script.fixed_scene_count", scene_count)
+            )
+
         scenes = []
-        for index, section in enumerate(sections, start=1):
+        for index in range(1, scene_count + 1):
+            section_index = min(
+                ((index - 1) * len(sections)) // scene_count,
+                len(sections) - 1,
+            )
+            section = sections[section_index]
             section_id = str(section.get("id") or f"section_{index:03d}")
             key_points = section.get("key_points") or []
             if not isinstance(key_points, list):

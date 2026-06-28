@@ -7,7 +7,8 @@ from core.infrastructure.storage.paths import OUTPUT_DIR
 from core.production.content.generate_outline import _validate_topic
 from core.production.content.text_generation import (
     SceneScriptsDocument,
-    read_json,
+    load_selected_outline,
+    load_selected_scene_scripts,
     validate_assembled_script,
     validate_scene_scripts,
     write_text,
@@ -30,7 +31,7 @@ def run(
     if not scene_scripts_path:
         raise ValidationError("scene_scripts_path artifact missing")
 
-    scene_scripts_json = read_json(Path(scene_scripts_path))
+    scene_scripts_json = load_selected_scene_scripts(topic)
     scene_scripts = SceneScriptsDocument.from_dict(scene_scripts_json)
     validate_scene_scripts(scene_scripts)
 
@@ -67,18 +68,8 @@ def _assemble_script(
 
 
 def _load_outline_title(topic: str, artifacts: dict) -> str:
-    candidates = []
-    outline_path = artifacts.get("outline_path")
-    if outline_path:
-        candidates.append(Path(outline_path))
-    candidates.append(OUTPUT_DIR / topic / "outline.json")
-
-    for path in candidates:
-        if not path.exists() or not path.is_file():
-            continue
-        outline = read_json(path)
-        title = str(outline.get("title") or "").strip()
-        if title:
-            return title
-
-    return ""
+    outline = load_selected_outline(topic)
+    title = str(outline.get("title") or "").strip()
+    if not title:
+        raise ValidationError("selected outline title is empty")
+    return title

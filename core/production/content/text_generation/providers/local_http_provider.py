@@ -6,6 +6,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
+from core.domain.config.url_validation import require_http_endpoint
 from core.production.content.text_generation.providers.base import (
     get_config_value,
     require_prompt,
@@ -13,6 +14,7 @@ from core.production.content.text_generation.providers.base import (
 )
 
 _MISSING = object()
+MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 
 
 class LocalHttpTextProvider:
@@ -21,7 +23,7 @@ class LocalHttpTextProvider:
     """
 
     def __init__(self, config: object | None = None) -> None:
-        self.endpoint = _require_string(
+        self.endpoint = require_http_endpoint(
             get_config_value(config, "script.generation.endpoint", _MISSING),
             "script.generation.endpoint",
         )
@@ -47,6 +49,7 @@ class LocalHttpTextProvider:
     ) -> str:
         prompt = require_prompt(prompt)
         purpose = require_purpose(purpose)
+        self.last_raw_response = None
 
         payload = {
             "model": self.model,
@@ -72,13 +75,29 @@ class LocalHttpTextProvider:
 
         try:
             with urllib.request.urlopen(request, timeout=self.timeout_sec) as response:
-                response_body = response.read()
+                response_body = response.read(MAX_RESPONSE_BYTES + 1)
+                if len(response_body) > MAX_RESPONSE_BYTES:
+                    self.last_raw_response = (
+                        response_body[:MAX_RESPONSE_BYTES].decode(
+                            "utf-8",
+                            errors="replace",
+                        )
+                        + f"\n[truncated after {MAX_RESPONSE_BYTES} bytes]"
+                    )
+                    raise ValueError(
+                        "Local HTTP text provider response exceeds "
+                        f"{MAX_RESPONSE_BYTES} bytes"
+                    )
         except urllib.error.HTTPError as exc:
-            detail = _read_error_detail(exc)
+            error_body = _read_error_body(exc)
+            self.last_raw_response = error_body or None
+            detail = error_body.strip()[:500]
             message = f"Local HTTP text provider returned HTTP {exc.code}"
             if detail:
                 message = f"{message}: {detail}"
-            raise ConnectionError(message) from exc
+            if exc.code >= 500 or exc.code in {408, 429}:
+                raise ConnectionError(message) from exc
+            raise ValueError(message) from exc
         except (urllib.error.URLError, TimeoutError, socket.timeout, OSError) as exc:
             raise ConnectionError(
                 f"Local HTTP text provider unavailable: {self.endpoint}"
@@ -114,12 +133,12 @@ def _require_temperature(value: Any) -> float:
     return temperature
 
 
-def _read_error_detail(exc: urllib.error.HTTPError) -> str:
+def _read_error_body(exc: urllib.error.HTTPError) -> str:
     try:
         body = exc.read()
     except OSError:
         return ""
-    return body.decode("utf-8", errors="replace").strip()[:500]
+    return body.decode("utf-8", errors="replace")
 
 
 def _parse_response_text(response_body: bytes) -> str:
