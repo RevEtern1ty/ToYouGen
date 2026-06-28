@@ -4,13 +4,16 @@ from pathlib import Path
 
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import OUTPUT_DIR
+from core.production.content.script_integrity import calculate_script_sha256
 from core.production.content.script_fact_check.claim_extractor import extract_claims
 from core.production.content.script_fact_check.evidence_matcher import match_claim_to_evidence
 from core.production.content.script_fact_check.local_source_loader import load_local_sources
-from core.production.content.script_fact_check.models import FactCheckReport
+from core.production.content.script_fact_check.models import (
+    FactCheckReport,
+    derive_fact_report_status,
+)
 from core.production.content.script_fact_check.report_writer import (
-    write_claims,
-    write_fact_report,
+    write_fact_artifacts,
 )
 from exceptions.validation import ValidationError
 
@@ -57,14 +60,17 @@ def run(
 
     report = _build_report(
         topic=topic,
+        script_sha256=calculate_script_sha256(script_path),
         claims_checked=len(claims),
         results=results,
         evidence_count=len(evidence_items),
+        evidence_source_types=sorted(
+            {evidence.source_type for evidence in evidence_items}
+        ),
     )
 
     topic_dir = OUTPUT_DIR / topic
-    claims_path = write_claims(topic_dir / "claims.json", claims)
-    report_path = write_fact_report(topic_dir / "script_fact_report.json", report)
+    claims_path, report_path = write_fact_artifacts(topic_dir, claims, report)
 
     log(
         "[FACT-CHECK] Script report written | "
@@ -80,9 +86,11 @@ def run(
 def _build_report(
     *,
     topic: str,
+    script_sha256: str,
     claims_checked: int,
     results: list,
     evidence_count: int,
+    evidence_source_types: list[str],
 ) -> FactCheckReport:
     supported = _count(results, "supported")
     uncertain = _count(results, "uncertain")
@@ -110,19 +118,36 @@ def _build_report(
             "Potential contradictions were found, but strict failure is not enabled."
         )
 
-    status = "warning" if warnings else "passed"
+    errors: list[str] = []
+    status = derive_fact_report_status(
+        claims_checked=claims_checked,
+        evidence_count=evidence_count,
+        contradicted=contradicted,
+        not_checkable=not_checkable,
+        warnings=warnings,
+        errors=errors,
+    )
 
     return FactCheckReport(
         status=status,
         topic=topic,
+        script_sha256=script_sha256,
+        verification_scope="offline_local_sources",
+        internet_verification_performed=False,
+        evidence_count=evidence_count,
+        evidence_source_types=evidence_source_types,
         claims_checked=claims_checked,
         supported=supported,
         uncertain=uncertain,
         contradicted=contradicted,
         not_checkable=not_checkable,
         results=results,
+        limitations=[
+            "Results measure consistency with local sources only; "
+            "no internet verification was performed."
+        ],
         warnings=warnings,
-        errors=[],
+        errors=errors,
     )
 
 

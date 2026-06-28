@@ -125,6 +125,9 @@ STOPWORDS = {
     "your",
 }
 TOKEN_RE = re.compile(r"[A-Za-z0-9]+(?:'[A-Za-z0-9]+)?")
+NUMERIC_VALUE_RE = re.compile(
+    r"(?<!\w)(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?(?!\w)"
+)
 
 
 def match_claim_to_evidence(
@@ -164,8 +167,16 @@ def match_claim_to_evidence(
 
     top_evidence = scored[:3]
     best_score = top_evidence[0].score if top_evidence else 0.0
+    contradiction = (
+        _numeric_contradiction(claim, top_evidence[0])
+        if top_evidence and best_score >= SUPPORTED_THRESHOLD
+        else None
+    )
 
-    if best_score >= SUPPORTED_THRESHOLD:
+    if contradiction:
+        verdict = "contradicted"
+        reason = contradiction
+    elif best_score >= SUPPORTED_THRESHOLD:
         verdict = "supported"
         reason = "Best local evidence has strong token overlap with the claim."
     elif best_score >= UNCERTAIN_THRESHOLD:
@@ -209,3 +220,35 @@ def _score(claim_tokens: set[str], evidence_tokens: set[str]) -> float:
     coverage = len(overlap) / len(claim_tokens)
     jaccard = len(overlap) / len(claim_tokens | evidence_tokens)
     return round((coverage * 0.75) + (jaccard * 0.25), 4)
+
+
+def _numeric_contradiction(claim: Claim, evidence: Evidence) -> str | None:
+    claim_values = _numeric_values(claim.text)
+    evidence_values = _numeric_values(evidence.snippet)
+    if not claim_values or not evidence_values:
+        return None
+    if claim_values & evidence_values:
+        return None
+    if not claim.detected_entities:
+        return None
+
+    evidence_tokens = _tokens(evidence.snippet)
+    entity_match = any(
+        _tokens(entity) & evidence_tokens
+        for entity in claim.detected_entities
+    )
+    if not entity_match:
+        return None
+
+    return (
+        "Best local evidence refers to the same named subject but contains "
+        f"conflicting numeric/date values: claim={sorted(claim_values)}, "
+        f"evidence={sorted(evidence_values)}."
+    )
+
+
+def _numeric_values(text: str) -> set[str]:
+    return {
+        value.replace(",", "").lower()
+        for value in NUMERIC_VALUE_RE.findall(text or "")
+    }

@@ -1,49 +1,69 @@
+import re
+
 import yaml
 
 from core.infrastructure.logging.logger import log
-from core.infrastructure.storage import OUTPUT_DIR,DATA_DIR
+from core.infrastructure.storage import DATA_DIR, OUTPUT_DIR
+from core.infrastructure.storage.atomic import atomic_write_text
 from exceptions.validation import ValidationError
 
-def run(topic: str,artifacts: dict | None = None, mock: bool = False) -> dict:
+SENTENCE_BOUNDARY_RE = re.compile(r"(?<=[.!?])\s+")
+
+
+def run(topic: str, artifacts: dict | None = None, mock: bool = False) -> dict:
     """
-    Main entry point for fact-checking logic. Loads context and verifies each fact.
-    Generates a facts.yaml with validated facts.
+    Extract local source statements from context.txt for downstream generation.
+    This step does not perform internet or independent source verification.
     """
-    log(f"🔍 Starting fact-check for topic: {topic}| Mock: {mock}")
+    log(f"[FACTS] Extracting local statements | Topic={topic} | Mock={mock}")
 
     artifacts = artifacts or {}
 
-    # Resolve input
     topic_input_dir = DATA_DIR / topic
     context_path = topic_input_dir / "context.txt"
 
-    # Validate input existence
     if not context_path.exists():
         raise ValidationError(f"Missing context file: {context_path}")
 
-    # Read context file
     context = context_path.read_text(encoding="utf-8").strip()
     if not context:
         raise ValidationError("Context file is empty")
 
-    # Resolve topic output directory
     topic_dir = OUTPUT_DIR / topic
     facts_path = topic_dir / "facts.yaml"
-
     topic_dir.mkdir(parents=True, exist_ok=True)
 
-    # Extract factual statements and build objects
-    sentences = [s.strip() for s in context.split(".") if s.strip()]
+    sentences = [
+        sentence.strip()
+        for sentence in SENTENCE_BOUNDARY_RE.split(context)
+        if sentence.strip()
+    ]
     if not sentences:
         raise ValidationError("No factual statements found in context")
 
-    facts = [{"text": s, "verified": True, "confidence": 0.9} for s in sentences]
+    facts = [
+        {
+            "id": f"fact_{index:03d}",
+            "text": sentence,
+            "verified": True,
+            "verification_scope": "local_context_only",
+            "source_type": "context",
+            "source_path": str(context_path),
+            "internet_verified": False,
+        }
+        for index, sentence in enumerate(sentences, start=1)
+    ]
 
-    # Save facts to YAML
-    facts_path.write_text(yaml.dump(facts, allow_unicode=True), encoding="utf-8")
+    atomic_write_text(facts_path, yaml.safe_dump(facts, allow_unicode=True))
 
-    log(f"✅ Fact-check completed | Facts={len(facts)} | Path={facts_path}")
+    log(
+        f"[OK] Local statement extraction completed | "
+        f"Facts={len(facts)} | Path={facts_path}"
+    )
 
     return {
         "facts_path": str(facts_path),
-        "facts_count": len(facts),}
+        "facts_count": len(facts),
+        "verification_scope": "local_context_only",
+        "internet_verification_performed": False,
+    }

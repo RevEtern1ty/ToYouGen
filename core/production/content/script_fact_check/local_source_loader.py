@@ -51,7 +51,7 @@ def load_local_sources(topic: str, artifacts: dict | None = None) -> list[Eviden
                 _load_text_file(
                     source_path,
                     source_type="manual_source",
-                    source_id_prefix=f"manual_source:{source_path.stem}",
+                    source_id_prefix=f"manual_source:{source_path.name}",
                     title_prefix=source_path.name,
                 )
             )
