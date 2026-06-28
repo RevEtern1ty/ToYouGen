@@ -4,8 +4,8 @@ from core.infrastructure.logging.logger import log
 PRIORITY = ["missing", "partial", "blocked"]
 
 
-def resolve_auto_resume_step(topic: str) -> str | None:
-    data = build_health_report(topic)
+def resolve_auto_resume_step(topic: str, product: str | None = None) -> str | None:
+    data = build_health_report(topic, product=product)
 
     if "error" in data:
         return None
@@ -17,6 +17,6 @@ def resolve_auto_resume_step(topic: str) -> str | None:
             if step.get("status") == priority:
                 return step.get("name")
 
-    log(f"🔍 Auto-resume analysis | steps={len(steps)}")
+    log(f"[CHECK] Auto-resume analysis | steps={len(steps)}")
 
     return None

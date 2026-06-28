@@ -15,6 +15,7 @@ from core.pipeline.registry.step_registry import StepDefinition,build_pipeline_s
 from core.pipeline.planning.plan import build_pipeline_plan
 from core.application.config.generation_config_loader import load_generation_config
 from core.pipeline.artifacts.artifact_discovery import discover_artifacts
+from core.pipeline.artifacts.validation import validate_artifact
 from core.application.common.retry import retry_call
 from core.application.common.timeout import run_with_timeout
 from core.infrastructure.storage.lock_store import is_step_locked,is_topic_locked
@@ -42,6 +43,11 @@ def validate_step_outputs(step: StepDefinition, artifacts: dict) -> None:
     if missing_outputs:
         raise ValidationError(
             f"Step '{step.name}' did not produce expected artifacts: {missing_outputs}")
+
+    for key in step.produces:
+        value = artifacts.get(key)
+        if isinstance(value, (str, Path)):
+            validate_artifact(key, value)
 
 def select_steps(steps: list[StepDefinition],resume_from: str | None,) -> list[StepDefinition]:
     """
@@ -91,7 +97,9 @@ def should_skip_step(step: StepDefinition, result: PipelineResult) -> bool:
         if isinstance(value, (str, Path)):
             path = Path(value)
 
-            if not path.exists():
+            try:
+                validate_artifact(key, path)
+            except Exception:
                 result.artifacts.pop(key, None)
                 return False
 
@@ -130,19 +138,43 @@ def run_step(step: StepDefinition,*,topic: str,
     start = time()
 
     if is_step_locked(topic, step.name):
-        log(f"🔒 LOCKED | {step.name} | step is locked")
+        log(f"[LOCKED] {step.name} | step is locked")
 
-        result.add(
-            StepResult(
-                name=name,
-                success=True,
-                duration_sec=0.0,
-                message="locked",
-                artifacts={},))
+        try:
+            locked_artifacts = {}
+            for key in step.produces:
+                value = result.artifacts.get(key)
+                if value is None:
+                    raise ValidationError(
+                        f"Locked step '{step.name}' is missing output: {key}"
+                    )
+                if isinstance(value, (str, Path)):
+                    validate_artifact(key, value)
+                locked_artifacts[key] = value
+
+            result.add(
+                StepResult(
+                    name=name,
+                    success=True,
+                    duration_sec=0.0,
+                    message="locked",
+                    artifacts=locked_artifacts,))
+        except ValidationError as exc:
+            log(f"LOCKED STEP INCOMPLETE | {step.name} | {exc}")
+            result.add(
+                StepResult(
+                    name=name,
+                    success=False,
+                    duration_sec=0.0,
+                    message="locked outputs incomplete",
+                    error=str(exc),
+                    artifacts={},))
+            if fail_fast:
+                raise
         return
 
     if should_skip_step(step, result):
-        log(f"⏭ SKIP | {step.name} | artifacts already exist")
+        log(f"[SKIP] {step.name} | artifacts already exist")
 
         result.add(
             StepResult(
