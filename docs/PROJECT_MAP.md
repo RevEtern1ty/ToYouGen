@@ -21,9 +21,8 @@ ToYouGen/
   data/                        Topic source folders and queue file.
   output/                      Generated topic outputs, locks, and run results.
   exceptions/                  Project-specific exception types.
-  tests/                       Backend, CLI, UI, and admin regression tests.
-  ui/                          Local desktop UI wrapper around the CLI.
-  ui_admin/                    FastAPI admin UI wrapper around the CLI.
+  tests/                       Backend, CLI, and UI regression tests.
+  ui/                          Local browser and Tk UI wrappers around the CLI.
 ```
 
 ## Important Backend Folders
@@ -34,9 +33,9 @@ ToYouGen/
 core services and application operations, translates pipeline success into exit
 codes, and prints logs through `core.infrastructure.logging.logger.log`.
 
-The CLI is also the integration contract for both UI layers. The desktop UI and
-admin UI build `python -m cli.main ...` subprocess commands instead of importing
-pipeline functions directly.
+The CLI is also the integration contract for both UI surfaces. The Tk and
+browser backends build `python -m cli.main ...` subprocess commands instead of
+importing pipeline functions directly.
 
 ### `core/pipeline/`
 
@@ -47,7 +46,15 @@ This folder owns the pipeline engine and pipeline contracts.
   required artifacts, applies retry/timeout wrappers, records step results, saves
   `pipeline_result.json`, and updates topic status.
 - `registry/step_registry.py` defines `StepDefinition` and the product-specific
-  step sequences for `video`, `etsy`, and `all`.
+  step sequences for `text`, `video`, `etsy`, and `all`. `text` is the default
+  MVP boundary and stops after the validated, offline-checked script. The local
+  matcher reports conservative numeric/date contradictions only when strongly
+  overlapping evidence names the same subject; it never claims internet
+  verification. Report status is derived from coverage, contradictions,
+  warnings, and errors; health/status expose the verdict counts and limitations.
+  `claims.json` and `script_fact_report.json` are published as one rollback-safe
+  file group. TTS uses the same contract for `audio.mp3` and `audio.json`; both
+  outputs are required before the registry marks the step complete.
 - `result.py` defines `StepResult` and `PipelineResult`.
 - `planning/plan.py` turns an existing `script.txt` plus generation config into
   an estimated scene/image/runtime plan.
@@ -60,7 +67,8 @@ This folder owns the pipeline engine and pipeline contracts.
 This folder contains use-case level operations that coordinate domain,
 pipeline, and infrastructure modules without being the low-level pipeline engine.
 
-- `topic/` initializes, reads, deletes, and locks topics.
+- `topic/` initializes, validates, and locks topics.
+- `delete/` provides the guarded explicit delete operations.
 - `pipeline_operation/` handles clean, update, health, cluster run, and
   auto-resume operations.
 - `config/` loads the effective `GenerationConfig`.
@@ -118,30 +126,52 @@ This folder contains CLI/UI-facing query and utility services:
 
 ## Current Pipeline Flow
 
-1. A CLI command calls `core.pipeline.pipeline.run(topic, ...)`.
-2. A `PipelineResult` is created with mode `MOCK` or `REAL`.
+1. A CLI command calls `core.pipeline.pipeline.run(topic, ...)`. The topic id is
+   validated before any data, output, config, or lock path is constructed.
+2. A `PipelineResult` is created with mode `MOCK` or `REAL`; its explicit
+   `outcome` distinguishes completed, failed, dry-run, topic-locked, and
+   nothing-to-resume results.
 3. The pipeline checks `output/<topic>/.locks.json`; a topic lock skips the run.
 4. The generation config is loaded from dataclass defaults, `core/config/app.yaml`,
    optional `core/config/app.local.yaml`, and `data/<topic>/config.yaml`.
-5. Unless this is a dry run, the topic status in `topics.yaml` is set to
+   YAML/schema failures are surfaced as controlled `ValidationError` failures.
+5. Pipeline preflight resolves the actual text provider. `MOCK` always uses the
+   deterministic provider; `REAL` rejects `provider: mock`. Real `video` and
+   `all` runs are rejected while their asset adapters remain mock-only. The
+   resolved provider is persisted as `text_provider` in `pipeline_result.json`.
+6. A mutating REAL initial run requires registry status `approved` or `ready`.
+   REAL resume/update also accepts `error` and `done`; mock and dry runs bypass
+   this editorial gate. The accepted status is saved as
+   `topic_status_at_start` in the result.
+7. Unless this is a dry run, the topic status in `topics.yaml` is set to
    `processing`.
-6. Existing artifacts are discovered from `output/<topic>/` and merged into the
-   pipeline artifact store.
-7. Stale artifact paths are removed from the in-memory artifact store.
-8. If `script.txt` already exists, the pipeline builds a plan with scene count,
+8. Existing artifacts are discovered from `output/<topic>/` and merged into the
+   pipeline artifact store only when the previous run provenance matches the
+   current topic inputs, effective config, mode, product, and text provider.
+   Missing or stale provenance forces a full rebuild; dry runs may still read
+   existing artifacts to calculate a non-mutating plan.
+9. Stale artifact paths are removed from the in-memory artifact store.
+10. If `script.txt` already exists, the pipeline builds a plan with scene count,
    image count, and estimated runtime.
-9. If `--resume-from auto` is used, health analysis chooses the first step with
+11. If `--resume-from auto` is used, health analysis chooses the first step with
    status `missing`, `partial`, or `blocked`.
-10. The product registry builds the step list:
-    - `video`: `validate_topic`, `fact_check`, `generate_text`,
-      `tts_generate`, `generate_images`, `generate_video`, `generate_shorts`,
+12. The product registry builds the step list:
+    - `text`: `validate_topic`, `fact_check`, `generate_outline`,
+      `generate_scenes`, `generate_scene_scripts`, `assemble_script`,
+      `validate_script`, `fact_check_script`
+    - `video`: `validate_topic`, `fact_check`, `generate_outline`,
+      `generate_scenes`, `generate_scene_scripts`, `assemble_script`,
+      `validate_script`, `fact_check_script`, `tts_generate`,
+      `generate_images`, `generate_video`, `generate_shorts`,
       `generate_metadata`
-    - `etsy`: `validate_topic`, `fact_check`, `generate_text`,
-      `generate_markdown`, `generate_pdf`
+    - `etsy`: `validate_topic`, `fact_check`, `generate_outline`,
+      `generate_scenes`, `generate_scene_scripts`, `assemble_script`,
+      `validate_script`, `fact_check_script`, `generate_markdown`,
+      `generate_pdf`
     - `all`: base steps, asset steps, video steps, then Etsy steps
-11. `--resume-from <step>` trims the list so execution starts at that step.
-12. A dry run stops before executing steps and only prints available plan data.
-13. Each step is processed in order:
+13. `--resume-from <step>` trims the list so execution starts at that step.
+14. A dry run stops before executing steps and only prints available plan data.
+15. Each step is processed in order:
     - step locks mark the step as successful with message `locked`
     - already-existing declared outputs cause a `skipped` result
     - required artifacts are validated before execution
@@ -149,9 +179,15 @@ This folder contains CLI/UI-facing query and utility services:
       its signature
     - retry and timeout wrappers are applied
     - declared outputs are validated and merged into the artifact store
-14. After all steps, `output/<topic>/pipeline_result.json` is saved.
-15. Topic status becomes `done` if every recorded step succeeded, otherwise
+16. After all steps, `output/<topic>/pipeline_result.json` is saved.
+17. Topic status becomes `done` if every recorded step succeeded, otherwise
    `error`.
+
+The effective fail-fast value comes from `pipeline.fail_fast` unless the CLI
+uses `--fail-fast` or `--no-fail-fast`. A fail-fast exception still persists the
+partial result and sets topic status to `error`. With fail-fast disabled, missing
+requirements are recorded as controlled step failures and independent later
+steps may continue.
 
 ## Current Important CLI Commands
 
@@ -165,16 +201,26 @@ Topic commands:
 
 - `list`
 - `init <topic> [--title <title>] [--status <status>] [--niche <niche>] [--cluster <cluster>] [--episode <number>] [--overwrite]`
-- `delete <topic>`
+- `delete topic <topic> --yes`
 - `status <topic>`
+- `set-status <topic> <draft|suggested|approved|ready|processing|done|error>`
 - `health <topic>`
 - `inspect <topic>`
 - `config <topic>`
+- `doctor`
+
+Topic initialization stages a complete source package before swapping it into
+`data/<topic>/`. Registry or file-write failures restore the previous package;
+`topics.yaml` updates use an atomic temp-file replacement.
 
 Run commands:
 
-- `run <topic> [--mock] [--fail-fast] [--dry-run] [--resume-from <step|auto>] [--product video|etsy|all]`
-- `run --cluster <cluster> [--mock]`
+- `run <topic> [--mock] [--fail-fast|--no-fail-fast] [--dry-run] [--resume-from <step|auto>] [--product text|etsy|video|all]`
+- `run --cluster <cluster> [--mock] [--fail-fast|--no-fail-fast] [--dry-run] [--resume-from <step|auto>] [--product text|etsy|video|all]`
+
+Cluster execution is ordered by episode, records a result for each topic, and
+continues after controlled topic failures. The command returns `2` if the
+cluster is empty or any topic fails; unexpected exceptions still propagate.
 
 Queue commands:
 
@@ -183,12 +229,20 @@ Queue commands:
 - `queue run`
 - `queue clear`
 
+`queue run` peeks at the head and removes it only after a successful, non-empty
+pipeline result. A failed, rejected, or topic-locked run stays at the head.
+
 Maintenance commands:
 
 - `clean <topic> --step <step>`
 - `clean <topic> --all`
-- `update <topic> --step <step> [--mock] [--fail-fast]`
+- `update <topic> --step <step> [--mock] [--fail-fast|--no-fail-fast]`
 - `update-file <topic> --file <artifact> [--mock]`
+
+Before `update` or `update-file` removes any output, a non-mutating preflight
+validates the topic id, product/step membership, REAL lifecycle status, complete
+topic input package, effective config, and provider/product readiness. Any
+rejection leaves existing artifacts untouched.
 
 Lock commands:
 
@@ -222,32 +276,127 @@ Common generated artifacts include:
 
 ### Config System
 
-There are two config shapes in the repository. The newer typed config expects
-top-level keys such as `script`, `tts`, `images`, `video`, `shorts`, `metadata`,
-and `pipeline`. Older files and templates still use keys such as `generation`,
-`output`, and `content`. Unknown old-style keys are ignored by
-`GenerationConfig.from_dict`, so some topic config values may not affect current
-pipeline behavior.
+The typed config expects top-level keys such as `script`, `tts`, `images`,
+`video`, `shorts`, `metadata`, and `pipeline`. Topic initialization emits this
+shape. Externally supplied legacy configs with top-level `generation`, `output`,
+`content`, or `text` keys fail validation with a migration-oriented error.
 
-The pipeline initially loads config from `data/<topic>/`, but when an existing
-`script.txt` is discovered it builds the plan after loading config from
-`output/<topic>/`. That makes config source location important when resuming or
-planning from existing outputs.
+Pipeline execution, resume planning, health, status, inspect, and config output
+all load topic overrides from `data/<topic>/config.yaml`. The output directory
+contains generated artifacts only and is never treated as a config source.
+`core/application/config/generation_config_loader.py` is the sole merge loader;
+the obsolete repository-root `config.yaml` and duplicate
+`core/config/app_config_loader.py` have been removed.
 
 ### Artifacts
 
-Artifact keys and file names are defined in more than one place: step
-definitions, artifact discovery, artifact maps, clean targets, and production
-step return values. These mappings are not fully centralized.
+Artifact keys, physical filenames, producer steps, discovery rules, update
+mapping, and clean/delete targets are centralized in
+`core/pipeline/artifacts/artifacts.py`.
 
-There are current naming mismatches to watch:
+Structured text generation stores prompts, candidate JSON, selected JSON, and
+raw provider responses under `output/<topic>/text_generation/`. Raw responses
+are written before JSON parsing, so failed real-provider output can be inspected
+without repeating the provider call.
 
-- Etsy generation writes `script.md` and `script.pdf`, while discovery expects
-  `content.md` and `output.pdf`.
-- `generate_images` writes `images/image.json` and returns `metadata_path`, but
-  the step only declares `images_dir` as its produced artifact.
-- `EXPECTED_ARTIFACTS` only includes the core video artifacts used by status
-  display, not every possible product artifact.
+Local HTTP error bodies are also persisted before failure. Pipeline retries are
+limited to transport and rate-limit/server failures; malformed JSON and
+deterministic schema violations fail after the first attempt. Provider transport
+timeouts remain retryable, but the process-level soft step timeout is not: its
+worker cannot be forcibly stopped safely, so the pipeline records the timeout
+and aborts without starting an overlapping attempt. The CLI reports this as a
+controlled generation failure, and cluster execution does not advance to the
+next topic after a soft timeout.
+
+Structured validators require complete outline fields, contiguous scene order,
+valid outline-section references, and an exact ordered match between scene-plan
+ids and scene-script ids. Script word counts are derived from narration instead
+of trusting provider-supplied counts. Structured JSON decoding is type-strict:
+strings, integers, and string lists are not coerced from incompatible JSON types.
+Unknown document and nested-object fields are rejected instead of being silently
+discarded, making provider schema drift visible before selected publication.
+Scene scripts must preserve the scene-plan id, title, order, and duration;
+narration is the only generated content allowed to replace the planning shell.
+`script_validation.json` and `script_fact_report.json` persist the exact
+`script.txt` SHA-256 and become incomplete automatically when the script changes.
+Fact-report results must also match `claims.json` by claim id, text, and order;
+duplicate or structurally incomplete claims are not discoverable artifacts.
+Embedded evidence records require declared source types, stable source metadata,
+bounded scores, and evidence-backed checked verdicts.
+Manual evidence ids include the full source filename, preventing `.md`/`.txt`
+files with the same stem from colliding in fact reports.
+Image collection metadata is exposed as `image_meta_path`; canonical
+`metadata_path` is owned only by the video `generate_metadata` step.
+`audio.json` is an exact snapshot bound to both `script.txt` and `audio.mp3`
+with SHA-256 hashes, byte/character counts, mode, and an aware timestamp.
+Video `metadata.json` is regenerated from the current topic/script and bound to
+both `script.txt` and `video.mp4` hashes; its producer requires both artifacts.
+`images/image.json` is a required exact manifest bound to the script and every
+image filename, byte size, and SHA-256; extra or altered files invalidate it.
+`video.mp4` and `video.json` publish atomically; the sidecar binds video bytes to
+the exact audio and image manifest and is included in clean/delete targets.
+Video completeness also revalidates upstream `audio.json` and `images/image.json`;
+shorts and publishing metadata revalidate the current video pair before discovery.
+The atomic `shorts` directory includes `shorts.json`, binding the source video
+and every generated clip by filename, byte size, and SHA-256.
+`script.md` is validated as the exact canonical Markdown rendering of the
+current topic name and `script.txt`; stale or manually altered copies are ignored.
+`script.pdf` and `script.pdf.json` publish atomically; the sidecar binds current
+script/markdown inputs and PDF bytes and is included in maintenance targets.
+Both mock and real `fpdf2` PDF rendering paths publish the same validated pair,
+and failed sidecar publication rolls back the previous PDF pair.
+Etsy markdown/PDF producers consume the `script_path` and `markdown_path`
+artifacts passed by the pipeline, with canonical output paths only as fallback.
+Environment doctor checks include actionable remediation hints, including the
+explicit `python -m pip uninstall fpdf` fix for legacy PDF namespace conflicts.
+Runtime log call sites use ASCII markers (`[RUN]`, `[OK]`, `[WARN]`, and peers),
+while the logger still preserves non-marker Unicode from user content.
+A repository test enforces ASCII-only Python sources under `core`, `cli`, `ui`,
+and `tests`; localized/user-facing Unicode must use escapes or external data.
+Claims, fact-report results, and embedded evidence use exact field sets; unknown
+or missing schema fields make the artifact incomplete.
+`script_validation.json` is rechecked against the current script path, hash,
+text counts, validator minimum, execution mode, and timezone-aware timestamp.
+`facts.yaml` uses an exact offline-only schema with unique ids and controlled
+YAML failures; local extraction preserves decimal and `.?!` sentence boundaries.
+Generated scene plans are also checked against `script.max_scenes`; fixed mode
+requires exactly `script.fixed_scene_count` scenes in real and mock execution.
+Generation config sections reject unknown nested fields and incompatible YAML
+scalar types; booleans are never accepted as integer worker/count values.
+The `local_http` endpoint is validated before execution and accepts only
+credential-free HTTP(S) URLs with a valid host and port.
+Successful provider responses are read with a fixed byte limit; oversized
+payloads fail deterministically while retaining a truncated raw diagnostic.
+Operational logs normalize decorative Unicode markers to stable ASCII labels,
+so PowerShell captures remain readable on non-UTF-8 Windows consoles.
+
+The selected JSON files are the authoritative downstream inputs. Top-level
+`outline.json`, `scenes.json`, and `scene_scripts.json` are compatibility mirrors;
+artifact discovery accepts them only when they exactly match their selected file.
+
+Single-file pipeline artifacts are published through same-directory temporary
+files and atomic replacement. A failed JSON/text/binary writer leaves the prior
+complete artifact intact and removes its temporary file.
+
+Text-provider settings have one canonical location: `script.generation`.
+The removed legacy `text` section and other unknown top-level generation config
+sections fail validation instead of being silently ignored.
+
+Topic ids use a shared safe-name validator before pipeline, query, clean, lock, or delete path
+construction. `validate_topic` also requires regular, non-empty `topic.yaml`,
+`context.txt`, and `config.yaml` files, validates topic metadata, and rejects an
+id mismatch before generation proceeds.
+
+Query commands return exit code `2` through controlled `ValidationError` when
+the topic or required query input is unavailable. `health` for a registered but
+not-yet-generated topic remains a successful `init` state.
+
+Legacy `delete <topic>` is disabled. Full deletion requires the explicit
+`delete topic <topic> --yes` form; all clean/delete/lock paths are checked
+against their allowed storage root before filesystem access.
+
+`generate_images` keeps its image metadata inside the declared `images_dir`;
+the directory is the pipeline artifact boundary for that step.
 
 ### Clean, Update, and Locks
 
@@ -256,38 +405,55 @@ Clean behavior is driven by `STEP_CLEAN_TARGETS` in
 dependency helpers in `core/pipeline/dependencies/` plus artifact-to-step mapping
 from `core/pipeline/artifacts/artifact_map.py`.
 
-There are multiple dependency maps in use. Changes to step names, produced
-artifacts, or product support must keep the registry, clean targets, dependency
-maps, artifact maps, UI command builders, and tests aligned.
+Dependency graphs are built from `StepDefinition.depends_on`. Changes to step
+names, produced artifacts, or product support must keep the registry and shared
+artifact contract aligned; UI product/step choices are derived from the same
+registry.
 
 Locks are stored per topic in `.locks.json`. Topic locks skip full pipeline
-execution. Step locks mark a step as successful without running it. Artifact
-locks are respected by clean operations.
+execution. Step locks preserve already-complete outputs without running the
+step. Artifact locks are respected by clean operations. CLI/UI artifact keys such as
+`script_path` are resolved through the artifact registry and stored as physical
+topic-relative paths such as `script.txt`. Invalid lock JSON/schema fails closed
+instead of silently treating the topic as unlocked.
+
+A locked step is successful only when all of its declared outputs are already
+complete; otherwise the run records a controlled failure. Health step ordering
+comes from the product registry, and scene planning uses structured scene counts
+rather than counting non-empty lines in `script.txt`.
 
 ### UI Integration
 
-Both UI layers use the CLI as their backend contract:
+Both UI surfaces use the CLI as their execution backend:
 
-- `ui/` builds local subprocess commands for desktop UI actions.
-- `ui_admin/` exposes FastAPI endpoints, stores jobs in memory, and runs CLI
-  subprocesses in background threads.
+- `ui/core/` builds commands for the Tk desktop views.
+- `ui/backend/` serves the browser frontend and runs validated CLI subprocesses.
 
-The UI command builders duplicate allowed product names, step names, and safe
-maintenance command lists. Any CLI command shape or step-name change needs a
-matching UI update and regression test.
+Supported products and artifact-producing steps come from the pipeline registry.
+The browser reads them from `/api/contract`, so it does not keep a separate step
+list in JavaScript.
 
 The UI surfaces intentionally use mock and dry-run paths for generation runs and
 do not enable real production API calls.
 
 ### Real Generation Adapters
 
-Real generation is not fully implemented:
+Real generation is intentionally bounded:
 
 - `core/infrastructure/external/openai_client.py` currently joins facts into
   text locally.
-- TTS real mode raises `GenerationError`.
-- Image real mode raises `NotImplementedError`.
-- Video generation only writes a file in mock mode.
+- Structured text supports deterministic mock and configured local HTTP
+  providers, with prompts and raw responses persisted for diagnostics.
+  The canonical provider API lives under
+  `core/production/content/text_generation/providers/`; the older single-script
+  provider stack has been removed.
+- A loopback integration test exercises the complete `REAL` text pipeline over
+  actual HTTP and verifies provider envelopes. This proves the adapter contract,
+  not external endpoint availability or generated-content quality.
+- TTS, image, video, and shorts real modes raise `GenerationError` before
+  writing incomplete artifacts.
+- PDF generation is local through `fpdf2`; mock PDF generation does not invoke
+  the real renderer.
 
 Current safe local execution should use `--mock` unless a real adapter has been
 implemented and tested separately.

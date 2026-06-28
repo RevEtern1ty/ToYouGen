@@ -118,7 +118,10 @@ ToYouGen/
 │   ├── production/         # Pipeline steps
 │   │   ├── validate_topic.py
 │   │   ├── fact_check.py
-│   │   ├── generate_text.py
+│   │   ├── generate_outline.py
+│   │   ├── generate_scenes.py
+│   │   ├── generate_scene_scripts.py
+│   │   ├── assemble_script.py
 │   │   ├── tts_generate.py
 │   │   ├── generate_images.py
 │   │   ├── generate_pdf.py
@@ -154,20 +157,65 @@ Each step is executed sequentially and recorded in the pipeline result.
 2. `fact_check`  
    Parses and validates factual statements from the topic context.
 
-3. `generate_text`  
-   Generates a narration script based on validated facts.
+3. `generate_outline`
+   Builds a structured outline from topic context and validated facts.
 
-4. `tts_generate`  
+4. `generate_scenes`
+   Converts the outline into a structured scene plan.
+
+5. `generate_scene_scripts`
+   Generates narration for each planned scene.
+
+6. `assemble_script` / `validate_script` / `fact_check_script`
+   Assembles and validates the final text artifact and checks its claims against
+   the offline topic evidence.
+
+7. Product-specific steps
+
+   - `text` stops after the validated and offline-checked script artifacts.
+   - `etsy` adds Markdown and PDF outputs.
+   - `video` adds mock-only audio, images, video, shorts, and metadata.
+   - `all` runs both document and video product steps.
+
+`text` is the default product and the only boundary that can use the configured
+local HTTP text provider without entering mock-only asset steps.
+
+8. `tts_generate` (`video` / `all` only)
    Converts the generated script into audio narration.
 
-5. `generate_images`  
+9. `generate_images` (`video` / `all` only)
    Generates one image per script segment.
 
-6. `generate_pdf`  
-   Creates a printable PDF document from the script.
+10. Remaining product steps
+    Video runs video/shorts/metadata steps; Etsy runs Markdown/PDF steps.
 
-7. `generate_markdown`  
-   Produces a Markdown version of the generated content.
+Text generation supports mock and configured local HTTP providers. TTS, image,
+video, and shorts generation are mock-only in the current MVP and fail clearly
+in real mode instead of returning incomplete artifacts.
+
+Pipeline mode and provider selection are strict. `--mock` always selects the
+deterministic mock provider. A run without `--mock` is `REAL` and requires
+`script.generation.provider: local_http`; `provider: mock` is rejected during
+preflight before any topic status or output is written. Products `video` and
+`all` are also rejected during real-mode preflight while their asset adapters
+remain mock-only. The selected provider is persisted as `text_provider` in
+`pipeline_result.json`.
+
+`script.generation` is the only supported text-provider configuration section.
+The obsolete top-level `text` section is rejected with a migration error, as are
+other unknown top-level generation config sections.
+
+The only config loader is
+`core/application/config/generation_config_loader.py`. It merges typed defaults,
+`core/config/app.yaml`, optional `core/config/app.local.yaml`, and finally
+`data/<topic>/config.yaml`. The obsolete repository-root `config.yaml` is not a
+supported config source.
+
+The test suite exercises the complete `REAL` text pipeline through an ephemeral
+loopback HTTP server, including request envelopes and persisted raw responses.
+This verifies the local HTTP adapter contract without calling an external model;
+it does not measure model quality or prove a configured external endpoint is
+available.
 
 ---
 
@@ -182,7 +230,11 @@ Each pipeline step:
 
 A failure in one step does not necessarily stop the entire pipeline
 (depending on `fail_fast` configuration).
-Without --fail-fast, steps are executed independently and may succeed even if previous steps failed.
+Without a CLI override, `pipeline.fail_fast` from the effective config is used.
+`--fail-fast` forces stop-on-error and `--no-fail-fast` allows independent later
+steps to continue when their own requirements are available.
+Both modes persist the partial `pipeline_result.json`; a failed run leaves the
+topic in `error`, never silently in `processing`.
 
 ---
 
@@ -234,10 +286,29 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+Verify the interpreter, required distributions, and PDF namespace:
+
+```bash
+python -m cli.main doctor
+```
+
+If `doctor` reports legacy `fpdf`, do not install it alongside `fpdf2`. In an
+otherwise healthy environment, remove and restore the shared namespace with:
+
+```bash
+python -m pip uninstall --yes fpdf
+python -m pip install --force-reinstall "fpdf2>=2.8.6" "Pillow>=10.0"
+```
+
+If the virtual environment points to a Python installation that was moved or
+removed, create a new venv with an available Python and reinstall
+`requirements.txt`; a venv is not portable across interpreter installations.
+
 On Windows, verify the project virtual environment before running the CLI or UI:
 
 ```powershell
 .\.venv\Scripts\python.exe -c "import yaml; print('yaml ok')"
+.\.venv\Scripts\python.exe -m cli.main doctor
 .\.venv\Scripts\python.exe -m cli.main list
 .\.venv\Scripts\python.exe -m ui.app
 ```
@@ -251,6 +322,9 @@ All commands are executed from the project root inside the virtual environment.
 ### Initialize a Topic
 
 Creates a new topic input structure in `data/<topic_id>/` and registers it in the global `topics.yaml`.
+The package is staged before publication; failed file or registry writes roll
+back without replacing an existing topic. Registry updates use atomic file
+replacement.
 
 **What it creates**
 - `data/<topic_id>/topic.yaml`
@@ -262,22 +336,22 @@ Creates a new topic input structure in `data/<topic_id>/` and registers it in th
 
 - Create a new topic with default settings:
 ```bash
-python -m cli.init_topic demo_topic --title "Demo Topic"
+python -m cli.main init demo_topic --title "Demo Topic"
 ```
 
 - Create a topic with explicit status draft/approved/ready
 ```bash
-python -m cli.init_topic human_readable --title "Human Readable Title" --status approved
+python -m cli.main init human_readable --title "Human Readable Title" --status approved
 ```
 
 - Create a topic with explicit status
 ```bash
-python -m cli.init_topic chernobyl --title "Chernobyl Nuclear Disaster" --status approved --niche history
+python -m cli.main init chernobyl --title "Chernobyl Nuclear Disaster" --status approved --niche history
 ```
 
 - Re-initialize an existing topic (overwrite files + overwrite registry entry)
 ```bash
-python -m cli.init_topic demo_topic --title "Demo Topic " --status draft --overwrite
+python -m cli.main init demo_topic --title "Demo Topic" --status draft --overwrite
 ```
 
 ---
@@ -288,7 +362,7 @@ Displays all topics registered in topics.yaml with their current status.
 Topics are registered explicitly via init_topic and stored in topics.yaml.
 
 ```bash
-python -m cli.main --list
+python -m cli.main list
 ```
 Example output:
 
@@ -301,26 +375,57 @@ What this does:
 - Reads topics.yaml
 - Shows which topics exist
 - Shows which topics are ready to run
-- Helps avoid running incomplete or draft topics by accident
+- Does not itself change topic lifecycle state
+
+---
+
+### Set Topic Lifecycle Status
+
+REAL initial runs require `approved` or `ready`. REAL resume/update operations
+also accept `error` and `done`. Mock runs and dry runs do not require an
+editorial lifecycle status.
+
+```bash
+python -m cli.main set-status demo_topic approved
+```
+
+The REAL run records the registry value as `topic_status_at_start` in
+`pipeline_result.json` before changing the live status to `processing`.
 
 ---
 
 ### Run the Pipeline
 
-- python -m cli.main <topic_name>
+The default product is the Text Factory boundary. New topics use a mock provider
+configuration, so local deterministic runs must explicitly pass `--mock`:
 
-Example:
+Topic ids are validated before any filesystem access and may contain only
+letters, digits, underscore, and hyphen. Required input files must be regular,
+non-empty files with valid YAML metadata/configuration.
+
 ```bash
-python -m cli.main napoleon
+python -m cli.main run napoleon --mock
 ```
-- Run pipeline in mock mode (recommended for local testing)
+
+Select another product explicitly when needed:
+
 ```bash
-python -m cli.main chernobyl --mock
+python -m cli.main run chernobyl --mock --product etsy
 ```
 
 - Stops pipeline execution on the first failure
 ```bash
-python -m cli.main demo_topic --mock --fail-fast
+python -m cli.main run demo_topic --mock --fail-fast
+```
+
+- Continue eligible later steps after a controlled failure
+```bash
+python -m cli.main run demo_topic --mock --no-fail-fast
+```
+
+- Validate a configured `local_http` real text run without executing steps
+```bash
+python -m cli.main run real_topic --product text --dry-run
 ```
 
 What happens:
@@ -330,11 +435,16 @@ What happens:
 - Writes all results into output/<topic_name>/
 - Saves a full execution report as pipeline_result.json
 
+Queue execution removes a topic from `data/queue.yaml` only after a successful,
+non-empty pipeline run. Failed, rejected, and topic-locked runs remain queued.
+
 ---
 
 ### Run in Mock Mode
 
-- python -m cli.main test_topic --mock
+```bash
+python -m cli.main run test_topic --mock
+```
 
 Why this exists:
 
@@ -357,17 +467,22 @@ This directory represents a single, fully reproducible pipeline run.
 
 ```text
 output/<topic_name>/
-├── facts.yaml
-├── script.txt
-├── script.md
-├── script.pdf
-├── audio.mp3
-├── images/
-│ ├── image_01.png
-│ ├── image_02.png
-│ └── image.json
-└── pipeline_result.json
+|-- facts.yaml
+|-- outline.json
+|-- scenes.json
+|-- scene_scripts.json
+|-- script.txt
+|-- script_validation.json
+|-- claims.json
+|-- script_fact_report.json
+|-- text_generation/
+`-- pipeline_result.json
 ```
+
+Etsy mock runs additionally produce `script.md`, `script.pdf`, and
+`script.pdf.json`. Video mock runs add audio, images, video, shorts, and
+metadata artifacts, including integrity sidecars such as `audio.json`,
+`images/image.json`, `video.json`, and `shorts/shorts.json`.
 ---
 
 ### File descriptions
@@ -378,17 +493,24 @@ output/<topic_name>/
 - **script.txt**  
   Generated narration script (plain text).
 
-- **script.md**  
-  Markdown version of the generated script.
+- **outline.json**, **scenes.json**, **scene_scripts.json**
+  Selected structured Text Factory documents.
 
-- **script.pdf**  
-  Printable PDF generated from the script.
+- **script_validation.json**, **claims.json**, **script_fact_report.json**
+  Script quality and offline fact-check artifacts.
 
-- **audio.mp3**  
-  Text-to-speech narration (mock or real).
+- **text_generation/**
+  Prompts, candidates, selected documents, and raw provider responses.
 
-- **images/**  
-  One generated image per script segment, plus metadata.
+- **script.md**, **script.pdf**, **script.pdf.json**
+  Optional Etsy product outputs plus PDF integrity metadata.
+
+- **audio.mp3**, **audio.json**, **images/**, **video.mp4**, **video.json**, **shorts/**
+  Optional mock-only video product outputs in the current MVP. Collections
+  include manifests such as `images/image.json` and `shorts/shorts.json`.
+
+- **metadata.json**
+  Optional video publishing metadata generated from the current script and video.
 
 - **pipeline_result.json**  
   Full execution report containing step statuses, durations, errors, and artifacts.
@@ -408,7 +530,8 @@ Mock mode is intended for local development and testing.
 
 ## Testing
 
-Testing in ToYouGen focuses on **core domain logic and CLI behavior**, not on external integrations.
+Testing in ToYouGen focuses on **core domain logic, CLI behavior, and local
+provider contracts**. It never calls a production external API.
 The goal is to ensure that the system behaves **predictably, deterministically, and safely** as it evolves.
 
 The project deliberately avoids over-engineered testing frameworks and instead emphasizes
@@ -448,6 +571,14 @@ Automated tests cover the most critical parts of the system:
 ```bash 
 pytest
 ```
+
+- Run the Text Factory mock smoke workflow from PowerShell:
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke.ps1
+```
+
+The smoke workflow recreates the `smoke_test` topic. Pass `-Topic <id>` to use
+a different disposable topic id.
 
 ---
 

@@ -1,7 +1,0 @@
-generation:
-  scenes_per_script: auto
-  images_per_scene: 2
-  image_workers: 4
-  tts_workers: 2
-  show_progress: true
-  max_images: 300

@@ -57,7 +57,7 @@ ui/
 - Confirm one active topic before running topic-specific commands.
 - Create a topic with `python -m cli.main init <topic>`, optionally adding `--overwrite`, refresh topics, and make it active after success.
 - Run `python -m cli.main list`.
-- Run `python -m cli.main delete <topic>`.
+- Run `python -m cli.main delete topic <topic> --yes`.
 - Run `python -m cli.main status <topic>`.
 - Run `python -m cli.main health <topic>`.
 - Run `python -m cli.main config <topic>`.
