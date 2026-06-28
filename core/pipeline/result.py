@@ -7,6 +7,9 @@ from pathlib import Path
 from typing import Any
 import json
 
+from core.infrastructure.storage.atomic import atomic_write_json
+from core.pipeline.registry.products import DEFAULT_PRODUCT, SUPPORTED_PRODUCTS
+
 @dataclass
 class StepResult:
     # Step identity
@@ -27,6 +30,12 @@ class StepResult:
 class PipelineResult:
     topic: str
     mode: str  # "MOCK" | "REAL"
+    product: str = DEFAULT_PRODUCT
+    text_provider: str | None = None
+    topic_status_at_start: str | None = None
+    fail_fast: bool | None = None
+    provenance: Dict[str, Any] = field(default_factory=dict)
+    outcome: str = "pending"
     steps: List[StepResult] = field(default_factory=list)
 
     artifacts: Dict[str, str] = field(default_factory=dict)
@@ -39,6 +48,10 @@ class PipelineResult:
         self.steps.append(step)
 
     def is_success(self) -> bool:
+        if self.outcome in {"failed", "topic_locked"}:
+            return False
+        if self.outcome in {"succeeded", "dry_run", "nothing_to_resume"}:
+            return True
         return all(s.success for s in self.steps)
 
     def total_duration_sec(self) -> float:
@@ -57,6 +70,12 @@ class PipelineResult:
         return {
             "topic": self.topic,
             "mode": self.mode,
+            "product": self.product,
+            "text_provider": self.text_provider,
+            "topic_status_at_start": self.topic_status_at_start,
+            "fail_fast": self.fail_fast,
+            "provenance": self.provenance,
+            "outcome": self.outcome,
             "started_at": self.started_at,
             "finished_at": self.finished_at,
             "total_duration_sec": self.total_duration_sec(),
@@ -81,11 +100,7 @@ class PipelineResult:
     def save(self, output_dir: Path) -> Path:
         output_dir.mkdir(parents=True, exist_ok=True)
         path = output_dir / "pipeline_result.json"
-
-        path.write_text(
-            json.dumps(self.to_dict(), indent=2, ensure_ascii=False),
-            encoding="utf-8",)
-        return path
+        return atomic_write_json(path, self.to_dict())
 
     def merge_artifacts(self, new_artifacts: Dict[str, str]) -> None:
         """
@@ -102,3 +117,19 @@ class PipelineResult:
 
     def get_context(self, key: str) -> Any:
         return self.context.get(key)
+
+
+def read_pipeline_product(output_dir: Path) -> str:
+    path = output_dir / "pipeline_result.json"
+    if not path.exists() or not path.is_file():
+        return DEFAULT_PRODUCT
+
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return DEFAULT_PRODUCT
+
+    product = data.get("product") if isinstance(data, dict) else None
+    if product in SUPPORTED_PRODUCTS:
+        return product
+    return DEFAULT_PRODUCT

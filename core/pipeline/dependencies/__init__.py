@@ -1,18 +1,7 @@
-STEP_DEPENDENCIES = {
-    "validate_topic": ["fact_check", "generate_outline", "generate_scenes", "generate_scene_scripts", "assemble_script", "validate_script", "fact_check_script", "tts_generate", "generate_images", "generate_video", "generate_shorts", "generate_metadata"],
-    "fact_check": ["generate_outline", "generate_scenes", "generate_scene_scripts", "assemble_script", "validate_script", "fact_check_script", "tts_generate", "generate_images", "generate_video", "generate_shorts", "generate_metadata"],
-    "generate_outline": ["generate_scenes", "generate_scene_scripts", "assemble_script", "validate_script", "fact_check_script", "tts_generate", "generate_images", "generate_video", "generate_shorts", "generate_metadata"],
-    "generate_scenes": ["generate_scene_scripts", "assemble_script", "validate_script", "fact_check_script", "tts_generate", "generate_images", "generate_video", "generate_shorts", "generate_metadata"],
-    "generate_scene_scripts": ["assemble_script", "validate_script", "fact_check_script", "tts_generate", "generate_images", "generate_video", "generate_shorts", "generate_metadata"],
-    "assemble_script": ["validate_script", "fact_check_script", "tts_generate", "generate_images", "generate_video", "generate_shorts", "generate_metadata"],
-    "generate_text": ["validate_script", "fact_check_script", "tts_generate", "generate_images", "generate_video", "generate_shorts", "generate_metadata"],
-    "validate_script": ["fact_check_script", "tts_generate", "generate_images", "generate_video", "generate_shorts", "generate_metadata"],
-    "fact_check_script": [],
-    "tts_generate": ["generate_video", "generate_shorts", "generate_metadata"],
-    "generate_images": ["generate_video", "generate_shorts", "generate_metadata"],
-    "generate_video": ["generate_shorts", "generate_metadata"],
-    "generate_shorts": [],
-    "generate_metadata": [],
-    "generate_markdown": ["generate_pdf"],
-    "generate_pdf": [],
-}
+from core.pipeline.dependencies.dependency_graph import build_dependency_graph
+from core.pipeline.dependencies.invalidation import collect_downstream_steps
+
+__all__ = [
+    "build_dependency_graph",
+    "collect_downstream_steps",
+]

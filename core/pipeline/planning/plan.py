@@ -1,10 +1,18 @@
 import math
+import json
 from pathlib import Path
 from core.domain.script_parser import extract_scenes
 from core.domain.config.generation_config import GenerationConfig
+from core.pipeline.registry.products import DEFAULT_PRODUCT
 
 
-def build_pipeline_plan(script_path: str | Path, config: GenerationConfig,)-> dict:
+def build_pipeline_plan(
+    script_path: str | Path,
+    config: GenerationConfig,
+    *,
+    product: str = DEFAULT_PRODUCT,
+    scene_count: int | None = None,
+) -> dict:
 
     """
     Build execution plan based on script and generation config.
@@ -12,8 +20,10 @@ def build_pipeline_plan(script_path: str | Path, config: GenerationConfig,)-> di
 
     script_path = Path(script_path)
 
-    scenes = extract_scenes(script_path)
-    scene_count = len(scenes)
+    if scene_count is None:
+        scene_count = len(extract_scenes(script_path))
+    if scene_count <= 0:
+        raise ValueError("scene_count must be > 0")
 
     images_per_scene = config.images.images_per_scene
     max_images = config.images.max_images
@@ -24,7 +34,8 @@ def build_pipeline_plan(script_path: str | Path, config: GenerationConfig,)-> di
             f"Too many scenes: {scene_count}. "
             f"Max allowed: {max_scenes}" )
 
-    total_images = scene_count * images_per_scene
+    uses_video_assets = product in {"video", "all"}
+    total_images = scene_count * images_per_scene if uses_video_assets else 0
 
     if total_images > max_images:
         raise ValueError(
@@ -34,10 +45,12 @@ def build_pipeline_plan(script_path: str | Path, config: GenerationConfig,)-> di
     estimated_time_sec = estimate_pipeline_time_sec(
         scene_count=scene_count,
         total_images=total_images,
-        config=config, )
+        config=config,
+        product=product, )
 
     return {
         "script_path": str(script_path),
+        "product": product,
         "scene_count": scene_count,
         "images_per_scene": images_per_scene,
         "total_images": total_images,
@@ -45,8 +58,22 @@ def build_pipeline_plan(script_path: str | Path, config: GenerationConfig,)-> di
         "max_scenes": max_scenes,
         "max_images": max_images,
     }
+
+
+def read_structured_scene_count(path: str | Path) -> int | None:
+    path = Path(path)
+    if not path.exists() or not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("scenes"), list):
+        return None
+    count = len(data["scenes"])
+    return count if count > 0 else None
 def estimate_pipeline_time_sec( *, scene_count: int, total_images: int,
-    config: GenerationConfig,) -> int:
+    config: GenerationConfig, product: str = DEFAULT_PRODUCT,) -> int:
     """
     Estimate pipeline runtime in seconds.
 
@@ -65,24 +92,26 @@ def estimate_pipeline_time_sec( *, scene_count: int, total_images: int,
     # Text generation
     estimated += scene_count * text_sec_per_scene
 
+    uses_video_assets = product in {"video", "all"}
+
     # TTS
-    if config.tts.enabled:
+    if uses_video_assets and config.tts.enabled:
         estimated += scene_count * tts_sec_per_scene
 
     # Images
-    if config.images.enabled:
+    if uses_video_assets and config.images.enabled:
         estimated += total_images * image_sec_per_image
 
     # Video
-    if config.video.enabled:
+    if uses_video_assets and config.video.enabled:
         estimated += video_base_sec
 
     # Shorts
-    if config.shorts.enabled:
+    if uses_video_assets and config.shorts.enabled:
         estimated += config.shorts.count * shorts_sec_each
 
     # Metadata
-    if config.metadata.enabled:
+    if uses_video_assets and config.metadata.enabled:
         estimated += metadata_sec
 
     return int(estimated)

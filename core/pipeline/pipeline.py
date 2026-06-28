@@ -2,6 +2,8 @@ import inspect
 from pathlib import Path
 
 from core.application.pipeline_operation.auto_resume import resolve_auto_resume_step
+from core.application.topic.lifecycle import validate_topic_lifecycle
+from core.application.topic.validation import validate_topic_id
 from core.infrastructure.logging.logger import log
 from exceptions.base import ToYouGenError
 from exceptions.validation import ValidationError
@@ -12,12 +14,21 @@ from core.infrastructure.storage.paths import OUTPUT_DIR,DATA_DIR
 from core.infrastructure.storage.topic_registry import update_status
 from core.pipeline.result import StepResult, PipelineResult
 from core.pipeline.registry.step_registry import StepDefinition,build_pipeline_steps
-from core.pipeline.planning.plan import build_pipeline_plan
+from core.pipeline.registry.products import DEFAULT_PRODUCT
+from core.pipeline.planning.plan import (
+    build_pipeline_plan,
+    read_structured_scene_count,
+)
+from core.pipeline.provenance import (
+    build_execution_provenance,
+    read_execution_fingerprint,
+)
+from core.pipeline.readiness import validate_pipeline_readiness
 from core.application.config.generation_config_loader import load_generation_config
 from core.pipeline.artifacts.artifact_discovery import discover_artifacts
 from core.pipeline.artifacts.validation import validate_artifact
 from core.application.common.retry import retry_call
-from core.application.common.timeout import run_with_timeout
+from core.application.common.timeout import StepTimeout, run_with_timeout
 from core.infrastructure.storage.lock_store import is_step_locked,is_topic_locked
 
 
@@ -185,8 +196,6 @@ def run_step(step: StepDefinition,*,topic: str,
                 artifacts={key: result.artifacts[key] for key in step.produces if key in result.artifacts}, ))
         return
 
-    validate_step_requirements(step, result)
-
     config = result.get_context("config")
 
     retry_count = 3
@@ -197,6 +206,8 @@ def run_step(step: StepDefinition,*,topic: str,
         timeout_sec = config.pipeline.step_timeout_sec
 
     try:
+        validate_step_requirements(step, result)
+
         artifacts = retry_call(
             lambda: run_with_timeout(
                 lambda: call_step(
@@ -206,7 +217,8 @@ def run_step(step: StepDefinition,*,topic: str,
                     result=result,),
                 timeout_sec=timeout_sec,),
             retries= retry_count,
-            step_name=step.name,)
+            step_name=step.name,
+            should_retry=is_retryable_step_error,)
 
         validate_step_outputs(step, artifacts)
 
@@ -227,7 +239,21 @@ def run_step(step: StepDefinition,*,topic: str,
 
         result.merge_artifacts(produced_artifacts)
 
-        log(f"✅ Step OK | {step.name} | {duration:.2f}s")
+        log(f"[OK] Step OK | {step.name} | {duration:.2f}s")
+
+    except StepTimeout as e:
+        duration = time() - start
+        result.add(
+            StepResult(
+                name=name,
+                success=False,
+                duration_sec=duration,
+                error=str(e),
+                message="step timeout",
+            )
+        )
+        log(f"Step TIMEOUT | {name} | {duration:.2f}s | {e}")
+        raise
 
     except ToYouGenError as e:
         duration = time() - start
@@ -238,7 +264,7 @@ def run_step(step: StepDefinition,*,topic: str,
                 duration_sec=duration,
                 error=str(e),
                 message="controlled error",))
-        log(f"❌ Step FAIL | {name} | {duration:.2f}s | {e}")
+        log(f"[ERROR] Step FAIL | {name} | {duration:.2f}s | {e}")
         if fail_fast:
             raise
 
@@ -251,126 +277,203 @@ def run_step(step: StepDefinition,*,topic: str,
                 duration_sec=duration,
                 error=str(e),
                 message="unexpected error",))
-        log(f"💥 Step CRASH | {name} | {duration:.2f}s | {e}")
+        log(f"[CRASH] Step CRASH | {name} | {duration:.2f}s | {e}")
         if fail_fast:
             raise
 
 
 
-def run(topic: str, mock: bool = False, *, fail_fast: bool = True,
-        product: str = "video",dry_run: bool = False,resume_from: str | None = None,) -> PipelineResult:
+def finalize_pipeline_result(topic: str, result: PipelineResult) -> PipelineResult:
+    result.finished_at = time()
+    result.outcome = "succeeded" if all(step.success for step in result.steps) else "failed"
+
+    result_path = result.save(OUTPUT_DIR / topic)
+    log(f"[ARTIFACT] Pipeline result saved | Path={result_path}")
+
+    if result.is_success():
+        update_status(topic, "done")
+    else:
+        update_status(topic, "error")
+
+    log(
+        f"[OK] Pipeline finished | Success={result.is_success()} | "
+        f"Total={result.total_duration_sec():.2f}s"
+    )
+    for line in result.summary_lines():
+        log(f"[TOPIC] {line}")
+
+    return result
+
+
+def is_retryable_step_error(error: Exception) -> bool:
+    """Retry transport failures, but never overlap a soft-timed-out step."""
+    current: BaseException | None = error
+    seen: set[int] = set()
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, (ConnectionError, TimeoutError)):
+            return True
+        current = current.__cause__ or current.__context__
+    return False
+
+
+def run(topic: str, mock: bool = False, *, fail_fast: bool | None = None,
+        product: str = DEFAULT_PRODUCT,dry_run: bool = False,resume_from: str | None = None,) -> PipelineResult:
     """
     Main orchestration pipeline.
     Executes all generation steps in correct order.
     """
+    topic = validate_topic_id(topic)
     mode = "MOCK" if mock else "REAL"
-    pr = PipelineResult(topic=topic, mode=mode)
+    steps = build_pipeline_steps(product)
+    pr = PipelineResult(topic=topic, mode=mode, product=product)
     pr.artifacts = {}
 
-    log(f"🚀 Pipeline started | Topic={topic} | Product={product} | Mock={mock}")
+    log(f"[RUN] Pipeline started | Topic={topic} | Product={product} | Mock={mock}")
 
     data_topic_dir = DATA_DIR / topic
     topic_dir = OUTPUT_DIR / topic
 
     if is_topic_locked(topic):
-        log(f"🔒 TOPIC LOCKED | {topic} | pipeline execution skipped")
+        log(f"[LOCKED] TOPIC | {topic} | pipeline execution skipped")
+        pr.outcome = "topic_locked"
         return pr
 
     config = load_generation_config(data_topic_dir)
     pr.set_context("config", config)
 
-    log("⚙ Config loaded")
+    execution_profile = validate_pipeline_readiness(
+        config,
+        mock=mock,
+        product=product,
+    )
+    pr.text_provider = execution_profile.text_provider
+    pr.fail_fast = config.pipeline.fail_fast if fail_fast is None else fail_fast
+    pr.topic_status_at_start = validate_topic_lifecycle(
+        topic,
+        mock=mock,
+        dry_run=dry_run,
+        resume_from=resume_from,
+    )
+    pr.provenance = build_execution_provenance(
+        data_topic_dir,
+        config,
+        mode=mode,
+        product=product,
+        text_provider=pr.text_provider,
+    )
+
+    log("[CONFIG] Config loaded")
+    log(f"   Text provider: {pr.text_provider}")
+    if pr.topic_status_at_start:
+        log(f"   Topic status at start: {pr.topic_status_at_start}")
+    log(f"   Fail fast: {pr.fail_fast}")
     log(f"   Retry count: {config.pipeline.retry_count}")
     log(f"   Step timeout: {config.pipeline.step_timeout_sec}s")
     log(f"   Images per scene: {config.images.images_per_scene}")
     log(f"   Image workers: {config.images.workers}")
 
 
-    if not dry_run:
-        update_status(topic, "processing")
-
     discovered_artifacts = discover_artifacts(topic_dir)
-    pr.merge_artifacts(discovered_artifacts)
+    previous_fingerprint = read_execution_fingerprint(topic_dir)
+    current_fingerprint = pr.provenance["fingerprint"]
+    provenance_matches = previous_fingerprint == current_fingerprint
+
+    if dry_run:
+        pr.merge_artifacts(discovered_artifacts)
+    elif discovered_artifacts and not provenance_matches:
+        log(
+            "Artifact provenance is missing or stale; "
+            "existing outputs will be rebuilt"
+        )
+        if resume_from is not None:
+            log(f"Ignoring stale resume request: {resume_from}")
+            resume_from = None
+    else:
+        pr.merge_artifacts(discovered_artifacts)
 
     # Remove invalid artifacts from artifact store.
-    # Only existing files/directories stay in result.artifacts.
+    # Only complete files/directories stay in result.artifacts.
     cleaned = {}
 
     for key, value in pr.artifacts.items():
-        if isinstance(value, (str, Path)) and Path(value).exists():
+        if isinstance(value, (str, Path)):
+            try:
+                validate_artifact(key, value)
+            except Exception:
+                continue
             cleaned[key] = value
 
     pr.artifacts = cleaned
 
     if pr.artifacts:
-        log(f"📦 Discovered artifacts | {list(discovered_artifacts.keys())}")
+        log(f"[ARTIFACT] Discovered artifacts | {list(discovered_artifacts.keys())}")
 
     script_path = pr.artifacts.get("script_path")
 
     if script_path:
-        config = load_generation_config(topic_dir)
-        pr.set_context("config", config)
-
-        plan = build_pipeline_plan(script_path, config)
+        plan = build_pipeline_plan(
+            script_path,
+            config,
+            product=product,
+            scene_count=read_structured_scene_count(
+                pr.artifacts.get("scenes_path", "")
+            ),
+        )
         pr.set_context("pipeline_plan", plan)
 
-        log("📊 Pipeline plan")
+        log("[PLAN] Pipeline plan")
         log(f"Scenes: {plan['scene_count']}")
-        log(f"Images: {plan['total_images']}")
+        if product in {"video", "all"}:
+            log(f"Images: {plan['total_images']}")
         log(f"Est time: {plan['estimated_time_sec']}s")
 
     if resume_from == "auto":
-        auto_step = resolve_auto_resume_step(topic)
+        auto_step = resolve_auto_resume_step(topic, product=product)
 
         if auto_step:
-            log(f"🤖 AUTO RESUME → {auto_step}")
+            log(f"[AUTO] AUTO RESUME -> {auto_step}")
             resume_from = auto_step
         else:
-            log("✅ Nothing to resume")
+            log("[OK] Nothing to resume")
+            pr.outcome = "nothing_to_resume"
             return pr
 
-    steps = build_pipeline_steps(product)
     steps = select_steps(steps, resume_from)
 
     if resume_from:
-        log(f"🔁 Resume from step | {resume_from}")
+        log(f"[RESUME] Resume from step | {resume_from}")
 
     if dry_run:
-        log("🧪 DRY RUN - no execution")
+        log("[DRY-RUN] No execution")
+        pr.outcome = "dry_run"
 
         plan = pr.get_context("pipeline_plan")
 
         if plan:
             log(f"Scenes: {plan['scene_count']}")
-            log(f"Images: {plan['total_images']}")
+            if product in {"video", "all"}:
+                log(f"Images: {plan['total_images']}")
             log(f"Estimated time: {plan['estimated_time_sec']}s")
         else:
-            log("⚠ No pipeline plan available yet. Run assemble_script first or provide script.txt.")
+            log("[WARN] No pipeline plan available yet. Run assemble_script first or provide script.txt.")
 
         return pr
 
-    for step in steps:
-        log(f"▶ Starting step: {step.name}")
-        run_step(
-            step,
-            topic=topic,
-            mock=mock,
-            fail_fast=fail_fast,
-            result=pr,)
+    update_status(topic, "processing")
 
-    pr.finished_at = time()
+    try:
+        for step in steps:
+            log(f"[RUN] Starting step: {step.name}")
+            run_step(
+                step,
+                topic=topic,
+                mock=mock,
+                fail_fast=pr.fail_fast,
+                result=pr,)
+    except Exception:
+        finalize_pipeline_result(topic, pr)
+        raise
 
-    result_path = pr.save(OUTPUT_DIR / topic)
-    log(f"📦 Pipeline result saved | Path={result_path}")
-
-    if pr.is_success():
-        update_status(topic, "done")
-    else:
-        update_status(topic, "error")
-
-    log(f"✅ Pipeline finished | Success={pr.is_success()} | Total={pr.total_duration_sec():.2f}s")
-    for line in pr.summary_lines():
-        log(f"📌 {line}")
-
-    return pr
+    return finalize_pipeline_result(topic, pr)
 

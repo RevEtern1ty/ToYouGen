@@ -1,6 +1,11 @@
 from dataclasses import dataclass, field
 from typing import Callable,Dict
 
+from core.pipeline.registry.products import (
+    DEFAULT_PRODUCT,
+    SUPPORTED_PRODUCTS,
+    supported_pipeline_products,
+)
 from core.production.content.fact_check import run as fact_check
 from core.production.content.generate_outline import run as generate_outline
 from core.production.content.generate_scenes import run as generate_scenes
@@ -85,7 +90,7 @@ BASE_STEPS: list[StepDefinition] = [
         name="assemble_script",
         fn=assemble_script,
         produces=["script_path"],
-        requires=["scene_scripts_path"],
+        requires=["outline_path", "scene_scripts_path"],
         depends_on=["generate_scene_scripts"],),
     StepDefinition(
         name="validate_script",
@@ -105,7 +110,7 @@ ASSET_STEPS: list[StepDefinition] = [
     StepDefinition(
         name="tts_generate",
         fn=tts_generate,
-        produces=["audio_path"],
+        produces=["audio_path", "audio_meta_path"],
         requires=["script_path", "script_validation_path"],
         depends_on=["validate_script"],),
     StepDefinition(
@@ -122,7 +127,7 @@ VIDEO_STEPS: list[StepDefinition] = [
         name="generate_video",
         fn=generate_video,
         produces=["video_path"],
-        requires=["audio_path", "images_dir"],
+        requires=["audio_path", "audio_meta_path", "images_dir"],
         depends_on=["tts_generate", "generate_images"],),
     StepDefinition(
         name="generate_shorts",
@@ -143,12 +148,14 @@ ETSY_STEPS: list[StepDefinition] = [
         name="generate_markdown",
         fn=generate_markdown,
         produces=["markdown_path"],
-        requires=["script_path"],),
+        requires=["script_path", "script_validation_path"],
+        depends_on=["validate_script"],),
     StepDefinition(
         name="generate_pdf",
         fn=generate_pdf,
         produces=["pdf_path"],
-        requires=["script_path"],),]
+        requires=["script_path", "script_validation_path", "markdown_path"],
+        depends_on=["generate_markdown"],),]
 
 def build_pipeline_steps(product: str):
     """
@@ -158,7 +165,10 @@ def build_pipeline_steps(product: str):
     steps: list[StepDefinition] = []
     steps.extend(BASE_STEPS)
 
-    if product == "video":
+    if product == DEFAULT_PRODUCT:
+        pass
+
+    elif product == "video":
         steps.extend(ASSET_STEPS)
         steps.extend(VIDEO_STEPS)
 
@@ -183,3 +193,23 @@ def build_pipeline_steps(product: str):
             seen.add(step.name)
 
     return unique_steps
+
+
+def pipeline_step_names(product: str = "all") -> tuple[str, ...]:
+    return tuple(step.name for step in build_pipeline_steps(product))
+
+
+def pipeline_producer_step_names(product: str = "all") -> tuple[str, ...]:
+    return tuple(
+        step.name
+        for step in build_pipeline_steps(product)
+        if step.produces
+    )
+
+
+def pipeline_artifact_keys(product: str = DEFAULT_PRODUCT) -> tuple[str, ...]:
+    return tuple(
+        artifact_key
+        for step in build_pipeline_steps(product)
+        for artifact_key in step.produces
+    )
