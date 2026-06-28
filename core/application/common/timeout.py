@@ -2,11 +2,14 @@ import threading
 from collections.abc import Callable
 from typing import TypeVar
 
+from exceptions.base import ToYouGenError
+
 T = TypeVar("T")
 
-class StepTimeout(Exception):
+class StepTimeout(ToYouGenError):
     """Raised when a step execution exceeds the configured timeout."""
-    pass
+
+    exit_code = 3
 
 
 def run_with_timeout(fn: Callable[[], T], timeout_sec: int | float)-> T:
