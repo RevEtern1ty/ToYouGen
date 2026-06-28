@@ -16,7 +16,18 @@ from core.pipeline.artifacts.artifacts import (
     SHORTS_DIR,
     METADATA_PATH,
     EXPECTED_ARTIFACTS,
-    ALL_ARTIFACT_KEYS,)
+    ALL_ARTIFACT_KEYS,
+    ArtifactSpec,
+    ARTIFACT_SPECS,
+    ARTIFACTS_BY_KEY,
+    ARTIFACTS_BY_PATH,
+    ARTIFACT_TO_STEP,
+    STEP_ARTIFACT_TARGETS,
+    artifact_path,
+    get_artifact_spec,)
+from core.pipeline.artifacts.validation import (
+    is_complete_artifact,
+    validate_artifact,)
 
 __all__ = [
     "FACTS_PATH",
@@ -36,4 +47,14 @@ __all__ = [
     "SHORTS_DIR",
     "METADATA_PATH",
     "EXPECTED_ARTIFACTS",
-    "ALL_ARTIFACT_KEYS",]
+    "ALL_ARTIFACT_KEYS",
+    "ArtifactSpec",
+    "ARTIFACT_SPECS",
+    "ARTIFACTS_BY_KEY",
+    "ARTIFACTS_BY_PATH",
+    "ARTIFACT_TO_STEP",
+    "STEP_ARTIFACT_TARGETS",
+    "artifact_path",
+    "get_artifact_spec",
+    "is_complete_artifact",
+    "validate_artifact",]
