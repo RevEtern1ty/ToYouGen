@@ -1,5 +1,20 @@
-from dataclasses import dataclass,field
+from dataclasses import dataclass, field, fields
 from enum import Enum
+
+from core.domain.config.url_validation import require_http_endpoint
+
+
+SUPPORTED_CONFIG_SECTIONS = frozenset(
+    {
+        "script",
+        "tts",
+        "images",
+        "video",
+        "shorts",
+        "metadata",
+        "pipeline",
+    }
+)
 
 
 class SceneMode(str, Enum):
@@ -15,20 +30,24 @@ class ScriptGenerationConfig:
     temperature: float = 0.7
 
     def validate(self) -> None:
+        _require_text(self.provider, "script.generation.provider")
         if self.provider not in {"mock", "local_http"}:
             raise ValueError("script.generation.provider must be one of: mock, local_http")
-        if not self.endpoint:
-            raise ValueError("script.generation.endpoint must not be empty")
-        if not self.model:
-            raise ValueError("script.generation.model must not be empty")
-        if self.timeout_sec <= 0:
-            raise ValueError("script.generation.timeout_sec must be > 0")
+        require_http_endpoint(self.endpoint, "script.generation.endpoint")
+        _require_text(self.model, "script.generation.model")
+        _require_number(self.timeout_sec, "script.generation.timeout_sec")
+        _require_number(
+            self.temperature,
+            "script.generation.temperature",
+            allow_zero=True,
+        )
         if not 0 <= self.temperature <= 2:
             raise ValueError("script.generation.temperature must be between 0 and 2")
 
     @classmethod
     def from_dict(cls, data: dict | None) -> "ScriptGenerationConfig":
-        data = data or {}
+        data = _require_mapping(data, "script.generation")
+        _reject_unknown_fields(data, cls, "script.generation")
         return cls(
             provider=data.get("provider", "mock"),
             endpoint=data.get("endpoint", "http://localhost:11434/api/generate"),
@@ -49,8 +68,12 @@ class ScriptConfig:
         if isinstance(self.generation, dict):
             self.generation = ScriptGenerationConfig.from_dict(self.generation)
 
+        _require_text(self.scene_mode, "script.scene_mode")
         if self.scene_mode not in {"auto", "fixed"}:
             raise ValueError("script.scene_mode must be 'auto' or 'fixed'")
+
+        if self.fixed_scene_count is not None:
+            _require_int(self.fixed_scene_count, "script.fixed_scene_count")
 
         if self.scene_mode == "fixed":
             if self.fixed_scene_count is None:
@@ -58,43 +81,28 @@ class ScriptConfig:
             if self.fixed_scene_count <= 0:
                 raise ValueError("script.fixed_scene_count must be > 0")
 
-        if self.max_scenes <= 0:
-            raise ValueError("script.max_scenes must be > 0")
+        _require_int(self.max_scenes, "script.max_scenes")
+        if (
+            self.scene_mode == "fixed"
+            and self.fixed_scene_count is not None
+            and self.fixed_scene_count > self.max_scenes
+        ):
+            raise ValueError(
+                "script.fixed_scene_count must be <= script.max_scenes"
+            )
 
         self.generation.validate()
 
     @classmethod
     def from_dict(cls, data: dict | None) -> "ScriptConfig":
-        data = data or {}
+        data = _require_mapping(data, "script")
+        _reject_unknown_fields(data, cls, "script")
         return cls(
             scene_mode=data.get("scene_mode", "auto"),
             fixed_scene_count=data.get("fixed_scene_count"),
             max_scenes=data.get("max_scenes", 50),
             generation=ScriptGenerationConfig.from_dict(data.get("generation")),
         )
-
-
-@dataclass
-class TextConfig:
-    provider: str = "mock"
-    local_model: str = "llama3.1:8b"
-    local_endpoint: str = "http://localhost:11434/api/generate"
-    temperature: float = 0.7
-    max_tokens: int = 4000
-    retries: int = 2
-    require_json: bool = False
-
-    def validate(self) -> None:
-        if self.provider not in {"mock", "local_llm", "openai"}:
-            raise ValueError("text.provider must be one of: mock, local_llm, openai")
-        if not 0 <= self.temperature <= 2:
-            raise ValueError("text.temperature must be between 0 and 2")
-        if self.max_tokens <= 0:
-            raise ValueError("text.max_tokens must be > 0")
-        if self.retries < 0:
-            raise ValueError("text.retries must be >= 0")
-        if self.provider == "local_llm" and not self.local_endpoint:
-            raise ValueError("text.local_endpoint must not be empty when provider is local_llm")
 
 
 @dataclass
@@ -105,10 +113,10 @@ class TTSConfig:
     speed: float = 1.0
 
     def validate(self) -> None:
-        if self.workers <= 0:
-            raise ValueError("tts.workers must be > 0")
-        if self.speed <= 0:
-            raise ValueError("tts.speed must be > 0")
+        _require_bool(self.enabled, "tts.enabled")
+        _require_int(self.workers, "tts.workers")
+        _require_text(self.voice, "tts.voice")
+        _require_number(self.speed, "tts.speed")
 
 
 @dataclass
@@ -121,16 +129,12 @@ class ImagesConfig:
     height: int = 720
 
     def validate(self) -> None:
-        if self.images_per_scene <= 0:
-            raise ValueError("images.images_per_scene must be > 0")
-        if self.workers <= 0:
-            raise ValueError("images.workers must be > 0")
-        if self.max_images <= 0:
-            raise ValueError("images.max_images must be > 0")
-        if self.width <= 0:
-            raise ValueError("images.width must be > 0")
-        if self.height <= 0:
-            raise ValueError("images.height must be > 0")
+        _require_bool(self.enabled, "images.enabled")
+        _require_int(self.images_per_scene, "images.images_per_scene")
+        _require_int(self.workers, "images.workers")
+        _require_int(self.max_images, "images.max_images")
+        _require_int(self.width, "images.width")
+        _require_int(self.height, "images.height")
 
 
 @dataclass
@@ -141,12 +145,10 @@ class VideoConfig:
     max_duration_sec: int = 600
 
     def validate(self) -> None:
-        if self.fps <= 0:
-            raise ValueError("video.fps must be > 0")
-        if self.max_duration_sec <= 0:
-            raise ValueError("video.max_duration_sec must be > 0")
-        if not self.format:
-            raise ValueError("video.format must not be empty")
+        _require_bool(self.enabled, "video.enabled")
+        _require_int(self.fps, "video.fps")
+        _require_int(self.max_duration_sec, "video.max_duration_sec")
+        _require_text(self.format, "video.format")
 
 
 @dataclass
@@ -156,10 +158,9 @@ class ShortsConfig:
     duration_sec: int = 30
 
     def validate(self) -> None:
-        if self.count < 0:
-            raise ValueError("shorts.count must be >= 0")
-        if self.duration_sec <= 0:
-            raise ValueError("shorts.duration_sec must be > 0")
+        _require_bool(self.enabled, "shorts.enabled")
+        _require_int(self.count, "shorts.count", allow_zero=True)
+        _require_int(self.duration_sec, "shorts.duration_sec")
 
 
 @dataclass
@@ -167,7 +168,7 @@ class MetadataConfig:
     enabled: bool = True
 
     def validate(self) -> None:
-        pass
+        _require_bool(self.enabled, "metadata.enabled")
 
 
 @dataclass
@@ -178,17 +179,16 @@ class PipelineConfig:
     fail_fast: bool = True
 
     def validate(self) -> None:
-        if self.retry_count <= 0:
-            raise ValueError("pipeline.retry_count must be > 0")
-        if self.step_timeout_sec <= 0:
-            raise ValueError("pipeline.step_timeout_sec must be > 0")
+        _require_bool(self.show_progress, "pipeline.show_progress")
+        _require_int(self.retry_count, "pipeline.retry_count")
+        _require_int(self.step_timeout_sec, "pipeline.step_timeout_sec")
+        _require_bool(self.fail_fast, "pipeline.fail_fast")
 
 
 
 @dataclass
 class GenerationConfig:
     script: ScriptConfig = field(default_factory=ScriptConfig)
-    text: TextConfig = field(default_factory=TextConfig)
     tts: TTSConfig = field(default_factory=TTSConfig)
     images: ImagesConfig = field(default_factory=ImagesConfig)
     video: VideoConfig = field(default_factory=VideoConfig)
@@ -198,7 +198,6 @@ class GenerationConfig:
 
     def validate(self) -> None:
         self.script.validate()
-        self.text.validate()
         self.tts.validate()
         self.images.validate()
         self.video.validate()
@@ -208,15 +207,85 @@ class GenerationConfig:
 
     @classmethod
     def from_dict(cls, data: dict) -> "GenerationConfig":
+        if not isinstance(data, dict):
+            raise ValueError("Generation config must be a mapping")
+
+        if "text" in data:
+            raise ValueError(
+                "Legacy config section 'text' is not supported; "
+                "move text provider settings to 'script.generation'"
+            )
+
+        unknown_sections = sorted(set(data) - SUPPORTED_CONFIG_SECTIONS)
+        if unknown_sections:
+            raise ValueError(
+                "Unknown generation config sections: "
+                + ", ".join(unknown_sections)
+            )
+
         config = cls(
             script=ScriptConfig.from_dict(data.get("script", {})),
-            text=TextConfig(**data.get("text", {})),
-            tts=TTSConfig(**data.get("tts", {})),
-            images=ImagesConfig(**data.get("images", {})),
-            video=VideoConfig(**data.get("video", {})),
-            shorts=ShortsConfig(**data.get("shorts", {})),
-            metadata=MetadataConfig(**data.get("metadata", {})),
-            pipeline=PipelineConfig(**data.get("pipeline", {})),
+            tts=_build_section(TTSConfig, data.get("tts", {}), "tts"),
+            images=_build_section(ImagesConfig, data.get("images", {}), "images"),
+            video=_build_section(VideoConfig, data.get("video", {}), "video"),
+            shorts=_build_section(ShortsConfig, data.get("shorts", {}), "shorts"),
+            metadata=_build_section(
+                MetadataConfig,
+                data.get("metadata", {}),
+                "metadata",
+            ),
+            pipeline=_build_section(
+                PipelineConfig,
+                data.get("pipeline", {}),
+                "pipeline",
+            ),
         )
         config.validate()
         return config
+
+
+def _require_mapping(value: object, label: str) -> dict:
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError(f"{label} must be a mapping")
+    return value
+
+
+def _reject_unknown_fields(data: dict, config_type: type, label: str) -> None:
+    allowed = {item.name for item in fields(config_type)}
+    unknown = sorted(set(data) - allowed)
+    if unknown:
+        raise ValueError(f"Unknown {label} fields: {', '.join(unknown)}")
+
+
+def _build_section(config_type: type, value: object, label: str):
+    data = _require_mapping(value, label)
+    _reject_unknown_fields(data, config_type, label)
+    return config_type(**data)
+
+
+def _require_bool(value: object, label: str) -> None:
+    if not isinstance(value, bool):
+        raise ValueError(f"{label} must be a boolean")
+
+
+def _require_int(value: object, label: str, *, allow_zero: bool = False) -> None:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{label} must be an integer")
+    if value < 0 or (value == 0 and not allow_zero):
+        operator = ">= 0" if allow_zero else "> 0"
+        raise ValueError(f"{label} must be {operator}")
+
+
+def _require_number(value: object, label: str, *, allow_zero: bool = False) -> None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{label} must be a number")
+    if value < 0 or (value == 0 and not allow_zero):
+        operator = ">= 0" if allow_zero else "> 0"
+        raise ValueError(f"{label} must be {operator}")
+
+
+def _require_text(value: object, label: str) -> None:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{label} must be a non-empty string")

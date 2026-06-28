@@ -1,7 +1,9 @@
 from dataclasses import asdict
 
 from core.application.config.generation_config_loader import load_generation_config
+from core.application.topic.validation import resolve_topic_path
 from core.infrastructure.storage.paths import DATA_DIR
+from exceptions.validation import ValidationError
 
 
 def get_effective_config(topic: str) -> dict:
@@ -14,10 +16,10 @@ def get_effective_config(topic: str) -> dict:
     - optional app.local.yaml
     - topic config.yaml
     """
-    topic_dir = DATA_DIR / topic
+    topic_dir = resolve_topic_path(DATA_DIR, topic)
 
     if not topic_dir.exists():
-        raise ValueError(f"Topic data directory does not exist: {topic_dir}")
+        raise ValidationError(f"Topic data directory does not exist: {topic_dir}")
 
     config = load_generation_config(topic_dir)
 
