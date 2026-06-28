@@ -1,17 +1,14 @@
 from __future__ import annotations
 
-import re
 import shutil
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
+from core.application.topic.validation import validate_topic_id
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.lock_store import load_locks
-from core.infrastructure.storage.paths import OUTPUT_DIR
+from core.infrastructure.storage.paths import OUTPUT_DIR, ensure_within_root
 from exceptions.validation import ValidationError
-
-TOPIC_NAME_RE = re.compile(r"^[A-Za-z0-9_-]+$")
-
 
 def new_delete_result(topic: str, action: str, dry_run: bool) -> dict[str, Any]:
     return {
@@ -47,19 +44,7 @@ def add_skipped(result: dict[str, Any], path: Path | str, reason: str) -> None:
 
 
 def validate_topic_name(topic: str) -> str:
-    if topic is None:
-        raise ValidationError("Topic name is missing")
-
-    topic_name = str(topic).strip()
-    if not topic_name:
-        raise ValidationError("Topic name is empty")
-
-    if not TOPIC_NAME_RE.fullmatch(topic_name):
-        raise ValidationError(
-            "Invalid topic name. Use only letters, digits, underscore, and hyphen."
-        )
-
-    return topic_name
+    return validate_topic_id(topic)
 
 
 def validate_relative_output_path(path: str) -> str:
@@ -91,18 +76,6 @@ def validate_relative_output_path(path: str) -> str:
         raise ValidationError("Artifact path must not contain '..'")
 
     return posix_path.as_posix()
-
-
-def ensure_within_root(path: Path, root: Path) -> Path:
-    root_resolved = root.resolve(strict=False)
-    path_resolved = path.resolve(strict=False)
-
-    try:
-        path_resolved.relative_to(root_resolved)
-    except ValueError as exc:
-        raise ValidationError(f"Refusing to delete outside allowed root: {path}") from exc
-
-    return path
 
 
 def remove_file_or_dir(path: Path) -> bool:

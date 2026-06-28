@@ -2,27 +2,22 @@ from pathlib import Path
 import shutil
 
 from exceptions.validation import ValidationError
-from core.infrastructure.storage.paths import OUTPUT_DIR
+from core.application.topic.validation import validate_topic_id
+from core.infrastructure.storage.paths import OUTPUT_DIR, ensure_within_root
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.lock_store import is_step_locked, is_artifact_locked,load_locks
+from core.pipeline.artifacts import STEP_ARTIFACT_TARGETS
 
 
 STEP_CLEAN_TARGETS = {
-    "fact_check": ["facts.yaml"],
-    "generate_outline": ["outline.json", "text_generation/outline_candidates", "text_generation/outline_selected.json"],
-    "generate_scenes": ["scenes.json", "text_generation/scene_plan_candidates", "text_generation/scenes_selected.json"],
-    "generate_scene_scripts": ["scene_scripts.json", "text_generation/scene_script_candidates", "text_generation/scene_scripts_selected.json"],
-    "assemble_script": ["script.txt"],
-    "generate_text": ["script.txt"],
-    "validate_script": ["script_validation.json"],
-    "fact_check_script": ["claims.json", "script_fact_report.json"],
-    "tts_generate": ["audio.mp3"],
-    "generate_images": ["images"],
-    "generate_video": ["video.mp4"],
-    "generate_shorts": ["shorts"],
-    "generate_metadata": ["metadata.json"],
-    "generate_markdown": ["content.md"],
-    "generate_pdf": ["output.pdf"],}
+    step: list(targets)
+    for step, targets in STEP_ARTIFACT_TARGETS.items()
+}
+
+
+def topic_output_dir(topic: str) -> Path:
+    topic = validate_topic_id(topic)
+    return ensure_within_root(OUTPUT_DIR / topic, OUTPUT_DIR)
 
 
 def remove_path(topic:str,path: Path) -> dict:
@@ -36,17 +31,18 @@ def remove_path(topic:str,path: Path) -> dict:
         "removed_any": False,
         "fully_removed": False,}
 
+    topic_dir = topic_output_dir(topic)
+    path = ensure_within_root(path, topic_dir)
+
     if not path.exists():
         return result
-
-    topic_dir = OUTPUT_DIR / topic
 
     # if file just check lock
     if path.is_file():
         rel = path.relative_to(topic_dir).as_posix()
 
         if is_artifact_locked(topic, rel):
-            log(f"🔒 Skipping locked file: {rel}")
+            log(f"[LOCKED] Skipping locked file: {rel}")
             return result
 
         path.unlink()
@@ -60,10 +56,10 @@ def remove_path(topic:str,path: Path) -> dict:
         if not file.is_file():
             continue
 
-        rel = file.relative_to(OUTPUT_DIR / topic).as_posix()
+        rel = file.relative_to(topic_dir).as_posix()
 
         if is_artifact_locked(topic, rel):
-            log(f"🔒 Skipping locked file inside dir: {rel}")
+            log(f"[LOCKED] Skipping locked file inside dir: {rel}")
             continue
 
         file.unlink()
@@ -103,17 +99,18 @@ def clean_topic_output(topic: str,force: bool= False) -> None:
 
      """
 
-    topic_dir = OUTPUT_DIR / topic
+    topic = validate_topic_id(topic)
+    topic_dir = topic_output_dir(topic)
 
     if not topic_dir.exists():
-        log(f"⚠ Nothing to clean for topic: {topic}")
+        log(f"[WARN] Nothing to clean for topic: {topic}")
         return
 
     locks = load_locks(topic)
 
     if not force:
         if locks["topic"]:
-            log(f"🔒 Topic '{topic}' is locked → skip full clean")
+            log(f"[LOCKED] Topic '{topic}' is locked -> skip full clean")
             return
 
         if locks["steps"] or locks["artifacts"]:
@@ -127,7 +124,7 @@ def clean_topic_output(topic: str,force: bool= False) -> None:
             return
 
     shutil.rmtree(topic_dir)
-    log(f"🧹 Cleaned full output for topic: {topic}")
+    log(f"[CLEAN] Cleaned full output for topic: {topic}")
 
 
 def clean_step_output(topic: str, step_name: str) -> None:
@@ -136,8 +133,10 @@ def clean_step_output(topic: str, step_name: str) -> None:
     Respects both step-level and artifact-level locks.
     """
 
+    topic = validate_topic_id(topic)
+
     if is_step_locked(topic, step_name):
-        log(f"🔒 Step '{step_name}' is locked for topic '{topic}'")
+        log(f"[LOCKED] Step '{step_name}' is locked for topic '{topic}'")
         return
 
 
@@ -146,10 +145,10 @@ def clean_step_output(topic: str, step_name: str) -> None:
         raise ValidationError(
             f"Unknown step '{step_name}'. Allowed: {allowed}")
 
-    topic_dir = OUTPUT_DIR / topic
+    topic_dir = topic_output_dir(topic)
 
     if not topic_dir.exists():
-        log(f"⚠ Output directory does not exist for topic: {topic}")
+        log(f"[WARN] Output directory does not exist for topic: {topic}")
         return
 
     removed_any = False
@@ -160,7 +159,7 @@ def clean_step_output(topic: str, step_name: str) -> None:
         rel_path = Path(relative_name).as_posix()
 
         if is_artifact_locked(topic, rel_path):
-            log(f"🔒 Artifact locked, skipping: {rel_path}")
+            log(f"[LOCKED] Artifact locked, skipping: {rel_path}")
             continue
 
         removed = remove_path(topic,target)
@@ -169,11 +168,11 @@ def clean_step_output(topic: str, step_name: str) -> None:
             removed_any = True
 
             if removed["fully_removed"]:
-                log(f"🗑 Removed fully: {target}")
+                log(f"[DELETE] Removed fully: {target}")
             else:
-                log(f"🧹 Removed partially (locked files preserved): {target}")
+                log(f"[CLEAN] Removed partially (locked files preserved): {target}")
 
     if not removed_any:
-        log(f"⚠ Nothing to clean for step '{step_name}' in topic '{topic}'")
+        log(f"[WARN] Nothing to clean for step '{step_name}' in topic '{topic}'")
     else:
-        log(f"🧹 Cleaned step '{step_name}' for topic '{topic}'")
+        log(f"[CLEAN] Cleaned step '{step_name}' for topic '{topic}'")

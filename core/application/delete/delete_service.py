@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from core.application.delete.delete_targets import (
@@ -19,11 +18,10 @@ from core.application.delete.safe_delete import (
     validate_topic_name,
 )
 from core.infrastructure.logging.logger import log
-from core.infrastructure.storage.paths import DATA_DIR, OUTPUT_DIR, TOPICS_FILE
+from core.infrastructure.storage.paths import DATA_DIR, OUTPUT_DIR
 from core.infrastructure.storage.lock_store import is_step_locked, load_locks
+from core.infrastructure.storage.topic_registry import load_registry, save_registry
 from exceptions.validation import ValidationError
-
-REGISTRY_KEY_RE = re.compile(r"^(['\"]?)(?P<key>[A-Za-z0-9_-]+)\1:\s*(?:#.*)?$")
 
 
 def delete_topic_full(
@@ -205,53 +203,21 @@ def delete_registry_entry(
     dry_run: bool,
 ) -> None:
     registry_record = f"topics.yaml:{topic}"
-
-    if not TOPICS_FILE.exists():
+    topics = load_registry()
+    if topic not in topics:
         add_skipped(result, registry_record, "missing")
         return
-
-    lines = TOPICS_FILE.read_text(encoding="utf-8").splitlines(keepends=True)
-    start = find_registry_entry_start(lines, topic)
-
-    if start is None:
-        add_skipped(result, registry_record, "missing")
-        return
-
-    end = find_next_registry_entry_start(lines, start + 1)
     result["deleted"].append({"path": registry_record, "type": "registry_entry"})
     log(f"DRY-RUN delete: {registry_record}" if dry_run else f"Deleted: {registry_record}")
-
     if dry_run:
         return
-
-    updated = lines[:start] + lines[end:]
-    TOPICS_FILE.write_text("".join(updated), encoding="utf-8")
+    del topics[topic]
+    save_registry(topics)
 
 
 def has_locks(topic: str) -> bool:
     locks = load_locks(topic)
     return bool(locks.get("topic") or locks.get("steps") or locks.get("artifacts"))
-
-
-def find_registry_entry_start(lines: list[str], topic: str) -> int | None:
-    for index, line in enumerate(lines):
-        match = REGISTRY_KEY_RE.match(line.rstrip("\r\n"))
-        if match and match.group("key") == topic:
-            return index
-
-    return None
-
-
-def find_next_registry_entry_start(lines: list[str], start: int) -> int:
-    for index in range(start, len(lines)):
-        line = lines[index]
-        if line[:1].isspace():
-            continue
-
-        if REGISTRY_KEY_RE.match(line.rstrip("\r\n")):
-            return index
-
-    return len(lines)
 
 
 __all__ = [
