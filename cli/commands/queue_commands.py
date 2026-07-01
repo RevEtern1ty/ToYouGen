@@ -1,6 +1,12 @@
 from core.infrastructure.logging.logger import log
 from core.pipeline.pipeline import run
-from core.service.queue_service import add_to_queue, clear_queue, list_queue, pop_next
+from core.service.queue_service import (
+    add_to_queue,
+    clear_queue,
+    list_queue,
+    peek_next,
+    pop_next,
+)
 
 
 def handle_queue(args) -> int:
@@ -19,32 +25,33 @@ def handle_queue(args) -> int:
 
     if args.queue_cmd == "run":
 
-        topic = pop_next()
+        topic = peek_next()
 
         if not topic:
-            log("📭 Queue is empty")
-            log("👉 Add topics:")
+            log("[QUEUE] Queue is empty")
+            log("[QUEUE] Add topics:")
             log("   python -m cli.main queue add <topic>")
-            log("👉 Or run cluster:")
+            log("[QUEUE] Or run cluster:")
             log("   python -m cli.main run --cluster <name>")
             return 0
 
         while topic:
-            log(f"▶ Running from queue: {topic}")
+            log(f"[RUN] Running from queue: {topic}")
 
             pr = run(
                 topic=topic,
-                mock=False,
+                mock=args.mock,
                 fail_fast=True,
-                product="video",)
+                product=args.product,)
 
-            if not pr.is_success():
-                log(f"❌ Failed: {topic}")
+            if not pr.is_success() or not pr.steps:
+                log(f"[ERROR] Failed: {topic}")
                 return 2
 
-            topic = pop_next()
+            pop_next(expected_topic=topic)
+            topic = peek_next()
 
-        log("✅ Queue finished")
+        log("[OK] Queue finished")
         return 0
 
     log("Unknown queue command")

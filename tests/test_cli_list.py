@@ -5,7 +5,7 @@ import sys
 def test_cli_list_outputs_topics(capsys, temp_topics_file, monkeypatch):
     register_topic("test", title="Test Topic", status="approved")
 
-    monkeypatch.setattr(sys, "argv", ["prog", "--list"])
+    monkeypatch.setattr(sys, "argv", ["prog", "list"])
 
     try:
         main()

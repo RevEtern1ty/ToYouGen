@@ -12,31 +12,25 @@ from core.application.delete import (
     delete_topic_full,
     delete_topic_output,
 )
-from core.application.topic.delete_topic import delete_topic
 from core.infrastructure.logging.logger import log
 
 
 def handle_delete(delete_args: list[str]) -> int:
     if not delete_args:
         log("Delete target is required.")
-        log("Legacy: python -m cli.main delete <topic>")
         log("Explicit: python -m cli.main delete topic <topic> --yes")
         return 2
 
     target = delete_args[0]
 
-    # Preserve legacy delete behavior for existing scripts.
     if target not in {"topic", "data", "output", "artifact", "step", "locks", "result"}:
-        if len(delete_args) != 1:
-            log("Legacy delete accepts only one topic argument.")
-            return 2
-
-        delete_topic(target)
-        return 0
+        log("Legacy delete <topic> is disabled.")
+        log(f"Use: python -m cli.main delete topic {target} --yes")
+        return 2
 
     if len(delete_args) == 1:
-        delete_topic(target)
-        return 0
+        log(f"Delete target '{target}' requires additional arguments.")
+        return 2
 
     if target == "topic":
         parser = build_delete_action_parser("delete topic")

@@ -1,6 +1,8 @@
 import argparse
 
+from core.domain.statuses import ALLOWED_STATUSES
 from core.infrastructure.logging.logger import log
+from core.pipeline.registry.products import DEFAULT_PRODUCT, SUPPORTED_PRODUCTS
 
 
 class DeleteArgsError(Exception):
@@ -67,7 +69,16 @@ def build_parser() -> argparse.ArgumentParser:
     update_parser.add_argument("--step", required=True)
 
     update_parser.add_argument("--mock", action="store_true")
-    update_parser.add_argument("--fail-fast", action="store_true")
+    update_parser.add_argument(
+        "--fail-fast",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+    )
+    update_parser.add_argument(
+        "--product",
+        default=DEFAULT_PRODUCT,
+        choices=SUPPORTED_PRODUCTS,
+    )
 
     update_file_parser = sub.add_parser(
         "update-file",
@@ -76,6 +87,11 @@ def build_parser() -> argparse.ArgumentParser:
     update_file_parser.add_argument("topic", type=str)
     update_file_parser.add_argument("--file", required=True, help="Artifact name (e.g. script.txt)")
     update_file_parser.add_argument("--mock", action="store_true")
+    update_file_parser.add_argument(
+        "--product",
+        default=DEFAULT_PRODUCT,
+        choices=SUPPORTED_PRODUCTS,
+    )
 
     # CLEAN
     clean_parser = sub.add_parser("clean", help="Clean topic output or step artifacts")
@@ -93,6 +109,11 @@ def build_parser() -> argparse.ArgumentParser:
     # INSPECT
     inspect_parser = sub.add_parser("inspect", help="Inspect topic before run")
     inspect_parser.add_argument("topic")
+    inspect_parser.add_argument(
+        "--product",
+        default=DEFAULT_PRODUCT,
+        choices=SUPPORTED_PRODUCTS,
+    )
 
     # QUEUE
     queue_parser = sub.add_parser("queue", help="Manage queue")
@@ -102,12 +123,19 @@ def build_parser() -> argparse.ArgumentParser:
     queue_add.add_argument("topic")
 
     queue_sub.add_parser("list")
-    queue_sub.add_parser("run")
+    queue_run = queue_sub.add_parser("run")
+    queue_run.add_argument("--mock", action="store_true")
+    queue_run.add_argument(
+        "--product",
+        default=DEFAULT_PRODUCT,
+        choices=SUPPORTED_PRODUCTS,
+    )
     queue_sub.add_parser("clear")
 
     # HEALTH
     health_parser = sub.add_parser("health", help="Check topic health")
     health_parser.add_argument("topic")
+    health_parser.add_argument("--product", choices=SUPPORTED_PRODUCTS)
 
     # DELETE
     delete_parser = sub.add_parser("delete", help="Delete topic data, output, or artifacts")
@@ -117,12 +145,22 @@ def build_parser() -> argparse.ArgumentParser:
     status_parser = sub.add_parser("status", help="Show topic status")
     status_parser.add_argument("topic")
 
+    set_status_parser = sub.add_parser(
+        "set-status",
+        help="Set topic lifecycle status",
+    )
+    set_status_parser.add_argument("topic")
+    set_status_parser.add_argument("status", choices=sorted(ALLOWED_STATUSES))
+
     # CONFIG
     config_parser = sub.add_parser("config", help="Show effective config for topic")
     config_parser.add_argument("topic")
 
     # LIST
     sub.add_parser("list", help="List available topics")
+
+    # DOCTOR
+    sub.add_parser("doctor", help="Check Python environment and dependencies")
 
     # INIT
     init_parser = sub.add_parser("init", help="Create new topic")
@@ -141,7 +179,15 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--cluster")
     run_parser.add_argument("--dry-run", action="store_true")
     run_parser.add_argument("--mock", action="store_true")
-    run_parser.add_argument("--fail-fast", action="store_true")
-    run_parser.add_argument("--product", default="video", choices=["video", "etsy", "all"])
+    run_parser.add_argument(
+        "--fail-fast",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+    )
+    run_parser.add_argument(
+        "--product",
+        default=DEFAULT_PRODUCT,
+        choices=SUPPORTED_PRODUCTS,
+    )
 
     return parser
