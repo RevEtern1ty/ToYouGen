@@ -29,19 +29,7 @@ const returnCodeTextEl = document.getElementById("returnCodeText");
 const durationTextEl = document.getElementById("durationText");
 const logsEl = document.getElementById("logs");
 
-const deleteSteps = [
-  "fact_check",
-  "generate_text",
-  "validate_script",
-  "fact_check_script",
-  "tts_generate",
-  "generate_images",
-  "generate_video",
-  "generate_shorts",
-  "generate_metadata",
-  "generate_markdown",
-  "generate_pdf"
-];
+let deleteSteps = [];
 
 let activeTopic = null;
 let topics = [];
@@ -150,11 +138,60 @@ function logsSnapshot() {
 function renderDeleteSteps() {
   deleteStepSelect.innerHTML = "";
 
+  if (!deleteSteps.length) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "No steps available";
+    option.disabled = true;
+    deleteStepSelect.appendChild(option);
+    return;
+  }
+
   for (const step of deleteSteps) {
     const option = document.createElement("option");
     option.value = step;
     option.textContent = step;
     deleteStepSelect.appendChild(option);
+  }
+}
+
+function renderProductOptions(products) {
+  if (!Array.isArray(products) || !products.length) {
+    return;
+  }
+
+  const previousValue = productSelect.value;
+  productSelect.innerHTML = "";
+
+  for (const product of products) {
+    const option = document.createElement("option");
+    option.value = product;
+    option.textContent = product;
+    productSelect.appendChild(option);
+  }
+
+  if (products.includes(previousValue)) {
+    productSelect.value = previousValue;
+  }
+}
+
+async function loadContract() {
+  try {
+    const response = await fetch("/api/contract");
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Could not load UI contract.");
+    }
+
+    renderProductOptions(data.products);
+    deleteSteps = Array.isArray(data.delete_steps) ? data.delete_steps : [];
+    renderDeleteSteps();
+    return true;
+  } catch (error) {
+    setLogs(`Could not load UI contract:\n${error}`);
+    setStatus("error");
+    return false;
   }
 }
 
@@ -428,8 +465,11 @@ for (const button of topicActionButtons) {
       return;
     }
 
+    const payload = action === "delete"
+      ? { action: "delete_explicit", target: "topic", topic, yes: true }
+      : { action, topic };
     const result = await runUiCommand(
-      { action, topic },
+      payload,
       { refreshTopics: action === "delete" }
     );
 
@@ -513,4 +553,5 @@ copyLogsButton.addEventListener("click", async () => {
 
 renderDeleteSteps();
 updateControls();
+loadContract();
 loadTopics();

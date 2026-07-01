@@ -11,7 +11,7 @@ class RunPanel(ttk.LabelFrame):
         super().__init__(master, text="Run")
         self.topic_var = topic_var
         self.run_command = run_command
-        self.product_var = tk.StringVar(value="video")
+        self.product_var = tk.StringVar(value=commands.DEFAULT_PRODUCT)
 
         ttk.Label(self, text="Product").grid(row=0, column=0, sticky="w", padx=8, pady=(8, 4))
         ttk.Combobox(

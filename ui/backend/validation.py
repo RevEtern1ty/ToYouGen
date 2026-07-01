@@ -2,28 +2,21 @@ from __future__ import annotations
 
 import re
 
+from core.pipeline.registry.step_registry import (
+    pipeline_producer_step_names,
+    supported_pipeline_products,
+)
+
 
 RUN_MODE_FLAGS = {
     "dry-run": ["--dry-run", "--mock"],
     "mock": ["--mock"],
     "resume-auto": ["--resume-from", "auto", "--mock"],
 }
-PRODUCTS = ("video", "etsy", "all")
-TOPIC_ACTIONS = ("list", "init", "delete", "status", "health", "config")
+PRODUCTS = supported_pipeline_products()
+TOPIC_ACTIONS = ("list", "init", "status", "health", "config")
 DELETE_TARGETS = ("topic", "data", "output", "artifact", "step", "locks", "result")
-DELETE_STEPS = (
-    "fact_check",
-    "generate_text",
-    "validate_script",
-    "fact_check_script",
-    "tts_generate",
-    "generate_images",
-    "generate_video",
-    "generate_shorts",
-    "generate_metadata",
-    "generate_markdown",
-    "generate_pdf",
-)
+DELETE_STEPS = pipeline_producer_step_names()
 TOPIC_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
 DRIVE_PATTERN = re.compile(r"^[A-Za-z]:")
 

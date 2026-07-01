@@ -1,10 +1,22 @@
-from pathlib import Path
-
-from core.infrastructure.storage.paths import OUTPUT_DIR
+from core.application.pipeline_operation.health_pipeline import (
+    analyze_artifacts,
+    build_steps,
+)
+from core.application.topic.validation import resolve_topic_path, validate_topic_id
+from core.infrastructure.storage.paths import DATA_DIR, OUTPUT_DIR
 from core.infrastructure.storage.topic_registry import list_topics
+from core.pipeline.artifacts import (
+    SCRIPT_FACT_REPORT_PATH,
+    SCRIPT_PATH,
+)
 from core.pipeline.artifacts.artifact_discovery import discover_artifacts
 from core.pipeline.planning.plan import build_pipeline_plan
+from core.pipeline.result import read_pipeline_product
 from core.application.config.generation_config_loader import load_generation_config
+from core.production.content.script_fact_check.report_writer import (
+    read_fact_report_summary,
+)
+from exceptions.validation import ValidationError
 
 
 def get_topic_status(topic: str) -> dict:
@@ -12,74 +24,44 @@ def get_topic_status(topic: str) -> dict:
     Build structured status for a topic.
     """
 
-    topic_dir = OUTPUT_DIR / topic
+    topic = validate_topic_id(topic)
 
     topics = list_topics()
     entry = topics.get(topic)
 
     if not entry:
-        raise ValueError(f"Topic not found: {topic}")
+        raise ValidationError(f"Topic not found: {topic}")
+
+    topic_dir = resolve_topic_path(OUTPUT_DIR, topic)
 
     artifacts = discover_artifacts(topic_dir)
+    product = read_pipeline_product(topic_dir)
+
+    analyzed = analyze_artifacts(topic_dir)
 
     # --- PLAN ---
     plan = None
-    script_path = artifacts.get("script_path")
+    script_path = artifacts.get(SCRIPT_PATH)
 
     if script_path:
-        config = load_generation_config(topic_dir)
-        plan = build_pipeline_plan(script_path, config)
+        config = load_generation_config(resolve_topic_path(DATA_DIR, topic))
+        plan = build_pipeline_plan(
+            script_path,
+            config,
+            product=product,
+            scene_count=analyzed["scene_count"] or None,
+        )
 
     # --- STEPS ---
-    steps = []
-
-    # structured text
-    steps.append({
-        "name": "generate_outline",
-        "status": "done" if "outline_path" in artifacts else "missing",})
-
-    steps.append({
-        "name": "generate_scenes",
-        "status": "done" if "scenes_path" in artifacts else "missing",})
-
-    steps.append({
-        "name": "generate_scene_scripts",
-        "status": "done" if "scene_scripts_path" in artifacts else "missing",})
-
-    steps.append({
-        "name": "assemble_script",
-        "status": "done" if "script_path" in artifacts else "missing",})
-
-    # tts
-    steps.append({
-        "name": "tts_generate",
-        "status": "done" if "audio_path" in artifacts else "missing",})
-
-    # images
-    if "images_dir" in artifacts:
-        images_dir = Path(artifacts["images_dir"])
-        generated = len(list(images_dir.glob("*.png")))
-
-        total = plan["total_images"] if plan else None
-
-        steps.append({
-            "name": "generate_images",
-            "status": "done" if total and generated >= total else "partial",
-            "generated": generated,
-            "total": total,})
-    else:
-        steps.append({
-            "name": "generate_images",
-            "status": "missing",})
-
-    # video
-    steps.append({
-        "name": "generate_video",
-        "status": "done" if "video_path" in artifacts else "missing",})
+    steps = build_steps(analyzed, plan, product)
 
     return {
         "topic": topic,
         "status": entry.status,
+        "product": product,
         "artifacts": artifacts,
+        "fact_check": read_fact_report_summary(
+            artifacts.get(SCRIPT_FACT_REPORT_PATH)
+        ),
         "plan": plan,
         "steps": steps,}

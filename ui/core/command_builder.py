@@ -3,19 +3,16 @@ from __future__ import annotations
 import sys
 from dataclasses import dataclass
 
-
-PRODUCTS = ("video", "etsy", "all")
-STEPS = (
-    "fact_check",
-    "generate_text",
-    "tts_generate",
-    "generate_images",
-    "generate_video",
-    "generate_shorts",
-    "generate_metadata",
-    "generate_markdown",
-    "generate_pdf",
+from core.pipeline.artifacts.artifacts import ALL_ARTIFACT_KEYS
+from core.pipeline.registry.step_registry import (
+    pipeline_producer_step_names,
+    supported_pipeline_products,
 )
+from core.pipeline.registry.products import DEFAULT_PRODUCT
+
+PRODUCTS = supported_pipeline_products()
+STEPS = pipeline_producer_step_names()
+ARTIFACTS = tuple(ALL_ARTIFACT_KEYS)
 
 
 @dataclass(frozen=True)
@@ -54,11 +51,23 @@ def topic_init(topic: str) -> CliCommand:
 
 
 def topic_delete(topic: str) -> CliCommand:
-    return CliCommand([*base_command(), "delete", require_value(topic, "Topic")])
+    return CliCommand(
+        [
+            *base_command(),
+            "delete",
+            "topic",
+            require_value(topic, "Topic"),
+            "--yes",
+        ]
+    )
 
 
 def topic_list() -> CliCommand:
     return CliCommand([*base_command(), "list"])
+
+
+def environment_doctor() -> CliCommand:
+    return CliCommand([*base_command(), "doctor"])
 
 
 def topic_status(topic: str) -> CliCommand:
@@ -115,6 +124,7 @@ def unlock_step(topic: str, step: str) -> CliCommand:
 
 
 def lock_artifact(topic: str, artifact: str) -> CliCommand:
+    artifact = require_choice(artifact, ARTIFACTS, "Artifact")
     return CliCommand(
         [
             *base_command(),
@@ -127,6 +137,7 @@ def lock_artifact(topic: str, artifact: str) -> CliCommand:
 
 
 def unlock_artifact(topic: str, artifact: str) -> CliCommand:
+    artifact = require_choice(artifact, ARTIFACTS, "Artifact")
     return CliCommand(
         [
             *base_command(),
@@ -146,12 +157,33 @@ def show_config(topic: str) -> CliCommand:
     return CliCommand([*base_command(), "config", require_value(topic, "Topic")])
 
 
-def update_step(topic: str, step: str) -> CliCommand:
+def update_step(
+    topic: str,
+    step: str,
+    product: str = DEFAULT_PRODUCT,
+) -> CliCommand:
     step = require_choice(step, STEPS, "Step")
-    return CliCommand([*base_command(), "update", require_value(topic, "Topic"), "--step", step, "--mock"])
+    product = require_choice(product, PRODUCTS, "Product")
+    return CliCommand(
+        [
+            *base_command(),
+            "update",
+            require_value(topic, "Topic"),
+            "--step",
+            step,
+            "--mock",
+            "--product",
+            product,
+        ]
+    )
 
 
-def update_file(topic: str, file_name: str) -> CliCommand:
+def update_file(
+    topic: str,
+    file_name: str,
+    product: str = DEFAULT_PRODUCT,
+) -> CliCommand:
+    product = require_choice(product, PRODUCTS, "Product")
     return CliCommand(
         [
             *base_command(),
@@ -160,5 +192,7 @@ def update_file(topic: str, file_name: str) -> CliCommand:
             "--file",
             require_value(file_name, "File"),
             "--mock",
+            "--product",
+            product,
         ]
     )

@@ -10,6 +10,7 @@ from ui.backend.command_builder import (
     build_run_command,
     build_topic_command,
 )
+from ui.backend.contract import build_ui_contract
 from ui.backend.command_runner import run_command
 from ui.backend.response import error_response, json_response, text_response
 from ui.backend.topics_reader import load_topics
@@ -36,6 +37,10 @@ class UIHandler(BaseHTTPRequestHandler):
 
         if path == "/api/topics":
             json_response(self, {"topics": load_topics()})
+            return
+
+        if path == "/api/contract":
+            json_response(self, build_ui_contract())
             return
 
         error_response(self, "Not found", status=404)

@@ -13,7 +13,7 @@ class ConfigPanel(ttk.LabelFrame):
         self.run_command = run_command
         self.show_message = show_message
         self.step_var = tk.StringVar(value=commands.STEPS[0])
-        self.artifact_var = tk.StringVar()
+        self.artifact_var = tk.StringVar(value=commands.ARTIFACTS[0])
         self.file_var = tk.StringVar(value="script.txt")
 
         ttk.Label(self, text="Step").grid(row=0, column=0, sticky="w", padx=8, pady=(8, 4))
@@ -30,7 +30,12 @@ class ConfigPanel(ttk.LabelFrame):
         self.add_button("Unlock Step", 2, 3, lambda: commands.unlock_step(self.topic_var.get(), self.step_var.get()))
 
         ttk.Label(self, text="Artifact").grid(row=3, column=0, sticky="w", padx=8, pady=(8, 4))
-        ttk.Entry(self, textvariable=self.artifact_var).grid(row=4, column=0, columnspan=4, sticky="ew", padx=8)
+        ttk.Combobox(
+            self,
+            textvariable=self.artifact_var,
+            values=commands.ARTIFACTS,
+            state="readonly",
+        ).grid(row=4, column=0, columnspan=4, sticky="ew", padx=8)
 
         self.add_button(
             "Lock Artifact",
@@ -47,13 +52,7 @@ class ConfigPanel(ttk.LabelFrame):
         self.add_button("Show Locks", 5, 2, lambda: commands.show_locks(self.topic_var.get()))
 
         self.add_button("Show Config", 6, 0, lambda: commands.show_config(self.topic_var.get()))
-        ttk.Button(self, text="Validate Config", command=self.validate_config_unavailable).grid(
-            row=6,
-            column=1,
-            sticky="ew",
-            padx=4,
-            pady=8,
-        )
+        self.add_button("Doctor", 6, 1, commands.environment_doctor)
         self.add_button("Update Step", 6, 2, lambda: commands.update_step(self.topic_var.get(), self.step_var.get()))
 
         ttk.Label(self, text="Update file").grid(row=7, column=0, sticky="w", padx=8, pady=(8, 4))
@@ -83,6 +82,3 @@ class ConfigPanel(ttk.LabelFrame):
         )
         if confirmed:
             self.run_command(commands.clean_all(topic))
-
-    def validate_config_unavailable(self) -> None:
-        self.show_message("Validate Config is not available because the CLI has no config validate command yet.")
