@@ -1,10 +1,13 @@
-import time
+import hashlib
 import json
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 from core.infrastructure.logging.logger import log
+from core.infrastructure.storage.atomic import atomic_publish_files
 from core.infrastructure.storage.paths import OUTPUT_DIR
+from core.production.content.script_integrity import calculate_file_sha256
 from exceptions.validation import ValidationError
 from exceptions.generation import GenerationError
 
@@ -34,13 +37,14 @@ def run(topic: str,artifacts: dict | None = None, mock: bool = False)-> dict:
     - Writes audio to output/{topic}/audio.mp3
     - Handles mock mode internally
     """
-    log(f"🔊 [TTS] Start audio generation | Topic={topic} | Mock={mock}")
+    log(f"[TTS] Start audio generation | Topic={topic} | Mock={mock}")
 
     artifacts = artifacts or {}
 
-    script_path = artifacts.get("script_path")
-
-    script_path = Path(script_path)
+    script_path_value = artifacts.get("script_path")
+    if not script_path_value:
+        raise ValidationError("script_path artifact missing")
+    script_path = Path(script_path_value)
 
     # Resolve topic output directory
     topic_dir = OUTPUT_DIR / topic
@@ -48,9 +52,6 @@ def run(topic: str,artifacts: dict | None = None, mock: bool = False)-> dict:
     meta_path = topic_dir / "audio.json"
 
     topic_dir.mkdir(parents=True, exist_ok=True)
-
-    if not script_path:
-        raise ValidationError("script_path artifact missing")
 
     # Validate input
     if not script_path.exists():
@@ -63,36 +64,41 @@ def run(topic: str,artifacts: dict | None = None, mock: bool = False)-> dict:
     # Generate audio
     start = time.time()
 
-    if mock:
-        audio_data = b"MOCK_AUDIO_DATA" * 50
-    else:
+    if not mock:
         raise GenerationError("Real TTS generation is not implemented")
+    audio_data = b"MOCK_AUDIO_DATA" * 50
 
     if not audio_data or len(audio_data) < MIN_AUDIO_SIZE_BYTES:
         raise GenerationError("Generated audio is invalid or too small")
 
-    # Save audio
-    audio_path.write_bytes(audio_data)
-
     elapsed = time.time() - start
 
-    # Save metadata
     metadata = {
         "duration_sec": round(elapsed, 2),
         "char_count": len(script_text),
-        "size_bytes": audio_path.stat().st_size,
+        "size_bytes": len(audio_data),
+        "script_sha256": calculate_file_sha256(script_path),
+        "audio_sha256": hashlib.sha256(audio_data).hexdigest(),
         "mock": mock,
         "timestamp": datetime.now(timezone.utc).isoformat(),}
+    metadata_payload = json.dumps(metadata, indent=2, ensure_ascii=False)
+    atomic_publish_files(
+        {
+            audio_path: lambda path: path.write_bytes(audio_data),
+            meta_path: lambda path: path.write_text(
+                metadata_payload,
+                encoding="utf-8",
+            ),
+        }
+    )
 
-    meta_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
-
-    log(f"✅ [TTS] Audio generated | Path={audio_path} | Time={elapsed:.2f}s")
+    log(f"[OK] [TTS] Audio generated | Path={audio_path} | Time={elapsed:.2f}s")
 
     return {
         "script_path": str(script_path),
         "audio_path": str(audio_path),
         "audio_meta_path": str(meta_path),
-        "audio_size_bytes": audio_path.stat().st_size,
+        "audio_size_bytes": len(audio_data),
         "char_count": len(script_text),
         "duration_sec": round(elapsed, 2),
         "mock": mock,}
