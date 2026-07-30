@@ -376,7 +376,7 @@ def test_scene_script_and_final_script_drafts_are_independent(
     assert assembled["draft_preserved"] is True
     final_after_assembly = final_editor.get_final_script(TOPIC_ID)
     assert final_after_assembly.final_script == manual_text
-    assert final_after_assembly.summary.draft_stale is True
+    assert final_after_assembly.summary.approval_stale is True
 
     approved = final_editor.approve_final_script(
         TOPIC_ID,

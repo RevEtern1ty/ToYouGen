@@ -58,8 +58,9 @@ approval pointers stale without deleting or replacing their content.
 
 Assembly creates a new immutable `final_script` revision from non-stale approved
 scene scripts in active scene order. Each script is validated against its scene.
-An existing final-script draft remains untouched and is refreshed as stale.
-Assembly does not approve the new revision.
+An existing final-script draft remains untouched. Assembly does not approve the
+new revision or move the active approval pointer; stale state continues to be
+derived from approved upstream changes.
 
 ## Scene Identity And Deletion
 
