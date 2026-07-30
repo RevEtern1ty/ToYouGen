@@ -41,6 +41,13 @@ def run(
     service = StructuredTextGenerationService(
         mock=mock,
         config=_context_config(context),
+        data_dir=DATA_DIR,
+        output_dir=OUTPUT_DIR,
+        generation_run_id=_context_text(
+            context,
+            "generation_run_id",
+            "run_id",
+        ),
     )
     service.generate_outline(
         topic=topic,
@@ -130,7 +137,9 @@ def _generation_revision_context(
 ) -> dict[str, str | None]:
     config = _context_config(context)
     provider_instance = getattr(service, "provider", None)
-    provider_name = getattr(provider_instance, "name", None)
+    provider_name = getattr(service, "provider_name", None)
+    if not isinstance(provider_name, str) or not provider_name:
+        provider_name = getattr(provider_instance, "name", None)
     if not isinstance(provider_name, str) or not provider_name:
         provider_name = (
             provider_instance.__class__.__name__
@@ -144,15 +153,31 @@ def _generation_revision_context(
         "provider",
     )
     model = _config_value(config, "script", "generation", "model")
+    get_prompt_revision_id = getattr(
+        service,
+        "get_prompt_revision_id",
+        None,
+    )
+    prompt_revision_id = (
+        get_prompt_revision_id()
+        if callable(get_prompt_revision_id)
+        else None
+    )
     return {
-        "generation_run_id": _context_text(
-            context,
-            "generation_run_id",
-            "run_id",
+        "generation_run_id": (
+            getattr(service, "generation_run_id", None)
+            or _context_text(context, "generation_run_id", "run_id")
         ),
-        "prompt_revision_id": _context_text(context, "prompt_revision_id"),
+        "prompt_revision_id": (
+            prompt_revision_id
+            or _context_text(context, "prompt_revision_id")
+        ),
         "provider": provider or provider_name,
-        "model": model or getattr(provider_instance, "model", None),
+        "model": (
+            getattr(service, "model", None)
+            or model
+            or getattr(provider_instance, "model", None)
+        ),
     }
 
 

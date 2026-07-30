@@ -10,6 +10,7 @@ from core.application.topic.validation import resolve_topic_path
 from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import OUTPUT_DIR
+import core.production.content.generate_outline as outline_generation
 from core.production.content.generate_outline import (
     _context_config,
     _generation_revision_context,
@@ -61,6 +62,9 @@ def run(
     service = StructuredTextGenerationService(
         mock=mock,
         config=_context_config(context),
+        data_dir=outline_generation.DATA_DIR,
+        output_dir=OUTPUT_DIR,
+        generation_run_id=context.get("generation_run_id"),
     )
     service.generate_scene_scripts(
         topic=topic,

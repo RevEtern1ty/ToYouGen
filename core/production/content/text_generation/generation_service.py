@@ -1,5 +1,16 @@
 from __future__ import annotations
 
+from pathlib import Path
+from uuid import uuid4
+
+from core.application.prompts import (
+    PromptRenderService,
+    PromptTemplateService,
+)
+from core.domain.prompts import PromptStage, RenderedPrompt
+from core.infrastructure.storage.paths import DATA_DIR
+from core.infrastructure.storage.prompt_store import PromptTemplateStore
+import core.production.content.text_generation.artifact_store as artifact_store
 from core.production.content.text_generation.artifact_store import (
     save_outline_candidate,
     save_prompt,
@@ -26,9 +37,9 @@ from core.production.content.text_generation.models import (
     ScenesDocument,
 )
 from core.production.content.text_generation.prompt_builder import (
-    build_outline_prompt,
-    build_scene_plan_prompt,
-    build_scene_script_prompt,
+    build_outline_prompt_variables,
+    build_scene_plan_prompt_variables,
+    build_scene_script_prompt_variables,
     get_config_value,
 )
 from core.production.content.text_generation.validators import (
@@ -53,11 +64,28 @@ class StructuredTextGenerationService:
         mock: bool = False,
         config: object | None = None,
         provider: TextGenerationProvider | None = None,
+        data_dir: Path | None = None,
+        output_dir: Path | None = None,
+        generation_run_id: str | None = None,
+        prompt_render_service: PromptRenderService | None = None,
     ) -> None:
         self.mock = mock
         self.config = config
         self.mock_engine = MockStructuredTextGenerationEngine()
         self.provider = provider or self._create_provider()
+        self.generation_run_id = generation_run_id or f"run_{uuid4().hex}"
+        self.provider_name = _provider_name(self.provider, config)
+        self.model = _provider_model(self.provider, config)
+        self.prompt_render_service = prompt_render_service or PromptRenderService(
+            PromptTemplateService(
+                PromptTemplateStore(
+                    data_dir=data_dir or DATA_DIR,
+                    output_dir=output_dir or artifact_store.OUTPUT_DIR,
+                )
+            )
+        )
+        self.last_rendered_prompt: RenderedPrompt | None = None
+        self.rendered_prompts: list[RenderedPrompt] = []
 
     def generate_outline(
         self,
@@ -66,11 +94,15 @@ class StructuredTextGenerationService:
         context_text: str,
         facts_text: str,
     ) -> dict:
-        prompt = build_outline_prompt(
+        prompt = self._render_prompt(
             topic=topic,
-            context_text=context_text,
-            facts_text=facts_text,
-            config=self.config,
+            stage=PromptStage.OUTLINE,
+            variables=build_outline_prompt_variables(
+                topic=topic,
+                context_text=context_text,
+                facts_text=facts_text,
+                config=self.config,
+            ),
         )
         save_prompt(topic, "outline", prompt)
 
@@ -109,12 +141,16 @@ class StructuredTextGenerationService:
         context_text: str,
         facts_text: str,
     ) -> dict:
-        prompt = build_scene_plan_prompt(
+        prompt = self._render_prompt(
             topic=topic,
-            outline_json=outline_json,
-            context_text=context_text,
-            facts_text=facts_text,
-            config=self.config,
+            stage=PromptStage.SCENE_PLAN,
+            variables=build_scene_plan_prompt_variables(
+                topic=topic,
+                outline_json=outline_json,
+                context_text=context_text,
+                facts_text=facts_text,
+                config=self.config,
+            ),
         )
         save_prompt(topic, "scene_plan", prompt)
 
@@ -206,12 +242,17 @@ class StructuredTextGenerationService:
         scene_scripts = []
         for scene in scenes.scenes:
             scene_json = scene.to_dict()
-            prompt = build_scene_script_prompt(
+            prompt = self._render_prompt(
                 topic=topic,
-                scene=scene_json,
-                outline_json=outline_json,
-                facts_text=facts_text,
-                config=self.config,
+                stage=PromptStage.SCENE_SCRIPT,
+                variables=build_scene_script_prompt_variables(
+                    topic=topic,
+                    scene=scene_json,
+                    outline_json=outline_json,
+                    facts_text=facts_text,
+                    config=self.config,
+                ),
+                metadata={"scene_id": scene.id},
             )
             save_prompt(topic, f"scene_script_{scene.id}", prompt)
 
@@ -256,6 +297,40 @@ class StructuredTextGenerationService:
         data = document.to_dict()
         save_selected_scene_scripts(topic, data)
         return data
+
+    def get_prompt_revision_id(
+        self,
+        stage: PromptStage | None = None,
+    ) -> str | None:
+        if stage is None:
+            rendered = self.last_rendered_prompt
+            return rendered.prompt_revision_id if rendered is not None else None
+        stage = PromptStage(stage)
+        for rendered in reversed(self.rendered_prompts):
+            if rendered.stage == stage:
+                return rendered.prompt_revision_id
+        return None
+
+    def _render_prompt(
+        self,
+        *,
+        topic: str,
+        stage: PromptStage,
+        variables: dict,
+        metadata: dict | None = None,
+    ) -> str:
+        rendered = self.prompt_render_service.render_for_generation(
+            topic,
+            stage,
+            variables,
+            generation_run_id=self.generation_run_id,
+            provider=self.provider_name,
+            model=self.model,
+            metadata=metadata,
+        )
+        self.last_rendered_prompt = rendered
+        self.rendered_prompts.append(rendered)
+        return rendered.combined_text
 
     def _generate(
         self,
@@ -307,6 +382,42 @@ class StructuredTextGenerationService:
             return create_text_generation_provider(self.config, mock=self.mock)
         except ValueError as exc:
             raise ValidationError(str(exc)) from exc
+
+
+def _provider_name(
+    provider: TextGenerationProvider,
+    config: object | None,
+) -> str:
+    if isinstance(provider, MockTextProvider):
+        return "mock"
+    name = getattr(provider, "name", None)
+    if isinstance(name, str) and name.strip():
+        return name.strip()
+    configured = get_config_value(
+        config,
+        "script.generation.provider",
+        None,
+    )
+    if isinstance(configured, str) and configured.strip():
+        return configured.strip()
+    return provider.__class__.__name__
+
+
+def _provider_model(
+    provider: TextGenerationProvider,
+    config: object | None,
+) -> str | None:
+    model = getattr(provider, "model", None)
+    if isinstance(model, str) and model.strip():
+        return model.strip()
+    configured = get_config_value(
+        config,
+        "script.generation.model",
+        None,
+    )
+    if isinstance(configured, str) and configured.strip():
+        return configured.strip()
+    return None
 
 
 def _parse_object(raw_response: str, label: str) -> dict:
