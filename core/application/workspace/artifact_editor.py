@@ -190,6 +190,16 @@ class ArtifactEditorService:
                 draft.validation_state.value if draft is not None else None
             ),
             draft_stale=bool(draft and draft.is_stale),
+            draft_stale_reason=(
+                _stale_reason(draft.metadata)
+                if draft is not None and draft.is_stale
+                else None
+            ),
+            draft_stale_source_revision_id=(
+                _stale_source_revision(draft.metadata)
+                if draft is not None and draft.is_stale
+                else None
+            ),
             approved_revision_id=(
                 approval.approved_revision_id
                 if approval is not None
@@ -202,6 +212,18 @@ class ArtifactEditorService:
             ),
             approval_stale=bool(
                 approval and approval.metadata.get("is_stale")
+            ),
+            approval_stale_reason=(
+                _stale_reason(approval.metadata)
+                if approval is not None
+                and approval.metadata.get("is_stale")
+                else None
+            ),
+            approval_stale_source_revision_id=(
+                _stale_source_revision(approval.metadata)
+                if approval is not None
+                and approval.metadata.get("is_stale")
+                else None
             ),
         )
 
@@ -454,3 +476,13 @@ def artifact_ref_from_api(
         return ArtifactRef.from_parts(kind.value, artifact_id)
     except (TypeError, ValueError) as exc:
         raise ValidationError(str(exc)) from exc
+
+
+def _stale_reason(metadata: dict[str, Any]) -> str | None:
+    value = metadata.get("stale_reason_code")
+    return value if isinstance(value, str) else None
+
+
+def _stale_source_revision(metadata: dict[str, Any]) -> str | None:
+    value = metadata.get("stale_upstream_revision_id")
+    return value if isinstance(value, str) else None

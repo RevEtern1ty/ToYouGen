@@ -5,18 +5,20 @@ from dataclasses import replace
 from datetime import datetime, timezone
 
 from core.application.artifacts.draft_service import ArtifactDraftService
+from core.application.artifacts.dependency_service import (
+    ArtifactDependencyService,
+)
 from core.application.artifacts.revision_service import ArtifactRevisionService
 from core.application.provenance import ProvenanceService
 from core.domain.artifacts.approval import ApprovalPointer, ApprovalSource
 from core.domain.artifacts.errors import ArtifactConflictError
 from core.domain.artifacts.revision import (
-    ArtifactKind,
     ArtifactRef,
     ArtifactRevision,
     ArtifactSource,
     ArtifactStatus,
 )
-from core.infrastructure.storage import artifact_paths
+from core.domain.artifacts.stale import StaleReason
 from core.infrastructure.storage.approval_store import ApprovalStore
 from core.infrastructure.storage.draft_store import DraftStore
 from core.infrastructure.storage.provenance_store import ProvenanceStore
@@ -33,6 +35,7 @@ class ApprovalService:
         *,
         revision_service: ArtifactRevisionService | None = None,
         draft_service: ArtifactDraftService | None = None,
+        dependency_service: ArtifactDependencyService | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self.approval_store = approval_store or ApprovalStore()
@@ -47,6 +50,10 @@ class ApprovalService:
             self.draft_store,
             self.revision_store,
             approval_store=self.approval_store,
+        )
+        self.dependency_service = (
+            dependency_service
+            or ArtifactDependencyService(self.approval_store.output_dir)
         )
         self.provenance_service = ProvenanceService(
             ProvenanceStore(self.approval_store.output_dir)
@@ -184,6 +191,9 @@ class ApprovalService:
                     {
                         "is_stale": True,
                         "stale_reason": "upstream_changed",
+                        "stale_reason_code": (
+                            StaleReason.UPSTREAM_REVISION_CHANGED.value
+                        ),
                         "stale_upstream": artifact_ref.to_dict(),
                         "stale_upstream_revision_id": revision_id,
                     }
@@ -196,6 +206,7 @@ class ApprovalService:
                 topic,
                 downstream_ref,
                 reason="upstream_changed",
+                reason_code=StaleReason.UPSTREAM_REVISION_CHANGED,
                 upstream=artifact_ref,
                 upstream_revision_id=revision_id,
             )
@@ -219,6 +230,7 @@ class ApprovalService:
             topic,
             artifact_ref,
             reason="approved_revision_changed",
+            reason_code=StaleReason.UPSTREAM_REVISION_CHANGED,
             upstream=artifact_ref,
             upstream_revision_id=revision.revision_id,
         )
@@ -241,51 +253,10 @@ class ApprovalService:
         topic: str,
         artifact_ref: ArtifactRef,
     ) -> list[ArtifactRef]:
-        if artifact_ref.kind == ArtifactKind.FINAL_SCRIPT:
-            return []
-
-        scene_refs = self._item_refs(topic, ArtifactKind.SCENE)
-        script_refs = self._item_refs(topic, ArtifactKind.SCENE_SCRIPT)
-        if artifact_ref.kind == ArtifactKind.OUTLINE:
-            return [
-                ArtifactRef(ArtifactKind.SCENE_PLAN),
-                *scene_refs,
-                *script_refs,
-                ArtifactRef(ArtifactKind.FINAL_SCRIPT),
-            ]
-        if artifact_ref.kind == ArtifactKind.SCENE_PLAN:
-            return [
-                *scene_refs,
-                *script_refs,
-                ArtifactRef(ArtifactKind.FINAL_SCRIPT),
-            ]
-        if artifact_ref.kind == ArtifactKind.SCENE:
-            return [
-                ArtifactRef(ArtifactKind.SCENE_SCRIPT, artifact_ref.item_id),
-                ArtifactRef(ArtifactKind.FINAL_SCRIPT),
-            ]
-        if artifact_ref.kind == ArtifactKind.SCENE_SCRIPT:
-            return [ArtifactRef(ArtifactKind.FINAL_SCRIPT)]
-        return []
-
-    def _item_refs(
-        self,
-        topic: str,
-        artifact_kind: ArtifactKind,
-    ) -> list[ArtifactRef]:
-        root = artifact_paths.artifact_collection_root(
-            self.approval_store.output_dir,
+        return self.dependency_service.downstream_refs(
             topic,
-            artifact_kind,
+            artifact_ref,
         )
-        if not root.exists() or not root.is_dir():
-            return []
-        refs: list[ArtifactRef] = []
-        for child in sorted(root.iterdir()):
-            if child.is_dir() and not child.name.startswith("."):
-                artifact_paths.validate_storage_id(child.name, "artifact item_id")
-                refs.append(ArtifactRef(artifact_kind, item_id=child.name))
-        return refs
 
 
 def _utc_now() -> datetime:

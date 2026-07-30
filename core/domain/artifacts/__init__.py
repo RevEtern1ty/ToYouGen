@@ -21,6 +21,11 @@ from core.domain.artifacts.revision import (
     RevisionSource,
     calculate_content_sha256,
 )
+from core.domain.artifacts.stale import (
+    StaleReason,
+    StaleState,
+    stale_reason_from_metadata,
+)
 
 __all__ = [
     "ApprovalPointer",
@@ -39,6 +44,9 @@ __all__ = [
     "DraftValidationState",
     "RevisionMetadata",
     "RevisionSource",
+    "StaleReason",
+    "StaleState",
     "UnsupportedArtifactSchemaError",
     "calculate_content_sha256",
+    "stale_reason_from_metadata",
 ]

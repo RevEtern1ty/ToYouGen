@@ -17,6 +17,7 @@ from core.domain.artifacts.revision import (
     ArtifactRevision,
     calculate_content_sha256,
 )
+from core.domain.artifacts.stale import StaleReason
 from core.infrastructure.storage.approval_store import ApprovalStore
 from core.infrastructure.storage.draft_store import DraftStore
 from core.infrastructure.storage.provenance_store import ProvenanceStore
@@ -227,6 +228,7 @@ class ArtifactDraftService:
             topic,
             artifact_ref,
             reason="active_revision_changed",
+            reason_code=StaleReason.UPSTREAM_REVISION_CHANGED,
             upstream=artifact_ref,
             upstream_revision_id=active_revision.revision_id,
         )
@@ -285,6 +287,7 @@ class ArtifactDraftService:
         artifact_ref: ArtifactRef,
         *,
         reason: str,
+        reason_code: StaleReason | None = None,
         upstream: ArtifactRef,
         upstream_revision_id: str,
     ) -> ArtifactDraft | None:
@@ -296,6 +299,11 @@ class ArtifactDraftService:
         metadata.update(
             {
                 "stale_reason": reason,
+                "stale_reason_code": (
+                    reason_code.value
+                    if reason_code is not None
+                    else _legacy_reason_code(reason)
+                ),
                 "stale_upstream": upstream.to_dict(),
                 "stale_upstream_revision_id": upstream_revision_id,
             }
@@ -387,6 +395,16 @@ class ArtifactDraftService:
             to_id=draft.draft_id,
             metadata={"content_sha256": draft.current_content_sha256},
         )
+
+
+def _legacy_reason_code(reason: str) -> str | None:
+    if reason in {
+        "upstream_changed",
+        "approved_revision_changed",
+        "active_revision_changed",
+    }:
+        return StaleReason.UPSTREAM_REVISION_CHANGED.value
+    return None
 
 
 def _with_actor(

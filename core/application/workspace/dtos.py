@@ -65,9 +65,13 @@ class ArtifactSummaryDTO:
     draft_content_sha256: str | None
     draft_validation_state: str | None
     draft_stale: bool
+    draft_stale_reason: str | None
+    draft_stale_source_revision_id: str | None
     approved_revision_id: str | None
     approved_content_sha256: str | None
     approval_stale: bool
+    approval_stale_reason: str | None
+    approval_stale_source_revision_id: str | None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -81,9 +85,17 @@ class ArtifactSummaryDTO:
             "draft_content_sha256": self.draft_content_sha256,
             "draft_validation_state": self.draft_validation_state,
             "draft_stale": self.draft_stale,
+            "draft_stale_reason": self.draft_stale_reason,
+            "draft_stale_source_revision_id": (
+                self.draft_stale_source_revision_id
+            ),
             "approved_revision_id": self.approved_revision_id,
             "approved_content_sha256": self.approved_content_sha256,
             "approval_stale": self.approval_stale,
+            "approval_stale_reason": self.approval_stale_reason,
+            "approval_stale_source_revision_id": (
+                self.approval_stale_source_revision_id
+            ),
         }
 
 
@@ -168,6 +180,16 @@ class FinalScriptDTO:
 @dataclass(frozen=True)
 class ValidationSummaryDTO:
     available: bool
+    status: str | None = None
+    artifact_kind: str | None = None
+    artifact_id: str | None = None
+    revision_id: str | None = None
+    content_sha256: str | None = None
+    validator_version: str | None = None
+    created_at: str | None = None
+    stale: bool = False
+    stale_reason: str | None = None
+    metrics: dict[str, Any] = field(default_factory=dict)
     valid: bool | None = None
     script_sha256: str | None = None
     char_count: int | None = None
@@ -180,6 +202,16 @@ class ValidationSummaryDTO:
     def to_dict(self) -> dict[str, Any]:
         return {
             "available": self.available,
+            "status": self.status,
+            "artifact_kind": self.artifact_kind,
+            "artifact_id": self.artifact_id,
+            "revision_id": self.revision_id,
+            "content_sha256": self.content_sha256,
+            "validator_version": self.validator_version,
+            "created_at": self.created_at,
+            "stale": self.stale,
+            "stale_reason": self.stale_reason,
+            "metrics": dict(self.metrics),
             "valid": self.valid,
             "script_sha256": self.script_sha256,
             "char_count": self.char_count,
@@ -194,6 +226,15 @@ class ValidationSummaryDTO:
 @dataclass(frozen=True)
 class FactCheckSummaryDTO:
     available: bool
+    artifact_kind: str | None = None
+    artifact_id: str | None = None
+    revision_id: str | None = None
+    content_sha256: str | None = None
+    validator_version: str | None = None
+    created_at: str | None = None
+    stale: bool = False
+    stale_reason: str | None = None
+    metrics: dict[str, Any] = field(default_factory=dict)
     status: str | None = None
     script_sha256: str | None = None
     claims_checked: int | None = None
@@ -208,6 +249,15 @@ class FactCheckSummaryDTO:
     def to_dict(self) -> dict[str, Any]:
         return {
             "available": self.available,
+            "artifact_kind": self.artifact_kind,
+            "artifact_id": self.artifact_id,
+            "revision_id": self.revision_id,
+            "content_sha256": self.content_sha256,
+            "validator_version": self.validator_version,
+            "created_at": self.created_at,
+            "stale": self.stale,
+            "stale_reason": self.stale_reason,
+            "metrics": dict(self.metrics),
             "status": self.status,
             "script_sha256": self.script_sha256,
             "claims_checked": self.claims_checked,
