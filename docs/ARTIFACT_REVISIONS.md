@@ -15,6 +15,8 @@ generated revision -> current draft -> materialized manual revision -> approval
 - A generation step always creates a new immutable revision.
 - A draft is the only mutable editing record.
 - Saving an existing draft is a compare-and-swap operation.
+- A normal draft save preserves editor metadata and stale state. Stale state can
+  only be cleared by explicitly rebasing or restoring the draft.
 - Approving a draft first creates an immutable `manual_edit` revision, then
   points `approved.json` at that revision.
 - Approval never points at mutable draft content.
@@ -68,7 +70,9 @@ output/<topic>/text_factory/provenance/
 ```
 
 Topic ids, artifact ids, revision ids, and every constructed path are validated.
-All artifact paths are checked against the configured output root.
+All artifact paths, including nested revision/draft/approval and legacy mirror
+paths, are resolved again against the configured output root. Existing symlink
+components cannot redirect storage outside that root.
 
 ## Record Contracts
 
@@ -115,9 +119,15 @@ requires that no current draft exists. Updating a draft requires
 `expected_current_content_sha256`. If the persisted hash differs, the operation
 raises `ArtifactConflictError` and leaves the newer draft unchanged.
 
+There is no unconditional low-level current-draft write API. Approval snapshots
+the draft before materialization and verifies it again before moving the
+approval pointer. A concurrent edit aborts approval with
+`ArtifactConflictError`.
+
 All JSON records and compatibility mirrors are written with the repository's
-atomic storage helpers. Related selected and top-level JSON mirrors are
-published as one rollback-safe file group.
+atomic storage helpers. A failed draft write preserves the previous record and
+releases its lock. Related selected and top-level JSON mirrors are published as
+one rollback-safe file group.
 
 ## Approval And Staleness
 
@@ -133,6 +143,11 @@ A stale approval is rejected by normal resolution. Explicit compatibility
 materialization may preserve it as a mirror during regeneration; it does not
 silently move the pointer.
 
+When no approval exists, the newest generated revision is active. Regeneration
+therefore marks a draft based on an older revision stale without changing its
+content. When an approval exists and remains unchanged, regeneration does not
+make a draft based on that approved content stale.
+
 ## Resolution Order
 
 For normal reads, `ArtifactResolutionService` resolves content in this order:
@@ -147,6 +162,11 @@ pipeline run.
 The text pipeline uses this resolver for upstream inputs. Generated output is
 recorded before compatibility files are materialized. If an approval exists,
 the approved content remains selected even after regeneration.
+
+Every pipeline invocation creates one stable `generation_run_id`. Outline,
+scene plan, individual scene, scene script, and final script revisions from that
+invocation carry the same run id plus provider and model metadata. Prompt
+revision metadata remains null until a versioned prompt subsystem is introduced.
 
 ## Legacy Compatibility
 
@@ -173,7 +193,8 @@ revision and must not be edited as the source of truth.
 ## Application Services
 
 - `ArtifactRevisionService`: create generated or typed revisions, get, list.
-- `ArtifactDraftService`: create, read, CAS-save, restore, and mark drafts stale.
+- `ArtifactDraftService`: create, read, CAS-save, restore, detect staleness
+  against the active revision, and mark drafts stale.
 - `ApprovalService`: approve revisions, materialize and approve drafts, resolve
   approved content, and propagate stale state.
 - `ArtifactHistoryService`: list revision summaries, produce unified diffs, and
