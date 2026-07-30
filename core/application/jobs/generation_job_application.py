@@ -109,6 +109,36 @@ class GenerationJobApplication:
             auto_start=auto_start,
         )
 
+    def submit_generate_scene_plan(
+        self,
+        topic_id: str,
+        *,
+        prompt_revision_id: str | None = None,
+        mock: bool = False,
+        max_attempts: int = 1,
+        auto_start: bool = True,
+    ) -> GenerationJob:
+        target = ArtifactRef(ArtifactKind.SCENE_PLAN)
+        return self._submit(
+            topic_id,
+            "generate_scene_plan",
+            target,
+            lambda control: self.regeneration.generate_scene_plan(
+                topic_id,
+                prompt_revision_id,
+                mock=mock,
+                generation_run_id=control.job_id,
+                control=control,
+            ),
+            metadata={
+                "prompt_revision_id": prompt_revision_id,
+                "mock": mock,
+                "max_attempts": max_attempts,
+            },
+            max_attempts=max_attempts,
+            auto_start=auto_start,
+        )
+
     def submit_regenerate_scene_script(
         self,
         topic_id: str,
@@ -226,6 +256,19 @@ class GenerationJobApplication:
         if job.operation == "regenerate_outline":
             operation = lambda control: (
                 self.regeneration.regenerate_outline(
+                    job.topic_id,
+                    _optional_metadata_string(
+                        metadata,
+                        "prompt_revision_id",
+                    ),
+                    mock=bool(metadata.get("mock", False)),
+                    generation_run_id=job.job_id,
+                    control=control,
+                )
+            )
+        elif job.operation == "generate_scene_plan":
+            operation = lambda control: (
+                self.regeneration.generate_scene_plan(
                     job.topic_id,
                     _optional_metadata_string(
                         metadata,

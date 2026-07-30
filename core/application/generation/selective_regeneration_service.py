@@ -263,6 +263,79 @@ class SelectiveRegenerationService:
             snapshot,
         )
 
+    def generate_scene_plan(
+        self,
+        topic_id: str,
+        prompt_revision_id: str | None = None,
+        *,
+        mock: bool = False,
+        generation_run_id: str | None = None,
+        control: OperationControl | None = None,
+    ) -> SelectiveRegenerationResult:
+        topic_id = validate_topic_id(topic_id)
+        target = ArtifactRef(ArtifactKind.SCENE_PLAN)
+        operation = "generate_scene_plan"
+        control = control or NullOperationControl()
+        snapshot = self._snapshot(topic_id, target)
+        control.checkpoint("resolve_approved_inputs", 5)
+        outline = self._approved_revision(
+            topic_id,
+            ArtifactRef(ArtifactKind.OUTLINE),
+        )
+        service = self._generation_service(
+            topic_id,
+            mock=mock,
+            generation_run_id=generation_run_id,
+            prompt_stage=PromptStage.SCENE_PLAN,
+            prompt_revision_id=prompt_revision_id,
+        )
+        control.checkpoint("provider_generation", 20)
+        content = service.generate_scene_plan(
+            topic=topic_id,
+            outline_json=_mapping(outline.content, "outline"),
+            context_text=self._context(topic_id),
+            facts_text=self._facts(topic_id),
+            persist_selected=False,
+        )
+        validate_scenes(
+            ScenesDocument.from_dict(content),
+            expected_topic=topic_id,
+        )
+        inputs = {"outline": outline.revision_id}
+        control.checkpoint("persist_revision", 70)
+        revisions = [
+            self._record(
+                topic_id,
+                target,
+                content,
+                operation=operation,
+                service=service,
+                input_revisions=inputs,
+            )
+        ]
+        control.record_revision(revisions[0].revision_id)
+        for raw_scene in content["scenes"]:
+            scene_id = str(raw_scene["id"])
+            revision = self._record(
+                topic_id,
+                _artifact_ref(ArtifactKind.SCENE, scene_id),
+                raw_scene,
+                operation=operation,
+                service=service,
+                input_revisions=inputs,
+            )
+            revisions.append(revision)
+            control.record_revision(revision.revision_id)
+        control.checkpoint("calculate_stale_state", 90)
+        return self._result(
+            topic_id,
+            operation,
+            target,
+            tuple(revisions),
+            inputs,
+            snapshot,
+        )
+
     def regenerate_scene_script(
         self,
         topic_id: str,
