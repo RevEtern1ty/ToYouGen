@@ -9,6 +9,7 @@ class TopicStatus(str, Enum):
     PROCESSING = "processing"
     DONE = "done"
     ERROR = "error"
+    ARCHIVED = "archived"
 
 
 ALLOWED_STATUSES = {status.value for status in TopicStatus}

@@ -5,12 +5,14 @@ from typing import Any
 
 import yaml
 
+from core.application.artifacts.generated_revision_service import GeneratedArtifactRecorder
+from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import DATA_DIR, OUTPUT_DIR
 from core.production.content.text_generation import (
     StructuredTextGenerationService,
+    get_text_generation_dir,
     load_selected_outline,
-    write_json,
 )
 from exceptions.validation import ValidationError
 
@@ -40,13 +42,29 @@ def run(
         facts_text=_read_facts_text(artifacts.get("facts_path")),
     )
 
-    outline_path = write_json(
-        topic_dir / "outline.json",
-        load_selected_outline(topic),
+    outline = load_selected_outline(topic)
+    trace = getattr(service, "prompt_trace", lambda _key: {})("outline")
+    revision = GeneratedArtifactRecorder(OUTPUT_DIR).record_generated(
+        topic,
+        ArtifactRef(ArtifactKind.OUTLINE),
+        outline,
+        legacy_path="text_generation/outline_selected.json",
+        prompt_revision_id=trace.get("prompt_revision_id"),
+        provider=trace.get("provider"),
+        model=trace.get("model"),
+        metadata={
+            "render_id": trace.get("render_id"),
+            "prompt_source": trace.get("prompt_source"),
+            "configuration_sha256": trace.get("configuration_sha256"),
+        },
     )
+    outline_path = get_text_generation_dir(topic) / "outline_selected.json"
     log(f"[TEXT] Outline generated | Path={outline_path}")
 
-    return {"outline_path": str(outline_path)}
+    return {
+        "outline_path": str(outline_path),
+        "outline_revision_id": revision.revision_id,
+    }
 
 
 def _read_topic_context(topic: str) -> str:

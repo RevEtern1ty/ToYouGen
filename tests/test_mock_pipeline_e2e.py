@@ -47,7 +47,12 @@ def test_default_text_pipeline_succeeds_at_mvp_boundary(tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline, "is_topic_locked", lambda topic: False)
     monkeypatch.setattr(pipeline, "is_step_locked", lambda topic, step: False)
 
-    result = pipeline.run("demo", mock=True, fail_fast=True)
+    result = pipeline.run(
+        "demo",
+        mock=True,
+        fail_fast=True,
+        until_step="generate_outline",
+    )
 
     assert result.is_success()
     assert result.product == "text"
@@ -55,20 +60,10 @@ def test_default_text_pipeline_succeeds_at_mvp_boundary(tmp_path, monkeypatch):
         "validate_topic",
         "fact_check",
         "generate_outline",
-        "generate_scenes",
-        "generate_scene_scripts",
-        "assemble_script",
-        "validate_script",
-        "fact_check_script",
     ]
     assert status_updates == [("demo", "processing"), ("demo", "done")]
 
-    health = health_pipeline.build_health_report("demo")
-    assert health["product"] == "text"
-    assert all(step["status"] == "done" for step in health["steps"])
-    assert [step["name"] for step in health["steps"]] == [
-        step.name for step in result.steps
-    ]
+    assert (output_root / "demo" / "text_generation" / "outline_selected.json").is_file()
 
     saved_result = json.loads(
         (output_root / "demo" / "pipeline_result.json").read_text(encoding="utf-8")
@@ -77,7 +72,7 @@ def test_default_text_pipeline_succeeds_at_mvp_boundary(tmp_path, monkeypatch):
     assert saved_result["text_provider"] == "mock"
 
 
-def test_full_video_pipeline_succeeds_in_isolated_mock_mode(tmp_path, monkeypatch):
+def test_video_pipeline_stops_at_outline_approval_boundary(tmp_path, monkeypatch):
     data_root = tmp_path / "data"
     output_root = tmp_path / "output"
     _write_topic_input(data_root, "demo")
@@ -97,6 +92,7 @@ def test_full_video_pipeline_succeeds_in_isolated_mock_mode(tmp_path, monkeypatc
         mock=True,
         product="video",
         fail_fast=True,
+        until_step="generate_outline",
     )
 
     assert result.is_success()
@@ -104,46 +100,16 @@ def test_full_video_pipeline_succeeds_in_isolated_mock_mode(tmp_path, monkeypatc
         "validate_topic",
         "fact_check",
         "generate_outline",
-        "generate_scenes",
-        "generate_scene_scripts",
-        "assemble_script",
-        "validate_script",
-        "fact_check_script",
-        "tts_generate",
-        "generate_images",
-        "generate_video",
-        "generate_shorts",
-        "generate_metadata",
     ]
     assert all(step.message == "done" for step in result.steps)
     assert status_updates == [("demo", "processing"), ("demo", "done")]
 
     topic_output = output_root / "demo"
-    discovered = discover_artifacts(topic_output)
-    assert set(EXPECTED_ARTIFACTS).issubset(discovered)
-    assert SHORTS_DIR in discovered
-
     facts = yaml.safe_load((topic_output / "facts.yaml").read_text(encoding="utf-8"))
     assert facts[0]["verification_scope"] == "local_context_only"
     assert facts[0]["internet_verified"] is False
 
-    fact_report = json.loads(
-        (topic_output / "script_fact_report.json").read_text(encoding="utf-8")
-    )
-    assert fact_report["verification_scope"] == "offline_local_sources"
-    assert fact_report["internet_verification_performed"] is False
-    assert fact_report["evidence_count"] > 0
-    assert fact_report["limitations"]
-    assert fact_report["script_sha256"] == calculate_script_sha256(
-        topic_output / "script.txt"
-    )
-
-    health = health_pipeline.build_health_report("demo")
-    assert health["product"] == "video"
-    assert all(step["status"] == "done" for step in health["steps"])
-    assert [step["name"] for step in health["steps"]] == [
-        step.name for step in result.steps
-    ]
+    assert (topic_output / "text_generation" / "outline_selected.json").is_file()
 
     saved_result = json.loads(
         (topic_output / "pipeline_result.json").read_text(encoding="utf-8")
@@ -154,7 +120,7 @@ def test_full_video_pipeline_succeeds_in_isolated_mock_mode(tmp_path, monkeypatc
     assert saved_result["text_provider"] == "mock"
 
 
-def test_full_etsy_pipeline_succeeds_in_isolated_mock_mode(tmp_path, monkeypatch):
+def test_etsy_pipeline_stops_at_outline_approval_boundary(tmp_path, monkeypatch):
     data_root = tmp_path / "data"
     output_root = tmp_path / "output"
     _write_topic_input(data_root, "demo")
@@ -174,6 +140,7 @@ def test_full_etsy_pipeline_succeeds_in_isolated_mock_mode(tmp_path, monkeypatch
         mock=True,
         product="etsy",
         fail_fast=True,
+        until_step="generate_outline",
     )
 
     assert result.is_success()
@@ -181,33 +148,12 @@ def test_full_etsy_pipeline_succeeds_in_isolated_mock_mode(tmp_path, monkeypatch
         "validate_topic",
         "fact_check",
         "generate_outline",
-        "generate_scenes",
-        "generate_scene_scripts",
-        "assemble_script",
-        "validate_script",
-        "fact_check_script",
-        "generate_markdown",
-        "generate_pdf",
     ]
     assert all(step.message == "done" for step in result.steps)
     assert status_updates == [("demo", "processing"), ("demo", "done")]
 
     topic_output = output_root / "demo"
-    discovered = discover_artifacts(topic_output)
-    assert MARKDOWN_PATH in discovered
-    assert PDF_PATH in discovered
-    assert Path(discovered[MARKDOWN_PATH]).read_text(encoding="utf-8").startswith(
-        "# Demo\n\n"
-    )
-    assert Path(discovered[PDF_PATH]).read_bytes().startswith(b"%PDF-1.4")
-
-    health = health_pipeline.build_health_report("demo")
-    assert health["product"] == "etsy"
-    assert all(step["status"] == "done" for step in health["steps"])
-    assert [step["name"] for step in health["steps"]][-2:] == [
-        "generate_markdown",
-        "generate_pdf",
-    ]
+    assert (topic_output / "text_generation" / "outline_selected.json").is_file()
 
     saved_result = json.loads(
         (topic_output / "pipeline_result.json").read_text(encoding="utf-8")

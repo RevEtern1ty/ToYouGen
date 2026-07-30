@@ -12,6 +12,7 @@ SCENE_PLAN_CANDIDATES_DIR_NAME = "scene_plan_candidates"
 SCENE_SCRIPT_CANDIDATES_DIR_NAME = "scene_script_candidates"
 PROMPTS_DIR_NAME = "prompts"
 RAW_RESPONSES_DIR_NAME = "raw_responses"
+PROVIDER_DIAGNOSTICS_DIR_NAME = "provider_diagnostics"
 
 OUTLINE_SELECTED_FILE_NAME = "outline_selected.json"
 SCENES_SELECTED_FILE_NAME = "scenes_selected.json"
@@ -46,6 +47,14 @@ def get_raw_responses_dir(topic: str, group: str | None = None) -> Path:
         return root
     _validate_filename_part(group, "group")
     return root / group
+
+
+def get_provider_diagnostics_dir(topic: str, purpose: str | None = None) -> Path:
+    root = _topic_root(topic) / PROVIDER_DIAGNOSTICS_DIR_NAME
+    if purpose is None:
+        return root
+    _validate_filename_part(purpose, "purpose")
+    return root / purpose
 
 
 def next_candidate_path(directory: Path, prefix: str, suffix: str = ".json") -> Path:
@@ -121,6 +130,20 @@ def save_raw_response(
     directory = get_raw_responses_dir(topic, group)
     path = next_candidate_path(directory, candidate_prefix, suffix=".txt")
     return _write_text_within_topic(topic, path, response_text)
+
+
+def save_provider_diagnostic(
+    topic: str,
+    purpose: str,
+    data: dict,
+    *,
+    prefix: str | None = None,
+) -> Path:
+    _validate_filename_part(purpose, "purpose")
+    candidate_prefix = prefix or f"{purpose}_"
+    directory = get_provider_diagnostics_dir(topic, purpose)
+    path = next_candidate_path(directory, candidate_prefix, suffix=".json")
+    return _write_json_within_topic(topic, path, data)
 
 
 def load_selected_outline(topic: str) -> dict:

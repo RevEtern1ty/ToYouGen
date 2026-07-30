@@ -1,81 +1,27 @@
-# ToYouGen Local UI
+# ToYouGen Local Browser Workspace
 
-Small standard-library web UI for local ToYouGen administration.
-
-The UI uses the existing CLI as its backend contract. It does not import or call pipeline functions directly.
-The active topic is frontend state only: the browser chooses a topic, confirms it, and sends that topic with every topic-specific command.
-
-## Run
-
-From the project root:
+Start from the repository root:
 
 ```powershell
 .\.venv\Scripts\python.exe -m ui.app
 ```
 
-Optional host and port:
+Open `http://127.0.0.1:8765`.
 
-```powershell
-.\.venv\Scripts\python.exe -m ui.app --host 127.0.0.1 --port 8765
-```
+The UI covers Projects, Prompt, Outline, Scenes, Scene Scripts, Final Script,
+Quality, Jobs, Diagnostics, and Export. Editor operations use application
+services and persistent local stores. Pipeline and maintenance commands use safe
+argument arrays without `shell=True`.
 
-Install dependencies first:
+The server is designed for one local user. It validates Host, Origin, request
+size, identifiers, and filesystem roots. Keep the default loopback bind.
+External binding requires `--allow-external` and does not add authentication.
 
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
-
-Quick environment checks:
-
-```powershell
-.\.venv\Scripts\python.exe -c "import yaml; print('yaml ok')"
-.\.venv\Scripts\python.exe -m cli.main list
-```
-
-## Structure
+The explicit destructive CLI equivalent remains:
 
 ```text
-ui/
-  app.py
-  backend/
-    server.py
-    routes.py
-    command_builder.py
-    command_runner.py
-    topics_reader.py
-    validation.py
-    response.py
-  frontend/
-    index.html
-    styles.css
-    app.js
+python -m cli.main delete topic <topic> --yes
 ```
 
-## Current Scope
-
-- Load topics from `topics.yaml` for the dropdown.
-- Confirm one active topic before running topic-specific commands.
-- Create a topic with `python -m cli.main init <topic>`, optionally adding `--overwrite`, refresh topics, and make it active after success.
-- Run `python -m cli.main list`.
-- Run `python -m cli.main delete topic <topic> --yes`.
-- Run `python -m cli.main status <topic>`.
-- Run `python -m cli.main health <topic>`.
-- Run `python -m cli.main config <topic>`.
-- Run `python -m cli.main run <topic> --dry-run --mock --product <product>`.
-- Run `python -m cli.main run <topic> --mock --product <product>`.
-- Run `python -m cli.main run <topic> --resume-from auto --mock --product <product>`.
-- Show command, status, stdout, stderr, return code, and duration.
-- Clear and copy command logs from the logs panel.
-- Keep real/prod mode disabled.
-
-Out of scope for this simple web UI: clean, locks, update, job history, databases, persistent backend session state, external API calls, and real/prod runs.
-
-## Safety
-
-- Uses only Python standard library modules.
-- Builds subprocess commands as list args.
-- Uses `sys.executable`.
-- Runs commands with `cwd` set to the project root.
-- Uses `PYTHONIOENCODING=utf-8`.
-- Does not use `shell=True`.
-- Does not touch secrets, `.env` files, API keys, credentials, pipeline logic, or external services.
+See `README.md`, `docs/USER_GUIDE.md`, and `docs/CODE_DECISIONS.md` for the
+complete workflow and security model.
