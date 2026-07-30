@@ -108,8 +108,12 @@ class ArtifactCompatibilityService:
         )
         topic_root = self._topic_root(topic)
         paths = (
-            topic_root / "text_generation" / "scene_scripts_selected.json",
-            topic_root / "scene_scripts.json",
+            self._topic_path(
+                topic_root,
+                "text_generation",
+                "scene_scripts_selected.json",
+            ),
+            self._topic_path(topic_root, "scene_scripts.json"),
         )
         payload = _json_payload(document)
         atomic_publish_files({path: _text_writer(payload) for path in paths})
@@ -123,23 +127,35 @@ class ArtifactCompatibilityService:
         topic_root = self._topic_root(topic)
         if artifact_ref.kind == ArtifactKind.OUTLINE:
             return (
-                topic_root / "text_generation" / "outline_selected.json",
-                topic_root / "outline.json",
+                self._topic_path(
+                    topic_root,
+                    "text_generation",
+                    "outline_selected.json",
+                ),
+                self._topic_path(topic_root, "outline.json"),
             )
         if artifact_ref.kind == ArtifactKind.SCENE_PLAN:
             return (
-                topic_root / "text_generation" / "scenes_selected.json",
-                topic_root / "scenes.json",
+                self._topic_path(
+                    topic_root,
+                    "text_generation",
+                    "scenes_selected.json",
+                ),
+                self._topic_path(topic_root, "scenes.json"),
             )
         if artifact_ref.kind == ArtifactKind.FINAL_SCRIPT:
-            return (topic_root / "script.txt",)
+            return (self._topic_path(topic_root, "script.txt"),)
         return ()
 
     def _load_scene_scripts_mirror(self, topic: str) -> dict[str, Any]:
         topic_root = self._topic_root(topic)
         for path in (
-            topic_root / "text_generation" / "scene_scripts_selected.json",
-            topic_root / "scene_scripts.json",
+            self._topic_path(
+                topic_root,
+                "text_generation",
+                "scene_scripts_selected.json",
+            ),
+            self._topic_path(topic_root, "scene_scripts.json"),
         ):
             if path.exists():
                 return read_json(path)
@@ -148,6 +164,10 @@ class ArtifactCompatibilityService:
     def _topic_root(self, topic: str) -> Path:
         topic_id = validate_topic_id(topic)
         return ensure_within_root(self.output_dir / topic_id, self.output_dir)
+
+    @staticmethod
+    def _topic_path(topic_root: Path, *parts: str) -> Path:
+        return ensure_within_root(topic_root.joinpath(*parts), topic_root)
 
 
 def _copy_document(document: dict[str, Any]) -> dict[str, Any]:

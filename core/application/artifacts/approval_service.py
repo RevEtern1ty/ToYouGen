@@ -8,6 +8,7 @@ from core.application.artifacts.draft_service import ArtifactDraftService
 from core.application.artifacts.revision_service import ArtifactRevisionService
 from core.application.provenance import ProvenanceService
 from core.domain.artifacts.approval import ApprovalPointer, ApprovalSource
+from core.domain.artifacts.errors import ArtifactConflictError
 from core.domain.artifacts.revision import (
     ArtifactKind,
     ArtifactRef,
@@ -45,6 +46,7 @@ class ApprovalService:
         self.draft_service = draft_service or ArtifactDraftService(
             self.draft_store,
             self.revision_store,
+            approval_store=self.approval_store,
         )
         self.provenance_service = ProvenanceService(
             ProvenanceStore(self.approval_store.output_dir)
@@ -112,8 +114,6 @@ class ApprovalService:
             expected_current_content_sha256 is not None
             and draft.current_content_sha256 != expected_current_content_sha256
         ):
-            from core.domain.artifacts.errors import ArtifactConflictError
-
             raise ArtifactConflictError("draft changed before approval")
         revision = self.revision_service.create_revision(
             topic,
@@ -128,6 +128,12 @@ class ApprovalService:
                 "edited_by": draft.metadata.get("updated_by", approved_by),
             },
         )
+        current = self.draft_service.get_current_draft(topic, artifact_ref)
+        if (
+            current.current_content_sha256 != draft.current_content_sha256
+            or current.updated_at != draft.updated_at
+        ):
+            raise ArtifactConflictError("draft changed before approval")
         return self.approve_revision(
             topic,
             artifact_ref,

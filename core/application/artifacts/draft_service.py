@@ -12,7 +12,12 @@ from core.domain.artifacts.draft import (
     DraftValidationState,
 )
 from core.domain.artifacts.errors import ArtifactConflictError
-from core.domain.artifacts.revision import ArtifactRef, calculate_content_sha256
+from core.domain.artifacts.revision import (
+    ArtifactRef,
+    ArtifactRevision,
+    calculate_content_sha256,
+)
+from core.infrastructure.storage.approval_store import ApprovalStore
 from core.infrastructure.storage.draft_store import DraftStore
 from core.infrastructure.storage.provenance_store import ProvenanceStore
 from core.infrastructure.storage.revision_store import RevisionStore
@@ -25,10 +30,14 @@ class ArtifactDraftService:
         draft_store: DraftStore | None = None,
         revision_store: RevisionStore | None = None,
         *,
+        approval_store: ApprovalStore | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self.draft_store = draft_store or DraftStore()
         self.revision_store = revision_store or RevisionStore(
+            self.draft_store.output_dir
+        )
+        self.approval_store = approval_store or ApprovalStore(
             self.draft_store.output_dir
         )
         self.provenance_service = ProvenanceService(
@@ -77,7 +86,7 @@ class ArtifactDraftService:
         content: Any,
         *,
         expected_current_content_sha256: str,
-        validation_state: DraftValidationState = DraftValidationState.UNCHECKED,
+        validation_state: DraftValidationState | None = None,
         metadata: dict[str, Any] | None = None,
         updated_by: str = "user",
     ) -> ArtifactDraft:
@@ -93,6 +102,18 @@ class ArtifactDraftService:
         )
         if base_revision.content_sha256 != current.base_content_sha256:
             raise ValidationError("draft base revision hash no longer matches")
+        effective_validation_state = (
+            current.validation_state
+            if validation_state is None
+            else DraftValidationState(validation_state)
+        )
+        if (
+            current.validation_state == DraftValidationState.STALE
+            and effective_validation_state != DraftValidationState.STALE
+        ):
+            raise ValidationError(
+                "stale draft validation state can only be cleared by rebasing"
+            )
 
         draft = self._build_draft(
             topic,
@@ -100,8 +121,12 @@ class ArtifactDraftService:
             base_revision_id=current.base_revision_id,
             base_content_sha256=current.base_content_sha256,
             content=content,
-            validation_state=validation_state,
-            metadata=_with_actor(metadata, updated_by),
+            validation_state=effective_validation_state,
+            metadata=_with_actor(
+                metadata,
+                updated_by,
+                base=current.metadata,
+            ),
         )
         self.draft_store.compare_and_swap_current_draft(
             topic,
@@ -162,6 +187,49 @@ class ArtifactDraftService:
         return self.draft_store.load_current_draft(topic, artifact_ref)
 
     load_current_draft = get_current_draft
+
+    def is_draft_stale(
+        self,
+        topic: str,
+        artifact_ref: ArtifactRef,
+    ) -> bool:
+        draft = self.get_current_draft(topic, artifact_ref)
+        if draft.validation_state == DraftValidationState.STALE:
+            return True
+        active_revision = self._active_revision(topic, artifact_ref)
+        if active_revision is None:
+            return False
+        return (
+            draft.base_revision_id != active_revision.revision_id
+            and draft.current_content_sha256 != active_revision.content_sha256
+        )
+
+    def refresh_stale_state(
+        self,
+        topic: str,
+        artifact_ref: ArtifactRef,
+    ) -> ArtifactDraft | None:
+        path = self.draft_store.current_draft_path(topic, artifact_ref)
+        if not path.exists():
+            return None
+        draft = self.get_current_draft(topic, artifact_ref)
+        if draft.validation_state == DraftValidationState.STALE:
+            return draft
+        active_revision = self._active_revision(topic, artifact_ref)
+        if active_revision is None:
+            return draft
+        if (
+            draft.base_revision_id == active_revision.revision_id
+            or draft.current_content_sha256 == active_revision.content_sha256
+        ):
+            return draft
+        return self.mark_stale(
+            topic,
+            artifact_ref,
+            reason="active_revision_changed",
+            upstream=artifact_ref,
+            upstream_revision_id=active_revision.revision_id,
+        )
 
     def restore_revision_as_draft(
         self,
@@ -243,7 +311,41 @@ class ArtifactDraftService:
             stale,
             expected_content_sha256=current.current_content_sha256,
         )
+        self.provenance_service.record(
+            topic=topic,
+            artifact_ref=artifact_ref,
+            event_type="artifact_draft_marked_stale",
+            actor="system",
+            from_id=current.base_revision_id,
+            to_id=current.draft_id,
+            metadata={
+                "reason": reason,
+                "upstream": upstream.to_dict(),
+                "upstream_revision_id": upstream_revision_id,
+            },
+        )
         return stale
+
+    def _active_revision(
+        self,
+        topic: str,
+        artifact_ref: ArtifactRef,
+    ) -> ArtifactRevision | None:
+        approval_path = self.approval_store.approval_path(topic, artifact_ref)
+        if approval_path.exists():
+            approval = self.approval_store.load_approval(topic, artifact_ref)
+            revision = self.revision_store.load_revision(
+                topic,
+                artifact_ref,
+                approval.approved_revision_id,
+            )
+            if revision.content_sha256 != approval.approved_content_sha256:
+                raise ValidationError(
+                    "approved content hash does not match the referenced revision"
+                )
+            return revision
+        revisions = self.revision_store.list_revisions(topic, artifact_ref)
+        return revisions[-1] if revisions else None
 
     def _build_draft(
         self,
@@ -290,8 +392,11 @@ class ArtifactDraftService:
 def _with_actor(
     metadata: dict[str, Any] | None,
     actor: str,
+    *,
+    base: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    result = dict(metadata or {})
+    result = dict(base or {})
+    result.update(metadata or {})
     result["updated_by"] = actor
     return result
 

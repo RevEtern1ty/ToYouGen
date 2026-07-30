@@ -14,6 +14,7 @@ from core.domain.artifacts.revision import (
     _reject_unknown_fields,
     _validate_schema_version,
     _validate_sha256,
+    _validate_storage_id,
     _validate_topic_id,
     _validate_utc_timestamp,
 )
@@ -52,8 +53,10 @@ class ApprovalPointer:
         _validate_schema_version(self.schema_version)
         _validate_sha256(self.approved_content_sha256, "approved_content_sha256")
         _validate_utc_timestamp(self.approved_at, "approved_at")
-        if not isinstance(self.approved_revision_id, str) or not self.approved_revision_id:
-            raise ValueError("approved_revision_id must be a non-empty string")
+        _validate_storage_id(
+            self.approved_revision_id,
+            "approved_revision_id",
+        )
         if not isinstance(self.metadata, dict):
             raise TypeError("metadata must be a mapping")
 

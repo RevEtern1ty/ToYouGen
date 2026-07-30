@@ -89,13 +89,17 @@ class ArtifactMigrationService:
         top_level_name: str,
         selected_name: str,
     ) -> None:
-        top_level_path = topic_root / top_level_name
+        top_level_path = _legacy_path(topic_root, top_level_name)
         if not top_level_path.exists():
             result.skipped.append(f"missing:{top_level_name}")
             return
 
         content = read_json(top_level_path)
-        selected_path = topic_root / "text_generation" / selected_name
+        selected_path = _legacy_path(
+            topic_root,
+            "text_generation",
+            selected_name,
+        )
         if selected_path.exists():
             selected_content = read_json(selected_path)
             if selected_content != content:
@@ -163,13 +167,17 @@ class ArtifactMigrationService:
         topic_root: Path,
         result: ArtifactMigrationResult,
     ) -> None:
-        top_level_path = topic_root / "scene_scripts.json"
+        top_level_path = _legacy_path(topic_root, "scene_scripts.json")
         if not top_level_path.exists():
             result.skipped.append("missing:scene_scripts.json")
             return
 
         content = read_json(top_level_path)
-        selected_path = topic_root / "text_generation" / "scene_scripts_selected.json"
+        selected_path = _legacy_path(
+            topic_root,
+            "text_generation",
+            "scene_scripts_selected.json",
+        )
         if selected_path.exists():
             selected_content = read_json(selected_path)
             if selected_content != content:
@@ -211,7 +219,7 @@ class ArtifactMigrationService:
         topic_root: Path,
         result: ArtifactMigrationResult,
     ) -> None:
-        script_path = topic_root / "script.txt"
+        script_path = _legacy_path(topic_root, "script.txt")
         if not script_path.exists():
             result.skipped.append("missing:script.txt")
             return
@@ -301,6 +309,10 @@ def _migration_revision_id(artifact_ref: ArtifactRef) -> str:
     if artifact_ref.item_id:
         parts.append(artifact_ref.item_id)
     return "_".join(parts)
+
+
+def _legacy_path(topic_root: Path, *parts: str) -> Path:
+    return ensure_within_root(topic_root.joinpath(*parts), topic_root)
 
 
 def _utc_now() -> datetime:

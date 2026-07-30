@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 
 from core.application.topic.validation import validate_topic_id
@@ -7,7 +8,7 @@ from core.domain.artifacts.errors import ArtifactIntegrityError
 from core.domain.artifacts.revision import ArtifactRef, ArtifactRevision
 from core.infrastructure.storage import artifact_paths
 from core.infrastructure.storage.atomic import atomic_write_json
-from core.infrastructure.storage.paths import OUTPUT_DIR
+from core.infrastructure.storage.paths import OUTPUT_DIR, ensure_within_root
 from core.production.content.text_generation.io import read_json
 from exceptions.validation import ValidationError
 
@@ -89,7 +90,7 @@ class RevisionStore:
             )
         return sorted(
             revisions,
-            key=lambda revision: (revision.created_at, revision.revision_id),
+            key=_revision_sort_key,
         )
 
     def revision_path(
@@ -99,17 +100,19 @@ class RevisionStore:
         revision_id: str,
     ) -> Path:
         artifact_paths.validate_storage_id(revision_id, "revision_id")
-        return (
+        path = (
             self.revisions_root(topic, artifact_ref)
             / revision_id
             / REVISION_FILE_NAME
         )
+        return ensure_within_root(path, self.output_dir)
 
     def revisions_root(self, topic: str, artifact_ref: ArtifactRef) -> Path:
-        return (
+        root = (
             artifact_paths.artifact_root(self.output_dir, topic, artifact_ref)
             / "revisions"
         )
+        return ensure_within_root(root, self.output_dir)
 
     @staticmethod
     def _validate_record_context(
@@ -122,3 +125,10 @@ class RevisionStore:
             raise ArtifactIntegrityError(
                 f"record topic_id '{record_topic}' does not match '{topic_id}'"
             )
+
+
+def _revision_sort_key(revision: ArtifactRevision) -> tuple[datetime, str]:
+    created_at = datetime.fromisoformat(
+        revision.created_at.replace("Z", "+00:00")
+    )
+    return created_at, revision.revision_id

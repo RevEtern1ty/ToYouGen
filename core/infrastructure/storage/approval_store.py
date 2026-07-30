@@ -7,7 +7,7 @@ from core.domain.artifacts.errors import ArtifactIntegrityError
 from core.domain.artifacts.revision import ArtifactRef
 from core.infrastructure.storage import artifact_paths
 from core.infrastructure.storage.atomic import atomic_write_json
-from core.infrastructure.storage.paths import OUTPUT_DIR
+from core.infrastructure.storage.paths import OUTPUT_DIR, ensure_within_root
 from core.production.content.text_generation.io import read_json
 
 
@@ -41,7 +41,8 @@ class ApprovalStore:
         return approval
 
     def approval_path(self, topic: str, artifact_ref: ArtifactRef) -> Path:
-        return (
+        path = (
             artifact_paths.artifact_root(self.output_dir, topic, artifact_ref)
             / "approved.json"
         )
+        return ensure_within_root(path, self.output_dir)

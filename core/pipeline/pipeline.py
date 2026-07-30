@@ -1,5 +1,6 @@
 import inspect
 from pathlib import Path
+from uuid import uuid4
 
 from core.application.pipeline_operation.auto_resume import resolve_auto_resume_step
 from core.application.topic.lifecycle import validate_topic_lifecycle
@@ -328,6 +329,7 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool | None = None,
     steps = build_pipeline_steps(product)
     pr = PipelineResult(topic=topic, mode=mode, product=product)
     pr.artifacts = {}
+    pr.set_context("generation_run_id", f"run_{uuid4().hex}")
 
     log(f"[RUN] Pipeline started | Topic={topic} | Product={product} | Mock={mock}")
 

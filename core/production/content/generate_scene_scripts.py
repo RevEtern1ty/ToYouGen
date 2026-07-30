@@ -6,6 +6,7 @@ from core.application.artifacts.compatibility_service import (
 from core.application.artifacts.generated_revision_service import (
     GeneratedArtifactRecorder,
 )
+from core.application.topic.validation import resolve_topic_path
 from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import OUTPUT_DIR
@@ -54,7 +55,7 @@ def run(
         ArtifactRef(ArtifactKind.SCENE_PLAN),
     )
 
-    topic_dir = OUTPUT_DIR / topic
+    topic_dir = resolve_topic_path(OUTPUT_DIR, topic)
     topic_dir.mkdir(parents=True, exist_ok=True)
 
     service = StructuredTextGenerationService(

@@ -17,6 +17,7 @@ from core.domain.artifacts.revision import (
     _require_non_empty_string,
     _validate_schema_version,
     _validate_sha256,
+    _validate_storage_id,
     _validate_topic_id,
     _validate_utc_timestamp,
     calculate_content_sha256,
@@ -56,8 +57,8 @@ class ArtifactDraft:
             DraftValidationState(self.validation_state),
         )
         _validate_schema_version(self.schema_version)
-        _require_non_empty_string(self.draft_id, "draft_id")
-        _require_non_empty_string(self.base_revision_id, "base_revision_id")
+        _validate_storage_id(self.draft_id, "draft_id")
+        _validate_storage_id(self.base_revision_id, "base_revision_id")
         _validate_sha256(self.base_content_sha256, "base_content_sha256")
         _validate_sha256(self.current_content_sha256, "current_content_sha256")
         _validate_utc_timestamp(self.updated_at, "updated_at")

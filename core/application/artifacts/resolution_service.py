@@ -113,21 +113,29 @@ class ArtifactResolutionService:
     ) -> tuple[Any, Path] | None:
         topic_root = ensure_within_root(self.output_dir / topic, self.output_dir)
         if artifact_ref.kind == ArtifactKind.FINAL_SCRIPT:
-            path = topic_root / "script.txt"
+            path = _legacy_path(topic_root, "script.txt")
             if path.is_file():
                 return path.read_text(encoding="utf-8"), path
             return None
 
         if artifact_ref.kind == ArtifactKind.OUTLINE:
             paths = (
-                topic_root / "text_generation" / "outline_selected.json",
-                topic_root / "outline.json",
+                _legacy_path(
+                    topic_root,
+                    "text_generation",
+                    "outline_selected.json",
+                ),
+                _legacy_path(topic_root, "outline.json"),
             )
             return _first_json(paths)
         if artifact_ref.kind in {ArtifactKind.SCENE_PLAN, ArtifactKind.SCENE}:
             paths = (
-                topic_root / "text_generation" / "scenes_selected.json",
-                topic_root / "scenes.json",
+                _legacy_path(
+                    topic_root,
+                    "text_generation",
+                    "scenes_selected.json",
+                ),
+                _legacy_path(topic_root, "scenes.json"),
             )
             loaded = _first_json(paths)
             if loaded is None or artifact_ref.kind == ArtifactKind.SCENE_PLAN:
@@ -136,8 +144,12 @@ class ArtifactResolutionService:
             return _find_scene(document, artifact_ref.artifact_id, path)
         if artifact_ref.kind == ArtifactKind.SCENE_SCRIPT:
             paths = (
-                topic_root / "text_generation" / "scene_scripts_selected.json",
-                topic_root / "scene_scripts.json",
+                _legacy_path(
+                    topic_root,
+                    "text_generation",
+                    "scene_scripts_selected.json",
+                ),
+                _legacy_path(topic_root, "scene_scripts.json"),
             )
             loaded = _first_json(paths)
             if loaded is None:
@@ -172,6 +184,10 @@ def _first_json(paths: tuple[Path, ...]) -> tuple[dict[str, Any], Path] | None:
         if path.exists():
             return read_json(path), path
     return None
+
+
+def _legacy_path(topic_root: Path, *parts: str) -> Path:
+    return ensure_within_root(topic_root.joinpath(*parts), topic_root)
 
 
 def _find_scene(

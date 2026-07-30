@@ -11,20 +11,13 @@ from core.domain.artifacts.errors import ArtifactConflictError, ArtifactIntegrit
 from core.domain.artifacts.revision import ArtifactRef
 from core.infrastructure.storage import artifact_paths
 from core.infrastructure.storage.atomic import atomic_write_json
-from core.infrastructure.storage.paths import OUTPUT_DIR
+from core.infrastructure.storage.paths import OUTPUT_DIR, ensure_within_root
 from core.production.content.text_generation.io import read_json
 
 
 class DraftStore:
     def __init__(self, output_dir: Path | None = None) -> None:
         self.output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
-
-    def save_current_draft(self, topic: str, draft: ArtifactDraft) -> Path:
-        self._validate_draft(topic, draft)
-        return atomic_write_json(
-            self.current_draft_path(topic, draft.artifact_ref),
-            draft.to_dict(),
-        )
 
     def compare_and_swap_current_draft(
         self,
@@ -66,13 +59,17 @@ class DraftStore:
         return draft
 
     def current_draft_path(self, topic: str, artifact_ref: ArtifactRef) -> Path:
-        return self.drafts_root(topic, artifact_ref) / "current.json"
+        return ensure_within_root(
+            self.drafts_root(topic, artifact_ref) / "current.json",
+            self.output_dir,
+        )
 
     def drafts_root(self, topic: str, artifact_ref: ArtifactRef) -> Path:
-        return (
+        root = (
             artifact_paths.artifact_root(self.output_dir, topic, artifact_ref)
             / "drafts"
         )
+        return ensure_within_root(root, self.output_dir)
 
     @staticmethod
     def _validate_draft(topic: str, draft: ArtifactDraft) -> None:

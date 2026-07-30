@@ -8,6 +8,7 @@ from core.application.artifacts.compatibility_service import (
 from core.application.artifacts.generated_revision_service import (
     GeneratedArtifactRecorder,
 )
+from core.application.topic.validation import resolve_topic_path
 from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import OUTPUT_DIR
@@ -50,7 +51,7 @@ def run(
     script_text = _assemble_script(title=title, scene_scripts=scene_scripts)
     validate_assembled_script(script_text)
 
-    topic_dir = OUTPUT_DIR / topic
+    topic_dir = resolve_topic_path(OUTPUT_DIR, topic)
     topic_dir.mkdir(parents=True, exist_ok=True)
     revision = GeneratedArtifactRecorder(OUTPUT_DIR).record_generated(
         topic,

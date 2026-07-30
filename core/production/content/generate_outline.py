@@ -11,7 +11,7 @@ from core.application.artifacts.compatibility_service import (
 from core.application.artifacts.generated_revision_service import (
     GeneratedArtifactRecorder,
 )
-from core.application.topic.validation import validate_topic_id
+from core.application.topic.validation import resolve_topic_path, validate_topic_id
 from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import DATA_DIR, OUTPUT_DIR
@@ -35,7 +35,7 @@ def run(
     artifacts = artifacts or {}
     context = context or {}
 
-    topic_dir = OUTPUT_DIR / topic
+    topic_dir = resolve_topic_path(OUTPUT_DIR, topic)
     topic_dir.mkdir(parents=True, exist_ok=True)
 
     service = StructuredTextGenerationService(

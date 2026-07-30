@@ -110,6 +110,17 @@ class RevisionMetadata:
     model: str | None = None
     attributes: dict[str, Any] = field(default_factory=dict)
 
+    def __post_init__(self) -> None:
+        for field_name in (
+            "generation_run_id",
+            "prompt_revision_id",
+            "provider",
+            "model",
+        ):
+            _validate_optional_string(getattr(self, field_name), field_name)
+        if not isinstance(self.attributes, dict):
+            raise TypeError("attributes must be a mapping")
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "generation_run_id": self.generation_run_id,
@@ -126,8 +137,14 @@ class ArtifactContentReference:
     content_sha256: str
 
     def __post_init__(self) -> None:
-        _require_non_empty_string(self.revision_id, "revision_id")
+        _validate_storage_id(self.revision_id, "revision_id")
         _validate_sha256(self.content_sha256, "content_sha256")
+
+    def to_dict(self) -> dict[str, str]:
+        return {
+            "revision_id": self.revision_id,
+            "content_sha256": self.content_sha256,
+        }
 
 
 @dataclass(frozen=True)
@@ -154,7 +171,16 @@ class ArtifactRevision:
         object.__setattr__(self, "source", ArtifactSource(self.source))
         object.__setattr__(self, "status", ArtifactStatus(self.status))
         _validate_schema_version(self.schema_version)
-        _require_non_empty_string(self.revision_id, "revision_id")
+        _validate_storage_id(self.revision_id, "revision_id")
+        if self.parent_revision_id is not None:
+            _validate_storage_id(self.parent_revision_id, "parent_revision_id")
+        for field_name in (
+            "generation_run_id",
+            "prompt_revision_id",
+            "provider",
+            "model",
+        ):
+            _validate_optional_string(getattr(self, field_name), field_name)
         _validate_utc_timestamp(self.created_at, "created_at")
         _validate_sha256(self.content_sha256, "content_sha256")
         if calculate_content_sha256(self.content) != self.content_sha256:
@@ -245,6 +271,7 @@ def calculate_content_sha256(content: Any) -> str:
             ensure_ascii=False,
             sort_keys=True,
             separators=(",", ":"),
+            allow_nan=False,
         )
     except (TypeError, ValueError) as exc:
         raise ArtifactIntegrityError(
@@ -305,6 +332,19 @@ def _validate_topic_id(value: Any) -> str:
     if not isinstance(value, str) or not _TOPIC_ID_RE.fullmatch(value):
         raise ArtifactIntegrityError("topic_id is not storage-safe")
     return value
+
+
+def _validate_storage_id(value: Any, field_name: str) -> str:
+    if not isinstance(value, str) or not _ARTIFACT_ID_RE.fullmatch(value):
+        raise ArtifactIntegrityError(f"{field_name} is not storage-safe")
+    return value
+
+
+def _validate_optional_string(value: Any, field_name: str) -> None:
+    if value is not None and (not isinstance(value, str) or not value):
+        raise ArtifactIntegrityError(
+            f"{field_name} must be a non-empty string or null"
+        )
 
 
 def _validate_sha256(value: str, field_name: str) -> None:
