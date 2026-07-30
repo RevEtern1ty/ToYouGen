@@ -100,6 +100,7 @@
               <button class="command-button requires-active-topic" type="button" data-topic-action="status">Status</button>
               <button class="command-button requires-active-topic" type="button" data-topic-action="health">Health</button>
               <button class="command-button requires-active-topic" type="button" data-topic-action="config">Config</button>
+              <button class="command-button requires-active-topic" type="button" data-topic-action="archive">Archive Active Topic</button>
               <button class="command-button danger-button requires-active-topic" type="button" data-topic-action="delete">Delete Active Topic</button>
             </div>
           </section>
@@ -140,11 +141,177 @@
         </section>
       </div>
 
+      <section class="panel workspace-panel" aria-labelledby="workspacePanelTitle">
+        <div class="panel-heading workspace-heading">
+          <div>
+            <h2 id="workspacePanelTitle">Workspace</h2>
+            <p class="helper-text left-helper" id="workspaceStatusText">No active topic</p>
+          </div>
+          <div class="actions utility-actions">
+            <button class="secondary-button requires-active-topic" id="refreshWorkspaceButton" type="button">Refresh</button>
+          </div>
+        </div>
+
+        <div class="workspace-grid">
+          <section class="workspace-section" aria-labelledby="workspaceSummaryTitle">
+            <h3 id="workspaceSummaryTitle">State</h3>
+            <div class="summary-grid" id="workspaceSummary">
+              <span>Choose a topic.</span>
+            </div>
+          </section>
+
+          <section class="workspace-section" aria-labelledby="promptEditorTitle">
+            <div class="section-heading">
+              <h3 id="promptEditorTitle">Prompt</h3>
+              <div class="field-group compact-field">
+                <label for="promptStageSelect">Stage</label>
+                <select id="promptStageSelect">
+                  <option value="outline">outline</option>
+                  <option value="scenes">scenes</option>
+                  <option value="scene_script">scene_script</option>
+                  <option value="assembly">assembly</option>
+                  <option value="validation">validation</option>
+                  <option value="fact_check">fact_check</option>
+                </select>
+              </div>
+            </div>
+            <div class="editor-grid">
+              <div class="field-group">
+                <label for="promptSystemTemplate">System</label>
+                <textarea id="promptSystemTemplate" rows="5" spellcheck="false"></textarea>
+              </div>
+              <div class="field-group">
+                <label for="promptUserTemplate">User</label>
+                <textarea id="promptUserTemplate" rows="5" spellcheck="false"></textarea>
+              </div>
+            </div>
+            <div class="editor-grid narrow-editor-grid">
+              <div class="field-group">
+                <label for="promptVariablesInput">Variables JSON</label>
+                <textarea id="promptVariablesInput" rows="4" spellcheck="false">{}</textarea>
+              </div>
+              <div class="field-group">
+                <label for="promptRevisionSelect">History</label>
+                <select id="promptRevisionSelect"></select>
+              </div>
+            </div>
+            <div class="actions button-row">
+              <button class="command-button requires-active-topic" id="loadPromptButton" type="button">Load</button>
+              <button class="command-button requires-active-topic" id="savePromptButton" type="button">Save</button>
+              <button class="command-button requires-active-topic" id="renderPromptButton" type="button">Render</button>
+              <button class="command-button requires-active-topic" id="restorePromptButton" type="button">Restore</button>
+            </div>
+            <pre class="editor-preview" id="promptPreview">Rendered prompt will appear here.</pre>
+          </section>
+
+          <section class="workspace-section" aria-labelledby="artifactEditorTitle">
+            <div class="section-heading">
+              <h3 id="artifactEditorTitle">Artifact</h3>
+              <div class="artifact-controls">
+                <div class="field-group compact-field">
+                  <label for="artifactKindSelect">Kind</label>
+                  <select id="artifactKindSelect">
+                    <option value="outline">outline</option>
+                    <option value="scenes">scenes</option>
+                    <option value="scene_script">scene_script</option>
+                    <option value="final_script">final_script</option>
+                  </select>
+                </div>
+                <div class="field-group compact-field">
+                  <label for="artifactItemIdInput">Item</label>
+                  <input id="artifactItemIdInput" type="text" placeholder="scene_001" autocomplete="off">
+                </div>
+              </div>
+            </div>
+            <div class="editor-grid narrow-editor-grid artifact-history-grid">
+              <div class="field-group">
+                <label for="artifactRevisionSelect">Revisions</label>
+                <select id="artifactRevisionSelect"></select>
+              </div>
+              <div class="field-group">
+                <label for="artifactCompareRevisionSelect">Compare</label>
+                <select id="artifactCompareRevisionSelect"></select>
+              </div>
+              <div class="artifact-meta" aria-live="polite">
+                <div>Base: <code id="artifactBaseRevisionText">none</code></div>
+                <div>Hash: <code id="artifactBaseShaText">none</code></div>
+                <div>Status: <strong id="artifactEditorStatusText">idle</strong></div>
+              </div>
+              <div class="field-group">
+                <label for="sceneOrderInput">Scene order</label>
+                <input id="sceneOrderInput" type="text" placeholder="scene_002, scene_001" autocomplete="off">
+              </div>
+            </div>
+            <div class="field-group">
+              <label for="artifactDraftText">Draft JSON/Text</label>
+              <textarea id="artifactDraftText" rows="10" spellcheck="false"></textarea>
+            </div>
+            <div class="actions button-row">
+              <button class="command-button requires-active-topic" id="loadArtifactButton" type="button">Load</button>
+              <button class="command-button requires-active-topic" id="saveArtifactDraftButton" type="button">Save Draft</button>
+              <button class="command-button requires-active-topic" id="approveArtifactDraftButton" type="button">Approve Draft</button>
+              <button class="command-button requires-active-topic" id="approveArtifactRevisionButton" type="button">Approve Revision</button>
+              <button class="command-button requires-active-topic" id="compareArtifactRevisionButton" type="button">Compare</button>
+              <button class="command-button requires-active-topic" id="restoreArtifactRevisionButton" type="button">Restore</button>
+              <button class="command-button requires-active-topic" id="reorderScenesButton" type="button">Reorder Scenes</button>
+              <button class="command-button requires-active-topic" id="regenerateSceneScriptButton" type="button">Regenerate</button>
+            </div>
+            <pre class="editor-preview" id="artifactComparePreview">Diff will appear here.</pre>
+          </section>
+
+          <section class="workspace-section" aria-labelledby="qualityPanelTitle">
+            <div class="section-heading">
+              <h3 id="qualityPanelTitle">Quality</h3>
+              <div class="artifact-controls">
+                <div class="field-group compact-field">
+                  <label for="exportFormatSelect">Export</label>
+                  <select id="exportFormatSelect">
+                    <option value="txt">txt</option>
+                    <option value="md">md</option>
+                    <option value="json">json</option>
+                  </select>
+                </div>
+                <div class="actions utility-actions">
+                  <button class="secondary-button requires-active-topic" id="exportFinalScriptButton" type="button">Export Final</button>
+                  <button class="secondary-button requires-active-topic" id="validateFinalScriptButton" type="button">Validate</button>
+                  <button class="secondary-button requires-active-topic" id="factCheckFinalScriptButton" type="button">Fact-check</button>
+                  <button class="secondary-button requires-active-topic" id="refreshQualityButton" type="button">Refresh Reports</button>
+                </div>
+              </div>
+            </div>
+            <div class="summary-grid quality-grid">
+              <div class="summary-item">
+                <span>Target</span>
+                <strong id="qualityTargetText">none</strong>
+              </div>
+              <div class="summary-item">
+                <span>Validation</span>
+                <strong id="qualityValidationText">missing</strong>
+              </div>
+              <div class="summary-item">
+                <span>Fact-check</span>
+                <strong id="qualityFactCheckText">missing</strong>
+              </div>
+            </div>
+            <pre class="editor-preview" id="qualityPreview">Quality reports will appear here.</pre>
+          </section>
+
+          <section class="workspace-section" aria-labelledby="diagnosticsPanelTitle">
+            <div class="section-heading">
+              <h3 id="diagnosticsPanelTitle">Diagnostics</h3>
+              <button class="secondary-button requires-active-topic" id="refreshDiagnosticsButton" type="button">Refresh Diagnostics</button>
+            </div>
+            <pre class="editor-preview" id="diagnosticsPreview">Provider diagnostics will appear here.</pre>
+          </section>
+        </div>
+      </section>
+
       <aside class="logs-column" aria-labelledby="logsPanelTitle">
         <section class="panel logs-panel">
           <div class="panel-heading logs-heading">
             <h2 id="logsPanelTitle">Logs</h2>
             <div class="actions utility-actions">
+              <button class="secondary-button" id="cancelJobButton" type="button" disabled>Cancel Job</button>
               <button class="secondary-button" id="clearLogsButton" type="button">Clear Logs</button>
               <button class="secondary-button" id="copyLogsButton" type="button">Copy Logs</button>
             </div>

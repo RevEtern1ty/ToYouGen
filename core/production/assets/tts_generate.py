@@ -13,6 +13,7 @@ from exceptions.generation import GenerationError
 
 # Minimum size (in bytes) for a valid audio file
 MIN_AUDIO_SIZE_BYTES = 100
+MEDIA_METADATA_SCHEMA_VERSION = 1
 
 # Abstraction for TTS synthesis engine to allow easy provider extension
 class TTSEngine:
@@ -74,6 +75,7 @@ def run(topic: str,artifacts: dict | None = None, mock: bool = False)-> dict:
     elapsed = time.time() - start
 
     metadata = {
+        "schema_version": MEDIA_METADATA_SCHEMA_VERSION,
         "duration_sec": round(elapsed, 2),
         "char_count": len(script_text),
         "size_bytes": len(audio_data),

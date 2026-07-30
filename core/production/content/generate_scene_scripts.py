@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from core.application.artifacts.generated_revision_service import GeneratedArtifactRecorder
+from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import OUTPUT_DIR
 from core.production.content.generate_outline import (
@@ -53,10 +55,18 @@ def run(
         facts_text=_read_facts_text(artifacts.get("facts_path")),
     )
 
-    scene_scripts_path = write_json(
-        topic_dir / "scene_scripts.json",
-        load_selected_scene_scripts(topic),
-    )
+    scene_scripts = load_selected_scene_scripts(topic)
+    scene_scripts_path = write_json(topic_dir / "scene_scripts.json", scene_scripts)
+    recorder = GeneratedArtifactRecorder(OUTPUT_DIR)
+    for scene in scene_scripts.get("scenes", []):
+        scene_id = str(scene.get("id") or "").strip()
+        if scene_id:
+            recorder.record_generated(
+                topic,
+                ArtifactRef(ArtifactKind.SCENE_SCRIPT, item_id=scene_id),
+                scene,
+                legacy_path=f"scene_scripts.json:{scene_id}",
+            )
     log(f"[TEXT] Scene scripts generated | Path={scene_scripts_path}")
 
     return {"scene_scripts_path": str(scene_scripts_path)}

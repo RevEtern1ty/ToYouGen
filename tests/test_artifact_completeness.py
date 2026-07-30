@@ -170,6 +170,41 @@ def test_empty_image_file_does_not_complete_directory(tmp_path):
     assert artifacts[IMAGES_DIR] == str(images_dir)
 
 
+def test_media_sidecar_schema_version_is_validated(tmp_path):
+    images_dir = tmp_path / "images"
+    images_dir.mkdir()
+    image_path = images_dir / "image_001.png"
+    image_path.write_bytes(b"png")
+    script_path = tmp_path / "script.txt"
+    script_path.write_text("Stable script for image generation.", encoding="utf-8")
+    (images_dir / "image.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 2,
+                "count": 1,
+                "scene_count": 1,
+                "images_per_scene": 1,
+                "requested_count": 1,
+                "script_sha256": calculate_file_sha256(script_path),
+                "files": [
+                    {
+                        "name": image_path.name,
+                        "size_bytes": image_path.stat().st_size,
+                        "sha256": calculate_file_sha256(image_path),
+                    }
+                ],
+                "duration_sec": 0.0,
+                "mock": True,
+                "timestamp": "2026-01-01T00:00:00+00:00",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValidationError, match="schema_version must be 1"):
+        validate_artifact(IMAGES_DIR, images_dir)
+
+
 def test_should_skip_removes_invalid_artifact_from_store(tmp_path):
     scenes_path = tmp_path / "scenes.json"
     scenes_path.write_text("{not-json", encoding="utf-8")

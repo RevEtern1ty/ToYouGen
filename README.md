@@ -267,6 +267,22 @@ cd ToYouGen
 
 ### Create Virtual Environment
 
+#### Bootstrap on Windows PowerShell
+
+From the repository root, the project bootstrap creates `.venv` when missing,
+installs `requirements.txt`, and runs the environment doctor:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bootstrap.ps1
+```
+
+If an existing `.venv` points to a Python installation that was moved or
+removed, rebuild it explicitly:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bootstrap.ps1 -RecreateVenv
+```
+
 - Windows (PowerShell)
 ```bash
 python -m venv .venv
@@ -312,6 +328,20 @@ On Windows, verify the project virtual environment before running the CLI or UI:
 .\.venv\Scripts\python.exe -m cli.main list
 .\.venv\Scripts\python.exe -m ui.app
 ```
+
+### Start the local UI
+
+The release start script checks the local environment and then runs the browser
+UI:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-ui.ps1
+```
+
+Use `-BindHost 127.0.0.1`, `-Port 8766`, `-RefreshDependencies`, or
+`-OpenBrowser` when needed.
+Release install, smoke, backup, and recovery steps are documented in
+`docs/RELEASE_RUNBOOK.md`.
 ---
 
 ## CLI Usage
@@ -579,6 +609,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke.ps1
 
 The smoke workflow recreates the `smoke_test` topic. Pass `-Topic <id>` to use
 a different disposable topic id.
+
+- Run the mock media smoke workflow from PowerShell:
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke-media.ps1
+```
+
+The media smoke workflow recreates the `smoke_media_test` topic and verifies
+mock audio, image, video, shorts, metadata, Markdown, and PDF sidecars.
 
 ---
 

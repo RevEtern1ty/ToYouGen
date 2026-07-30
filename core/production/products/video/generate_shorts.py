@@ -15,6 +15,8 @@ from core.production.content.script_integrity import calculate_file_sha256
 from exceptions.generation import GenerationError
 from exceptions.validation import ValidationError
 
+SHORTS_METADATA_SCHEMA_VERSION = 1
+
 
 def run(topic: str, artifacts: dict | None = None, mock: bool = False) -> dict:
     log(f"[SHORTS] Generating shorts | Topic={topic} | Mock={mock}")
@@ -58,6 +60,7 @@ def run(topic: str, artifacts: dict | None = None, mock: bool = False) -> dict:
         atomic_write_json(
             staging_dir / "shorts.json",
             {
+                "schema_version": SHORTS_METADATA_SCHEMA_VERSION,
                 "count": len(manifest),
                 "video_sha256": calculate_file_sha256(video_path),
                 "files": manifest,

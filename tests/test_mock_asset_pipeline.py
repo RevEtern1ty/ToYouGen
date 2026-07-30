@@ -137,6 +137,7 @@ def test_audio_metadata_is_bound_to_script_and_audio_bytes(tmp_path, monkeypatch
         Path(result["audio_meta_path"]).read_text(encoding="utf-8")
     )
 
+    assert metadata["schema_version"] == 1
     assert len(metadata["script_sha256"]) == 64
     assert len(metadata["audio_sha256"]) == 64
     assert AUDIO_META_PATH in discover_artifacts(topic_dir)
@@ -193,6 +194,7 @@ def test_video_metadata_is_bound_to_script_and_video_bytes(tmp_path, monkeypatch
         Path(result["metadata_path"]).read_text(encoding="utf-8")
     )
 
+    assert metadata["schema_version"] == 1
     assert metadata["topic"] == "demo"
     assert len(metadata["script_sha256"]) == 64
     assert len(metadata["video_sha256"]) == 64
@@ -283,6 +285,9 @@ def test_video_artifact_is_bound_to_audio_images_and_video_bytes(
     )
 
     assert Path(video["video_meta_path"]).is_file()
+    assert json.loads(
+        Path(video["video_meta_path"]).read_text(encoding="utf-8")
+    )["schema_version"] == 1
     assert VIDEO_PATH in discover_artifacts(topic_dir)
 
     image_path = next(Path(images["images_dir"]).glob("*.png"))
@@ -435,6 +440,9 @@ def test_shorts_collection_is_bound_to_video_and_manifest(tmp_path, monkeypatch)
     shorts_dir = Path(result["shorts_dir"])
 
     assert Path(result["shorts_meta_path"]).is_file()
+    assert json.loads(
+        Path(result["shorts_meta_path"]).read_text(encoding="utf-8")
+    )["schema_version"] == 1
     assert SHORTS_DIR in discover_artifacts(topic_dir)
 
     video_path.write_bytes(b"X" + video_path.read_bytes()[1:])
@@ -527,6 +535,7 @@ def test_mock_images_follow_configured_pipeline_plan(tmp_path, monkeypatch):
         Path(result["image_meta_path"]).read_text(encoding="utf-8")
     )
     assert len(image_files) == 4
+    assert metadata["schema_version"] == 1
     assert not (images_dir / "image_999.png").exists()
     assert result["images_count"] == 4
     assert "metadata_path" not in result
@@ -748,6 +757,7 @@ def test_etsy_producers_use_passed_artifact_paths(tmp_path, monkeypatch):
 
     assert result["input_script"] == str(external_script)
     assert result["input_markdown"] == str(markdown_path)
+    assert metadata["schema_version"] == 1
     assert metadata["line_count"] == 1
 
 
@@ -770,6 +780,7 @@ def test_real_pdf_renderer_publishes_discoverable_pair(tmp_path, monkeypatch):
     )
 
     assert Path(result["pdf_path"]).read_bytes().startswith(b"%PDF-")
+    assert metadata["schema_version"] == 1
     assert metadata["mock"] is False
     assert PDF_PATH in discover_artifacts(topic_dir)
 

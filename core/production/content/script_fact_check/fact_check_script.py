@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from core.infrastructure.logging.logger import log
-from core.infrastructure.storage.paths import OUTPUT_DIR
+from core.infrastructure.storage.paths import DATA_DIR, OUTPUT_DIR
 from core.production.content.script_integrity import calculate_script_sha256
 from core.production.content.script_fact_check.claim_extractor import extract_claims
 from core.production.content.script_fact_check.evidence_matcher import match_claim_to_evidence
@@ -52,7 +52,14 @@ def run(
         raise ValidationError(f"script file is not readable: {script_path}") from exc
 
     claims = extract_claims(script_text)
-    evidence_items = load_local_sources(topic, artifacts)
+    output_dir = _context_path(context, "output_dir", OUTPUT_DIR)
+    data_dir = _context_path(context, "data_dir", DATA_DIR)
+    evidence_items = load_local_sources(
+        topic,
+        artifacts,
+        data_dir=data_dir,
+        output_dir=output_dir,
+    )
     results = [
         match_claim_to_evidence(claim, evidence_items)
         for claim in claims
@@ -69,7 +76,7 @@ def run(
         ),
     )
 
-    topic_dir = OUTPUT_DIR / topic
+    topic_dir = output_dir / topic
     claims_path, report_path = write_fact_artifacts(topic_dir, claims, report)
 
     log(
@@ -153,3 +160,8 @@ def _build_report(
 
 def _count(results: list, verdict: str) -> int:
     return sum(1 for result in results if result.verdict == verdict)
+
+
+def _context_path(context: dict, key: str, default: Path) -> Path:
+    value = context.get(key)
+    return Path(value) if value else default

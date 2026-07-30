@@ -5,6 +5,8 @@ from typing import Any
 
 import yaml
 
+from core.application.artifacts.generated_revision_service import GeneratedArtifactRecorder
+from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import DATA_DIR, OUTPUT_DIR
 from core.production.content.text_generation import (
@@ -40,9 +42,13 @@ def run(
         facts_text=_read_facts_text(artifacts.get("facts_path")),
     )
 
-    outline_path = write_json(
-        topic_dir / "outline.json",
-        load_selected_outline(topic),
+    outline = load_selected_outline(topic)
+    outline_path = write_json(topic_dir / "outline.json", outline)
+    GeneratedArtifactRecorder(OUTPUT_DIR).record_generated(
+        topic,
+        ArtifactRef(ArtifactKind.OUTLINE),
+        outline,
+        legacy_path="outline.json",
     )
     log(f"[TEXT] Outline generated | Path={outline_path}")
 

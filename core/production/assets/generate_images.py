@@ -17,6 +17,7 @@ from exceptions.generation import GenerationError
 MIN_IMAGE_SIZE_BYTES = 64
 # Maximum number of images to generate (safety limit for large scripts)
 MAX_IMAGE_COUNT = 50
+IMAGE_METADATA_SCHEMA_VERSION = 1
 
 # Placeholder image generation function
 def mock_image_gen(prompt: str) -> bytes:
@@ -123,6 +124,7 @@ def run(
 
         elapsed = time.time() - start
         metadata = {
+            "schema_version": IMAGE_METADATA_SCHEMA_VERSION,
             "count": image_count,
             "scene_count": len(lines),
             "images_per_scene": images_per_scene,

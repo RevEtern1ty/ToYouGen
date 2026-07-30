@@ -1,6 +1,8 @@
 import argparse
 
 from core.domain.statuses import ALLOWED_STATUSES
+from core.domain.artifacts.revision import ArtifactKind
+from core.domain.prompts.template import PromptStage
 from core.infrastructure.logging.logger import log
 from core.pipeline.registry.products import DEFAULT_PRODUCT, SUPPORTED_PRODUCTS
 
@@ -161,6 +163,122 @@ def build_parser() -> argparse.ArgumentParser:
 
     # DOCTOR
     sub.add_parser("doctor", help="Check Python environment and dependencies")
+
+    # PROMPT
+    prompt_parser = sub.add_parser("prompt", help="Manage prompt templates")
+    prompt_sub = prompt_parser.add_subparsers(dest="prompt_cmd", required=True)
+    prompt_stages = [stage.value for stage in PromptStage]
+
+    prompt_get = prompt_sub.add_parser("get", help="Get current prompt template")
+    prompt_get.add_argument("topic")
+    prompt_get.add_argument("--stage", required=True, choices=prompt_stages)
+
+    prompt_render = prompt_sub.add_parser("render", help="Render current prompt")
+    prompt_render.add_argument("topic")
+    prompt_render.add_argument("--stage", required=True, choices=prompt_stages)
+    prompt_render.add_argument("--vars-file")
+
+    prompt_set = prompt_sub.add_parser("set", help="Save prompt template revision")
+    prompt_set.add_argument("topic")
+    prompt_set.add_argument("--stage", required=True, choices=prompt_stages)
+    prompt_set.add_argument("--file", required=True)
+
+    prompt_history = prompt_sub.add_parser("history", help="List prompt revisions")
+    prompt_history.add_argument("topic")
+    prompt_history.add_argument("--stage", required=True, choices=prompt_stages)
+
+    prompt_restore = prompt_sub.add_parser("restore", help="Restore prompt revision")
+    prompt_restore.add_argument("topic")
+    prompt_restore.add_argument("--stage", required=True, choices=prompt_stages)
+    prompt_restore.add_argument("--revision", required=True)
+
+    # ARTIFACT
+    artifact_parser = sub.add_parser("artifact", help="Manage editable artifacts")
+    artifact_sub = artifact_parser.add_subparsers(dest="artifact_cmd", required=True)
+    artifact_kinds = [kind.value for kind in ArtifactKind]
+
+    artifact_revisions = artifact_sub.add_parser("revisions", help="List artifact revisions")
+    artifact_revisions.add_argument("topic")
+    artifact_revisions.add_argument("--kind", required=True, choices=artifact_kinds)
+    artifact_revisions.add_argument("--item-id")
+
+    artifact_compare = artifact_sub.add_parser("compare", help="Compare artifact revisions")
+    artifact_compare.add_argument("topic")
+    artifact_compare.add_argument("--kind", required=True, choices=artifact_kinds)
+    artifact_compare.add_argument("--item-id")
+    artifact_compare.add_argument("--left", required=True)
+    artifact_compare.add_argument("--right", required=True)
+
+    artifact_draft = artifact_sub.add_parser("draft", help="Manage artifact draft")
+    artifact_draft_sub = artifact_draft.add_subparsers(dest="draft_cmd", required=True)
+    artifact_draft_get = artifact_draft_sub.add_parser("get", help="Get current draft")
+    artifact_draft_get.add_argument("topic")
+    artifact_draft_get.add_argument("--kind", required=True, choices=artifact_kinds)
+    artifact_draft_get.add_argument("--item-id")
+    artifact_draft_save = artifact_draft_sub.add_parser("save", help="Save current draft")
+    artifact_draft_save.add_argument("topic")
+    artifact_draft_save.add_argument("--kind", required=True, choices=artifact_kinds)
+    artifact_draft_save.add_argument("--item-id")
+    artifact_draft_save.add_argument("--file", required=True)
+    artifact_draft_save.add_argument("--base-revision")
+    artifact_draft_save.add_argument("--base-sha")
+
+    artifact_approve = artifact_sub.add_parser("approve", help="Approve revision or draft")
+    artifact_approve.add_argument("topic")
+    artifact_approve.add_argument("--kind", required=True, choices=artifact_kinds)
+    artifact_approve.add_argument("--item-id")
+    artifact_approve.add_argument("--target", required=True, choices=["revision", "draft"])
+    artifact_approve.add_argument("--id")
+    artifact_approve.add_argument("--comment")
+
+    artifact_restore = artifact_sub.add_parser("restore", help="Restore artifact revision")
+    artifact_restore.add_argument("topic")
+    artifact_restore.add_argument("--kind", required=True, choices=artifact_kinds)
+    artifact_restore.add_argument("--item-id")
+    artifact_restore.add_argument("--revision", required=True)
+    artifact_restore.add_argument("--comment")
+    artifact_restore.add_argument("--no-approve", action="store_true")
+
+    # REGENERATE
+    regenerate_parser = sub.add_parser(
+        "regenerate",
+        help="Regenerate a selected editable artifact",
+    )
+    regenerate_sub = regenerate_parser.add_subparsers(
+        dest="regenerate_cmd",
+        required=True,
+    )
+    regenerate_scene = regenerate_sub.add_parser(
+        "scene",
+        help="Regenerate one scene plan item as a new revision",
+    )
+    regenerate_scene.add_argument("topic")
+    regenerate_scene.add_argument("--scene-id", required=True)
+    regenerate_scene.add_argument("--mock", action="store_true")
+
+    regenerate_scene_script = regenerate_sub.add_parser(
+        "scene-script",
+        help="Regenerate one scene script as a new revision",
+    )
+    regenerate_scene_script.add_argument("topic")
+    regenerate_scene_script.add_argument("--scene-id", required=True)
+    regenerate_scene_script.add_argument("--mock", action="store_true")
+
+    # EXPORT
+    export_parser = sub.add_parser("export", help="Export editable artifacts")
+    export_sub = export_parser.add_subparsers(dest="export_cmd", required=True)
+    export_final_script = export_sub.add_parser(
+        "final-script",
+        help="Export final script as txt, md, or json",
+    )
+    export_final_script.add_argument("topic")
+    export_final_script.add_argument("--format", required=True, choices=["txt", "md", "json"])
+    export_final_script.add_argument(
+        "--target",
+        default="approved",
+        choices=["approved", "draft", "latest", "revision"],
+    )
+    export_final_script.add_argument("--revision")
 
     # INIT
     init_parser = sub.add_parser("init", help="Create new topic")
