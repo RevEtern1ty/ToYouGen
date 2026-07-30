@@ -431,6 +431,17 @@ def test_complete_browser_backend_first_video_workflow(
         f"/api/topics/{TOPIC_ID}/final-script",
     )
     assert final_after["final_script"] == edited_final
+    status, premature = _http_json(
+        base_url,
+        "POST",
+        f"/api/topics/{TOPIC_ID}/exports",
+        {"export_id": "premature"},
+    )
+    assert status == 400
+    assert premature["error"]["code"] == "VALIDATION_ERROR"
+    assert not (
+        browser_runtime["exports_dir"] / TOPIC_ID / "premature"
+    ).exists()
     status, approved_final = _http_json(
         base_url,
         "POST",
@@ -455,6 +466,28 @@ def test_complete_browser_backend_first_video_workflow(
     )
     assert _wait_for_job(base_url, validation_job)["status"] == "SUCCEEDED"
     assert _wait_for_job(base_url, fact_job)["status"] == "SUCCEEDED"
+
+    status, current_final = _http_json(
+        base_url,
+        "GET",
+        f"/api/topics/{TOPIC_ID}/final-script",
+    )
+    assert status == 200
+    unapproved_draft = (
+        edited_final
+        + "\nThis newer unapproved edit must not affect export.\n"
+    )
+    status, unapproved_saved = _http_json(
+        base_url,
+        "PUT",
+        f"/api/topics/{TOPIC_ID}/final-script/draft",
+        {
+            "content": unapproved_draft,
+            "expected_content_sha256":
+                current_final["summary"]["content_sha256"],
+        },
+    )
+    assert status == 200, unapproved_saved
 
     for scene_id in order:
         status, imported = _http_binary(
@@ -515,6 +548,7 @@ def test_complete_browser_backend_first_video_workflow(
     }
     assert readiness_by_key["audio.readable"] == "READY"
     assert readiness_by_key["audio.duration"] == "READY"
+    assert readiness_by_key["script.placeholders"] == "READY"
 
     status, exported = _http_json(
         base_url,
@@ -549,6 +583,9 @@ def test_complete_browser_backend_first_video_workflow(
         if path.is_file()
     }
     assert required <= existing
+    assert (
+        export_root / "script" / "final_script.txt"
+    ).read_text(encoding="utf-8").strip() == edited_final.strip()
     manifest = exported["manifest"]
     assert manifest["export_id"] == "first_video"
     assert manifest["approved_revision_ids"]["final_script"] == final_revision
@@ -567,7 +604,7 @@ def test_complete_browser_backend_first_video_workflow(
     assert status == 200
     assert reloaded["outline"]["summary"]["approved_revision_id"]
     assert reloaded["scenes"]["scene_plan_summary"]["approved_revision_id"]
-    assert reloaded["final_script"]["final_script"] == edited_final
+    assert reloaded["final_script"]["final_script"] == unapproved_draft
     assert reloaded["final_script"]["summary"]["approved_revision_id"] == (
         final_revision
     )

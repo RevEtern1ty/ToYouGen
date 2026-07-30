@@ -189,9 +189,12 @@ title, description, tags, thumbnail, and local sources are reported separately.
 Quality reports only pass when they match the currently approved final-script
 revision and are not stale.
 
-An export can still be created with warnings so an editor can receive a useful
-package before every production asset exists. The manifest preserves the exact
-readiness result and missing optional items.
+An export can be created in `READY` or `READY_WITH_WARNINGS` state so an editor
+can receive a useful package before every optional production asset exists.
+`NOT_READY` blocks package creation. The manifest preserves the exact readiness
+result and missing optional items. Readiness and package content are both
+calculated from approved revisions; a newer draft remains untouched and cannot
+silently change the package.
 
 ## Export Package
 

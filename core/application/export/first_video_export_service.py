@@ -70,7 +70,22 @@ class FirstVideoExportService:
     def readiness(self, topic_id: str) -> dict[str, Any]:
         workspace = self.workspace.get_workspace(topic_id).to_dict()
         assets = self.assets.list_assets(topic_id)
-        checks = _readiness_checks(workspace, assets)
+        approved_final_text = self._approved_final_text(
+            topic_id,
+            workspace,
+        )
+        selected_scenes = self._selected_scenes(topic_id, workspace)
+        scene_ids = [
+            str(scene["id"])
+            for scene in selected_scenes.get("scenes", [])
+            if isinstance(scene, dict) and scene.get("id")
+        ]
+        checks = _readiness_checks(
+            workspace,
+            assets,
+            approved_final_text=approved_final_text or "",
+            scene_ids=scene_ids,
+        )
         required_failures = [
             check
             for check in checks
@@ -119,6 +134,11 @@ class FirstVideoExportService:
         if export_root.exists():
             raise ValidationError(f"export already exists: {export_id}")
         readiness = self.readiness(topic_id)
+        if readiness["status"] == "NOT_READY":
+            missing = ", ".join(readiness["missing_required"])
+            raise ValidationError(
+                f"export is not ready; missing required checks: {missing}"
+            )
         assets = self.assets.list_assets(topic_id)
         atomic_publish_directory(
             export_root,
@@ -285,20 +305,34 @@ class FirstVideoExportService:
         topic_id: str,
         workspace: dict[str, Any],
     ) -> str:
-        summary = workspace["final_script"]["summary"]
-        revision_id = summary["approved_revision_id"]
-        if revision_id:
-            revision = self.workspace.editor.revision_store.load_revision(
-                topic_id,
-                ArtifactRef(ArtifactKind.FINAL_SCRIPT),
-                revision_id,
-            )
-            if isinstance(revision.content, str):
-                return revision.content
+        approved = self._approved_final_text(topic_id, workspace)
+        if approved is not None:
+            return approved
         value = workspace["final_script"]["final_script"]
         if not isinstance(value, str):
             raise ValidationError("final script content must be text")
         return value
+
+    def _approved_final_text(
+        self,
+        topic_id: str,
+        workspace: dict[str, Any],
+    ) -> str | None:
+        revision_id = workspace["final_script"]["summary"][
+            "approved_revision_id"
+        ]
+        if not revision_id:
+            return None
+        revision = self.workspace.editor.revision_store.load_revision(
+            topic_id,
+            ArtifactRef(ArtifactKind.FINAL_SCRIPT),
+            revision_id,
+        )
+        if not isinstance(revision.content, str):
+            raise ValidationError(
+                "approved final script content must be text"
+            )
+        return revision.content
 
     def _selected_scenes(
         self,
@@ -420,6 +454,8 @@ class FirstVideoExportService:
         listing: dict[str, Any],
         scenes: dict[str, Any],
     ) -> None:
+        (root / "audio" / "imported").mkdir(parents=True, exist_ok=True)
+        (root / "visuals" / "imported").mkdir(parents=True, exist_ok=True)
         _write_text(
             root / "audio" / "README.txt",
             "Imported voiceover and scene audio for the editor.\n",
@@ -584,9 +620,11 @@ class FirstVideoExportService:
 def _readiness_checks(
     workspace: dict[str, Any],
     listing: dict[str, Any],
+    *,
+    approved_final_text: str,
+    scene_ids: list[str],
 ) -> list[dict[str, Any]]:
     final = workspace["final_script"]
-    final_text = final["final_script"] or ""
     validation = workspace["validation_summary"]
     fact = workspace["fact_check_summary"]
     assets = listing["assets"]
@@ -595,7 +633,6 @@ def _readiness_checks(
         for asset in assets
         if asset["kind"] in {"scene_audio", "final_voiceover"}
     ]
-    scenes = workspace["scenes"]["scenes"]
     visuals = {
         asset.get("scene_id")
         for asset in assets
@@ -614,7 +651,7 @@ def _readiness_checks(
             "script.placeholders",
             "Script",
             "No placeholders",
-            not bool(_PLACEHOLDER_RE.search(final_text)),
+            not bool(_PLACEHOLDER_RE.search(approved_final_text)),
             required=True,
         ),
         _quality_check("script.validation", "Validation passed", validation),
@@ -642,8 +679,8 @@ def _readiness_checks(
             "visuals.coverage",
             "Visuals",
             "Every active scene has a visual",
-            bool(scenes)
-            and all(scene["scene_id"] in visuals for scene in scenes),
+            bool(scene_ids)
+            and all(scene_id in visuals for scene_id in scene_ids),
         ),
         _check(
             "subtitles.present",

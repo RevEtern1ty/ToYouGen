@@ -665,7 +665,8 @@ export function renderExport(data, sceneList) {
   return `
     <section class="view wide">
       ${viewHeader("Export", "First-video production package", `
-        <button class="primary" type="button" data-action="create-export">Create package</button>
+        <button class="primary" type="button" data-action="create-export"
+                ${readiness.status === "NOT_READY" ? "disabled" : ""}>Create package</button>
       `)}
       <div class="status-row" style="margin-bottom: 14px">
         ${badge(readiness.status)}
