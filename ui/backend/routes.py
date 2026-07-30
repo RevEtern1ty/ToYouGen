@@ -13,7 +13,12 @@ from ui.backend.command_builder import (
 )
 from ui.backend.contract import build_ui_contract
 from ui.backend.command_runner import run_command
-from ui.backend.response import error_response, json_response, text_response
+from ui.backend.response import (
+    error_response,
+    json_response,
+    text_response,
+    write_response,
+)
 from ui.backend.topics_reader import load_topics
 from ui.backend.validation import ValidationError
 from ui.backend.workspace_api import (
@@ -28,6 +33,10 @@ STATIC_FILES = {
     "/frontend/index.html": ("index.html", "text/html; charset=utf-8"),
     "/frontend/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/frontend/app.js": ("app.js", "application/javascript; charset=utf-8"),
+    "/frontend/api.js": ("api.js", "application/javascript; charset=utf-8"),
+    "/frontend/state.js": ("state.js", "application/javascript; charset=utf-8"),
+    "/frontend/views.js": ("views.js", "application/javascript; charset=utf-8"),
+    "/frontend/text-factory-mark.png": ("text-factory-mark.png", "image/png"),
 }
 _WORKSPACE_API: WorkspaceApi | None = None
 _WORKSPACE_API_LOCK = threading.Lock()
@@ -108,7 +117,14 @@ class UIHandler(BaseHTTPRequestHandler):
             error_response(self, "Frontend asset not found.", status=500)
             return
 
-        text_response(self, path.read_text(encoding="utf-8"), content_type=content_type)
+        if content_type.startswith("image/"):
+            write_response(self, path.read_bytes(), content_type, 200)
+            return
+        text_response(
+            self,
+            path.read_text(encoding="utf-8"),
+            content_type=content_type,
+        )
 
     def read_json(self) -> dict:
         length = int(self.headers.get("Content-Length", "0"))

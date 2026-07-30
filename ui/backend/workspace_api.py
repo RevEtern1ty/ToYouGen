@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 import json
+import mimetypes
 import re
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler
 from typing import Any, Callable, Mapping
 from urllib.parse import parse_qs, unquote, urlparse
 
+from core.application.assets import ManualAssetService
+from core.application.export import FirstVideoExportService
+from core.application.projects import ProjectService
+from core.application.prompts import PromptWorkspaceService
 from core.application.workspace import (
     ArtifactCompareService,
     TopicWorkspaceService,
@@ -19,10 +24,15 @@ from core.application.workspace.dtos import (
 )
 from core.domain.artifacts.errors import ArtifactConflictError
 from exceptions.validation import ValidationError
-from ui.backend.response import json_response, structured_error_response
+from ui.backend.response import (
+    json_response,
+    structured_error_response,
+    write_response,
+)
 
 
 MAX_JSON_BODY_BYTES = 1024 * 1024
+MAX_BINARY_BODY_BYTES = 500 * 1024 * 1024
 _ROUTE_FLAGS = re.ASCII
 
 
@@ -50,6 +60,13 @@ def _route(method: str, pattern: str, action: str) -> _Route:
 
 
 ROUTES = (
+    _route("GET", r"/api/projects", "projects"),
+    _route("POST", r"/api/projects", "project_create"),
+    _route(
+        "DELETE",
+        r"/api/projects/(?P<topic_id>[^/]+)",
+        "project_delete",
+    ),
     _route("GET", r"/api/jobs", "jobs"),
     _route(
         "GET",
@@ -61,7 +78,72 @@ ROUTES = (
         r"/api/jobs/(?P<job_id>[^/]+)/cancel",
         "job_cancel",
     ),
+    _route(
+        "GET",
+        r"/api/jobs/(?P<job_id>[^/]+)/log",
+        "job_log",
+    ),
     _route("GET", r"/api/topics/(?P<topic_id>[^/]+)/workspace", "workspace"),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/context",
+        "context",
+    ),
+    _route(
+        "PUT",
+        r"/api/topics/(?P<topic_id>[^/]+)/context",
+        "context_save",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/provider-settings",
+        "provider_settings",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/prompts",
+        "prompts",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/prompts/(?P<stage>[^/]+)",
+        "prompt",
+    ),
+    _route(
+        "PUT",
+        r"/api/topics/(?P<topic_id>[^/]+)/prompts/(?P<stage>[^/]+)",
+        "prompt_save",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/prompts/"
+        r"(?P<stage>[^/]+)/preview",
+        "prompt_preview",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/prompts/"
+        r"(?P<stage>[^/]+)/revisions",
+        "prompt_revisions",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/prompts/"
+        r"(?P<stage>[^/]+)/compare",
+        "prompt_compare",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/prompts/"
+        r"(?P<stage>[^/]+)/restore",
+        "prompt_restore",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/prompts/"
+        r"(?P<stage>[^/]+)/reset",
+        "prompt_reset",
+    ),
     _route("GET", r"/api/topics/(?P<topic_id>[^/]+)/outline", "outline"),
     _route(
         "PUT",
@@ -158,6 +240,25 @@ ROUTES = (
     _route(
         "GET",
         r"/api/topics/(?P<topic_id>[^/]+)/artifacts/"
+        r"(?P<kind>[^/]+)/(?P<artifact_id>[^/]+)/revisions",
+        "artifact_revisions",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/artifacts/"
+        r"(?P<kind>[^/]+)/(?P<artifact_id>[^/]+)/revisions/"
+        r"(?P<revision_id>[^/]+)",
+        "artifact_revision",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/artifacts/"
+        r"(?P<kind>[^/]+)/(?P<artifact_id>[^/]+)/restore",
+        "artifact_restore",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/artifacts/"
         r"(?P<kind>[^/]+)/(?P<artifact_id>[^/]+)/compare",
         "artifact_compare",
     ),
@@ -165,6 +266,11 @@ ROUTES = (
         "POST",
         r"/api/topics/(?P<topic_id>[^/]+)/regenerate/outline",
         "regenerate_outline",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/generate/scenes",
+        "generate_scenes",
     ),
     _route(
         "POST",
@@ -193,6 +299,59 @@ ROUTES = (
         r"/api/topics/(?P<topic_id>[^/]+)/fact-check",
         "fact_check_job",
     ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/assets",
+        "assets",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/assets/import",
+        "asset_import",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/assets/"
+        r"(?P<asset_id>[^/]+)/content",
+        "asset_content",
+    ),
+    _route(
+        "DELETE",
+        r"/api/topics/(?P<topic_id>[^/]+)/assets/"
+        r"(?P<asset_id>[^/]+)",
+        "asset_delete",
+    ),
+    _route(
+        "PUT",
+        r"/api/topics/(?P<topic_id>[^/]+)/assets/background-music",
+        "background_music",
+    ),
+    _route(
+        "PUT",
+        r"/api/topics/(?P<topic_id>[^/]+)/export/metadata",
+        "youtube_metadata",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/export/readiness",
+        "export_readiness",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/exports",
+        "exports",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/exports",
+        "export_create",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/exports/"
+        r"(?P<export_id>[^/]+)",
+        "export",
+    ),
 )
 
 
@@ -202,6 +361,10 @@ class WorkspaceApi:
         workspace_service: TopicWorkspaceService | None = None,
         compare_service: ArtifactCompareService | None = None,
         job_application: GenerationJobApplication | None = None,
+        project_service: ProjectService | None = None,
+        prompt_service: PromptWorkspaceService | None = None,
+        asset_service: ManualAssetService | None = None,
+        export_service: FirstVideoExportService | None = None,
     ) -> None:
         self.workspace = workspace_service or TopicWorkspaceService()
         self.outlines = self.workspace.outline_editor
@@ -214,6 +377,26 @@ class WorkspaceApi:
         self.jobs = job_application or GenerationJobApplication(
             data_dir=self.workspace.data_dir,
             output_dir=self.workspace.output_dir,
+        )
+        self.projects = project_service or ProjectService(
+            data_dir=self.workspace.data_dir,
+            output_dir=self.workspace.output_dir,
+            workspace_service=self.workspace,
+        )
+        self.prompts = prompt_service or PromptWorkspaceService(
+            self.workspace.prompt_service
+        )
+        self.assets = asset_service or ManualAssetService(
+            data_dir=self.workspace.data_dir,
+            output_dir=self.workspace.output_dir,
+            workspace_service=self.workspace,
+        )
+        self.exports = export_service or FirstVideoExportService(
+            data_dir=self.workspace.data_dir,
+            output_dir=self.workspace.output_dir,
+            workspace_service=self.workspace,
+            project_service=self.projects,
+            asset_service=self.assets,
         )
 
     def dispatch(
@@ -252,11 +435,29 @@ class WorkspaceApi:
             return False
         params = match.groupdict()
         query = parse_qs(parsed.query, keep_blank_values=True)
+        if route.action == "asset_content":
+            asset = self.assets.get_asset(
+                params["topic_id"],
+                params["asset_id"],
+            )
+            path = self.assets.asset_path(params["topic_id"], asset)
+            content_type = (
+                mimetypes.guess_type(asset["original_name"])[0]
+                or "application/octet-stream"
+            )
+            write_response(
+                handler,
+                path.read_bytes(),
+                content_type,
+                200,
+            )
+            return True
         result, status = self._execute(
             route.action,
             params,
             query,
             lambda: read_json_body(handler),
+            lambda: read_binary_body(handler),
         )
         json_response(handler, result, status=status)
         return True
@@ -267,7 +468,38 @@ class WorkspaceApi:
         params: dict[str, str],
         query: dict[str, list[str]],
         body_loader: Callable[[], dict[str, Any]],
+        binary_loader: Callable[[], bytes],
     ) -> tuple[dict[str, Any], int]:
+        if action == "projects":
+            return {"projects": self.projects.list_projects()}, 200
+        if action == "project_create":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"topic_id", "title", "context", "niche"},
+                "project create request",
+            )
+            return self.projects.create_project(
+                topic_id=_required_string(data, "topic_id"),
+                title=_required_string(data, "title"),
+                context=_optional_string(
+                    data,
+                    "context",
+                    allow_empty=False,
+                ),
+                niche=_optional_string(data, "niche"),
+            ), 201
+        if action == "project_delete":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"confirmation"},
+                "project delete request",
+            )
+            return self.projects.delete_project(
+                params["topic_id"],
+                confirmation=_required_string(data, "confirmation"),
+            ), 200
         if action == "jobs":
             _reject_unknown_query_fields(query, {"topic_id"})
             topic_id = _optional_query_value(query, "topic_id")
@@ -287,10 +519,100 @@ class WorkspaceApi:
             return self.jobs.job_service.request_cancellation(
                 params["job_id"]
             ).to_dict(), 200
+        if action == "job_log":
+            job = self.jobs.job_service.get_job(params["job_id"])
+            path = self.jobs.job_service.store.log_path(job.job_id)
+            text = (
+                path.read_text(encoding="utf-8")
+                if path.is_file()
+                else ""
+            )
+            return {"job_id": job.job_id, "log": text}, 200
 
         topic_id = params["topic_id"]
         if action == "workspace":
             return self.workspace.get_workspace(topic_id).to_dict(), 200
+        if action == "context":
+            return self.projects.get_context(topic_id), 200
+        if action == "context_save":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"content", "expected_content_sha256"},
+                "context save request",
+            )
+            return self.projects.save_context(
+                topic_id,
+                content=_required_string(data, "content"),
+                expected_content_sha256=_required_string(
+                    data,
+                    "expected_content_sha256",
+                ),
+            ), 200
+        if action == "provider_settings":
+            return self.projects.provider_settings(topic_id), 200
+        if action == "prompts":
+            return self.prompts.list_stages(topic_id), 200
+        if action == "prompt":
+            return self.prompts.get_stage(
+                topic_id,
+                params["stage"],
+            ), 200
+        if action == "prompt_save":
+            return self.prompts.save_revision(
+                topic_id,
+                params["stage"],
+                body_loader(),
+            ), 201
+        if action == "prompt_preview":
+            return self.prompts.preview(
+                topic_id,
+                params["stage"],
+                body_loader(),
+            ), 200
+        if action == "prompt_revisions":
+            return self.prompts.list_history(
+                topic_id,
+                params["stage"],
+            ), 200
+        if action == "prompt_compare":
+            return self.prompts.compare(
+                topic_id,
+                params["stage"],
+                _single_query_value(query, "left_revision_id"),
+                _single_query_value(query, "right_revision_id"),
+            ), 200
+        if action in {"prompt_restore", "prompt_reset"}:
+            data = body_loader()
+            expected = _required_string(
+                data,
+                "expected_content_sha256",
+            )
+            if action == "prompt_reset":
+                _reject_unknown_fields(
+                    data,
+                    {"expected_content_sha256"},
+                    "prompt reset request",
+                )
+                return self.prompts.reset(
+                    topic_id,
+                    params["stage"],
+                    expected_content_sha256=expected,
+                ), 200
+            _reject_unknown_fields(
+                data,
+                {"prompt_revision_id", "expected_content_sha256"},
+                "prompt restore request",
+            )
+            return self.prompts.restore(
+                topic_id,
+                params["stage"],
+                prompt_revision_id=_required_string(
+                    data,
+                    "prompt_revision_id",
+                ),
+                expected_content_sha256=expected,
+            ), 201
         if action == "outline":
             return self.outlines.get_outline(topic_id).to_dict(), 200
         if action == "outline_draft":
@@ -507,6 +829,60 @@ class WorkspaceApi:
                 ),
                 201,
             )
+        if action in {
+            "artifact_revisions",
+            "artifact_revision",
+            "artifact_restore",
+        }:
+            artifact_ref = artifact_ref_from_api(
+                params["kind"],
+                params["artifact_id"],
+            )
+            if action == "artifact_revisions":
+                return {
+                    "artifact_ref": artifact_ref.to_dict(),
+                    "revisions": [
+                        revision.to_dict()
+                        for revision in self.workspace.editor.list_revisions(
+                            topic_id,
+                            artifact_ref,
+                        )
+                    ],
+                }, 200
+            if action == "artifact_revision":
+                revision = (
+                    self.workspace.editor.revision_store.load_revision(
+                        topic_id,
+                        artifact_ref,
+                        params["revision_id"],
+                    )
+                )
+                return revision.to_dict(), 200
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {
+                    "revision_id",
+                    "expected_current_content_sha256",
+                    "restored_by",
+                },
+                "artifact restore request",
+            )
+            result = self.workspace.editor.restore_revision(
+                topic_id,
+                artifact_ref,
+                _required_string(data, "revision_id"),
+                expected_current_content_sha256=_optional_string(
+                    data,
+                    "expected_current_content_sha256",
+                ),
+                restored_by=_default_string(
+                    data,
+                    "restored_by",
+                    "workspace",
+                ),
+            )
+            return result.to_dict(), 201
         if action == "artifact_compare":
             artifact_ref = artifact_ref_from_api(
                 params["kind"],
@@ -522,6 +898,13 @@ class WorkspaceApi:
         if action == "regenerate_outline":
             options = _generation_options(body_loader())
             job = self.jobs.submit_regenerate_outline(
+                topic_id,
+                **options,
+            )
+            return job.to_dict(), 202
+        if action == "generate_scenes":
+            options = _generation_options(body_loader())
+            job = self.jobs.submit_generate_scene_plan(
                 topic_id,
                 **options,
             )
@@ -586,6 +969,55 @@ class WorkspaceApi:
                 )
             )
             return job.to_dict(), 202
+        if action == "assets":
+            return self.assets.list_assets(topic_id), 200
+        if action == "asset_import":
+            _reject_unknown_query_fields(
+                query,
+                {"kind", "filename", "scene_id"},
+            )
+            return self.assets.import_asset(
+                topic_id,
+                kind=_single_query_value(query, "kind"),
+                filename=_single_query_value(query, "filename"),
+                scene_id=_optional_query_value(query, "scene_id"),
+                content=binary_loader(),
+            ), 201
+        if action == "asset_delete":
+            return self.assets.delete_asset(
+                topic_id,
+                params["asset_id"],
+            ), 200
+        if action == "background_music":
+            return self.assets.update_background_music(
+                topic_id,
+                body_loader(),
+            ), 200
+        if action == "youtube_metadata":
+            return self.assets.update_youtube_metadata(
+                topic_id,
+                body_loader(),
+            ), 200
+        if action == "export_readiness":
+            return self.exports.readiness(topic_id), 200
+        if action == "exports":
+            return self.exports.list_exports(topic_id), 200
+        if action == "export_create":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"export_id"},
+                "export request",
+            )
+            return self.exports.create_export(
+                topic_id,
+                export_id=_optional_string(data, "export_id"),
+            ), 201
+        if action == "export":
+            return self.exports.get_export(
+                topic_id,
+                params["export_id"],
+            ), 200
         raise ApiError("INTERNAL_ERROR", "Unknown API action", 500)
 
 
@@ -622,9 +1054,13 @@ def handle_workspace_request(
         message = str(exc)
         not_found = (
             message.startswith("Unknown topic:")
+            or message.startswith("Topic folder not found:")
             or " scene not found:" in message
             or message.startswith("scene not found:")
             or message.startswith("active scene not found:")
+            or message.startswith("asset not found:")
+            or message.startswith("export not found:")
+            or message.startswith("generation job not found:")
         )
         structured_error_response(
             handler,
@@ -711,6 +1147,45 @@ def read_json_body(
             400,
         )
     return data
+
+
+def read_binary_body(handler: BaseHTTPRequestHandler) -> bytes:
+    content_type = handler.headers.get("Content-Type", "")
+    media_type, _ = _parse_content_type(content_type)
+    if media_type != "application/octet-stream":
+        raise ApiError(
+            "UNSUPPORTED_MEDIA_TYPE",
+            "Asset uploads must use application/octet-stream",
+            415,
+        )
+    raw_length = handler.headers.get("Content-Length")
+    if raw_length is None:
+        raise ApiError(
+            "INVALID_REQUEST",
+            "Content-Length is required",
+            400,
+        )
+    try:
+        length = int(raw_length)
+    except ValueError as exc:
+        raise ApiError(
+            "INVALID_REQUEST",
+            "Content-Length must be an integer",
+            400,
+        ) from exc
+    if length <= 0:
+        raise ApiError(
+            "INVALID_REQUEST",
+            "Asset body must not be empty",
+            400,
+        )
+    if length > MAX_BINARY_BODY_BYTES:
+        raise ApiError(
+            "PAYLOAD_TOO_LARGE",
+            f"Asset body exceeds {MAX_BINARY_BODY_BYTES} bytes",
+            413,
+        )
+    return handler.rfile.read(length)
 
 
 def _parse_content_type(value: str) -> tuple[str, str | None]:
