@@ -5,9 +5,9 @@ from dataclasses import replace
 from datetime import datetime, timezone
 
 from core.application.provenance import ProvenanceService
+from core.application.artifacts.revision_service import ArtifactRevisionService
 from core.domain.artifacts.approval import ApprovalPointer, ApprovalTargetKind
-from core.domain.artifacts.draft import DRAFT_CURRENT_ID
-from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
+from core.domain.artifacts.revision import ArtifactKind, ArtifactRef, RevisionSource
 from core.infrastructure.storage.approval_store import ApprovalStore
 from core.infrastructure.storage import artifact_paths
 from core.infrastructure.storage.draft_store import DraftStore
@@ -70,24 +70,37 @@ class ApprovalService:
         approved_by: str = "user",
         comment: str | None = None,
     ) -> ApprovalPointer:
-        self.draft_store.load_current_draft(topic, artifact_ref)
+        draft = self.draft_store.load_current_draft(topic, artifact_ref)
+        revision = ArtifactRevisionService(self.revision_store).create_revision(
+            topic,
+            artifact_ref,
+            draft.content,
+            source=RevisionSource.MANUAL_EDIT,
+            parent_revision_id=draft.base_revision_id,
+            status="approved",
+            metadata={
+                "approved_from_draft": draft.draft_id,
+                "draft_base_sha256": draft.base_sha256,
+            },
+        )
         approval = ApprovalPointer(
             artifact_ref=artifact_ref,
-            approved_target_kind=ApprovalTargetKind.DRAFT,
-            approved_target_id=DRAFT_CURRENT_ID,
+            approved_target_kind=ApprovalTargetKind.REVISION,
+            approved_target_id=revision.revision_id,
             approved_at=_format_timestamp(self.clock()),
             approved_by=approved_by,
             comment=comment,
         )
         self.approval_store.save_approval(topic, approval)
-        self._mark_downstream_stale(topic, artifact_ref, DRAFT_CURRENT_ID)
+        self._mark_downstream_stale(topic, artifact_ref, revision.revision_id)
         self.provenance_service.record(
             topic=topic,
             artifact_ref=artifact_ref,
             event_type="artifact_approved",
             actor=approved_by,
-            to_id=DRAFT_CURRENT_ID,
-            metadata={"target_kind": ApprovalTargetKind.DRAFT.value},
+            from_id=draft.draft_id,
+            to_id=revision.revision_id,
+            metadata={"target_kind": ApprovalTargetKind.REVISION.value},
         )
         return approval
 

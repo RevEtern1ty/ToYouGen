@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from core.application.artifacts.generated_revision_service import GeneratedArtifactRecorder
+from core.application.artifacts.resolution_service import ArtifactResolutionService
+from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import OUTPUT_DIR
 from core.production.content.generate_outline import (
@@ -10,9 +13,8 @@ from core.production.content.generate_outline import (
 )
 from core.production.content.text_generation import (
     StructuredTextGenerationService,
-    load_selected_outline,
+    get_text_generation_dir,
     load_selected_scene_plan,
-    write_json,
 )
 from exceptions.validation import ValidationError
 
@@ -33,7 +35,11 @@ def run(
     if not outline_path:
         raise ValidationError("outline_path artifact missing")
 
-    outline_json = load_selected_outline(topic)
+    outline_json = ArtifactResolutionService(OUTPUT_DIR).resolve(
+        topic,
+        ArtifactRef(ArtifactKind.OUTLINE),
+        require_approval=True,
+    ).content
     topic_dir = OUTPUT_DIR / topic
     topic_dir.mkdir(parents=True, exist_ok=True)
 
@@ -48,10 +54,17 @@ def run(
         facts_text=_read_facts_text(artifacts.get("facts_path")),
     )
 
-    scenes_path = write_json(
-        topic_dir / "scenes.json",
-        load_selected_scene_plan(topic),
+    scenes = load_selected_scene_plan(topic)
+    revision = GeneratedArtifactRecorder(OUTPUT_DIR).record_generated(
+        topic,
+        ArtifactRef(ArtifactKind.SCENES),
+        scenes,
+        legacy_path="text_generation/scenes_selected.json",
     )
+    scenes_path = get_text_generation_dir(topic) / "scenes_selected.json"
     log(f"[TEXT] Scenes generated | Path={scenes_path}")
 
-    return {"scenes_path": str(scenes_path)}
+    return {
+        "scenes_path": str(scenes_path),
+        "scenes_revision_id": revision.revision_id,
+    }

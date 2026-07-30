@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from core.application.artifacts.generated_revision_service import GeneratedArtifactRecorder
+from core.application.artifacts.resolution_service import ArtifactResolutionService
+from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import OUTPUT_DIR
 from core.production.content.generate_outline import (
@@ -9,10 +12,8 @@ from core.production.content.generate_outline import (
 )
 from core.production.content.text_generation import (
     StructuredTextGenerationService,
-    load_selected_outline,
-    load_selected_scene_plan,
+    get_text_generation_dir,
     load_selected_scene_scripts,
-    write_json,
 )
 from exceptions.validation import ValidationError
 
@@ -36,8 +37,17 @@ def run(
     if not scenes_path:
         raise ValidationError("scenes_path artifact missing")
 
-    outline_json = load_selected_outline(topic)
-    scenes_json = load_selected_scene_plan(topic)
+    resolver = ArtifactResolutionService(OUTPUT_DIR)
+    outline_json = resolver.resolve(
+        topic,
+        ArtifactRef(ArtifactKind.OUTLINE),
+        require_approval=True,
+    ).content
+    scenes_json = resolver.resolve(
+        topic,
+        ArtifactRef(ArtifactKind.SCENES),
+        require_approval=True,
+    ).content
 
     topic_dir = OUTPUT_DIR / topic
     topic_dir.mkdir(parents=True, exist_ok=True)
@@ -53,10 +63,18 @@ def run(
         facts_text=_read_facts_text(artifacts.get("facts_path")),
     )
 
-    scene_scripts_path = write_json(
-        topic_dir / "scene_scripts.json",
-        load_selected_scene_scripts(topic),
-    )
+    scene_scripts = load_selected_scene_scripts(topic)
+    scene_scripts_path = get_text_generation_dir(topic) / "scene_scripts_selected.json"
+    recorder = GeneratedArtifactRecorder(OUTPUT_DIR)
+    for scene in scene_scripts.get("scenes", []):
+        scene_id = str(scene.get("id") or "").strip()
+        if scene_id:
+            recorder.record_generated(
+                topic,
+                ArtifactRef(ArtifactKind.SCENE_SCRIPT, item_id=scene_id),
+                scene,
+                legacy_path=f"text_generation/scene_scripts_selected.json:{scene_id}",
+            )
     log(f"[TEXT] Scene scripts generated | Path={scene_scripts_path}")
 
     return {"scene_scripts_path": str(scene_scripts_path)}

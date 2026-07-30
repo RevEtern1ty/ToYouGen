@@ -4,7 +4,6 @@ from core.application.artifacts.approval_service import ApprovalService
 from core.application.artifacts.draft_service import ArtifactDraftService
 from core.application.artifacts.revision_service import ArtifactRevisionService
 from core.domain.artifacts.approval import ApprovalTargetKind
-from core.domain.artifacts.draft import DRAFT_CURRENT_ID
 from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.infrastructure.storage.approval_store import ApprovalStore
 from core.infrastructure.storage.draft_store import DraftStore
@@ -42,7 +41,7 @@ def test_approval_service_points_to_existing_revision(tmp_path):
     ).is_file()
 
 
-def test_approval_service_points_to_current_draft(tmp_path):
+def test_approval_service_snapshots_current_draft_as_revision(tmp_path):
     output_dir = tmp_path / "output"
     revision_store = RevisionStore(output_dir)
     draft_store = DraftStore(output_dir)
@@ -65,5 +64,6 @@ def test_approval_service_points_to_current_draft(tmp_path):
         draft_store,
     ).approve_current_draft("demo", ref)
 
-    assert approval.approved_target_kind == ApprovalTargetKind.DRAFT
-    assert approval.approved_target_id == DRAFT_CURRENT_ID
+    assert approval.approved_target_kind == ApprovalTargetKind.REVISION
+    approved = revision_store.load_revision("demo", ref, approval.approved_target_id)
+    assert approved.content == {"title": "Manual edit"}
