@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 
 from core.domain.prompts.template import PromptStage
 from core.domain.provider_diagnostics import redact_metadata
@@ -63,12 +64,16 @@ class StructuredTextGenerationService:
         config: object | None = None,
         provider: TextGenerationProvider | None = None,
         output_dir=None,
+        generation_run_id: str | None = None,
     ) -> None:
         self.mock = mock
         self.config = config
         self.mock_engine = MockStructuredTextGenerationEngine()
         self.provider = provider or self._create_provider()
         self.output_dir = output_dir or OUTPUT_DIR
+        self.generation_run_id = generation_run_id or (
+            os.environ.get("TOYOUGEN_JOB_ID", "").strip() or None
+        )
         from core.infrastructure.storage.prompt_store import PromptTemplateStore
 
         self.prompt_store = PromptTemplateStore(self.output_dir)
@@ -463,6 +468,7 @@ class StructuredTextGenerationService:
                 "provider": _provider_name(self.provider),
                 "model": getattr(self.provider, "model", None),
                 "configuration_sha256": _configuration_sha256(self.config),
+                "generation_run_id": self.generation_run_id,
             }
         )
         self.last_prompt_traces[trace_key] = trace

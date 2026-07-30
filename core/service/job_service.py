@@ -17,19 +17,22 @@ from exceptions.validation import ValidationError
 
 JOBS_DIR = OUTPUT_DIR / ".jobs"
 JOB_ID_PREFIX = "job"
+JOB_STATUS_QUEUED = "queued"
 JOB_STATUS_RUNNING = "running"
 JOB_STATUS_SUCCEEDED = "succeeded"
 JOB_STATUS_FAILED = "failed"
 JOB_STATUS_TIMED_OUT = "timed_out"
 JOB_STATUS_CANCEL_REQUESTED = "cancel_requested"
 JOB_STATUS_CANCELLED = "cancelled"
-JOB_STATUS_LOST = "lost"
+JOB_STATUS_INTERRUPTED = "interrupted"
+LEGACY_JOB_STATUS_LOST = "lost"
 TERMINAL_STATUSES = {
     JOB_STATUS_SUCCEEDED,
     JOB_STATUS_FAILED,
     JOB_STATUS_TIMED_OUT,
     JOB_STATUS_CANCELLED,
-    JOB_STATUS_LOST,
+    JOB_STATUS_INTERRUPTED,
+    LEGACY_JOB_STATUS_LOST,
 }
 RETRY_TIMEOUT_SECONDS = 600
 BLOCKED_RETRY_COMMANDS = {"clean", "delete"}
@@ -43,6 +46,7 @@ def start_job(
     used_venv: bool,
     topic: str | None = None,
     operation: str | None = None,
+    target: str | None = None,
     retry_of: str | None = None,
     attempt: int = 1,
 ) -> dict[str, Any]:
@@ -51,9 +55,10 @@ def start_job(
     job_dir.mkdir(parents=True, exist_ok=False)
 
     now = utc_now()
+    attempt_number = max(1, int(attempt))
     record = {
         "id": job_id,
-        "status": JOB_STATUS_RUNNING,
+        "status": JOB_STATUS_QUEUED,
         "args": list(args),
         "command": format_command(args),
         "cwd": cwd,
@@ -61,18 +66,29 @@ def start_job(
         "used_venv": used_venv,
         "topic": topic,
         "operation": operation or _operation_from_args(args),
+        "target": target or topic,
         "retry_of": retry_of,
-        "attempt": max(1, int(attempt)),
+        "attempt": attempt_number,
+        "retry_count": attempt_number - 1,
         "pid": None,
         "returncode": None,
         "created_at": now,
-        "started_at": now,
+        "requested_at": now,
+        "started_at": None,
         "finished_at": None,
+        "completed_at": None,
         "duration_sec": None,
         "stdout_path": "stdout.txt",
         "stderr_path": "stderr.txt",
+        "log_reference": {
+            "stdout": "stdout.txt",
+            "stderr": "stderr.txt",
+        },
         "cancel_requested_at": None,
         "cancel_message": None,
+        "current_stage": "queued",
+        "result_revisions": [],
+        "error": None,
         "progress": {
             "current": 0,
             "total": None,
@@ -89,9 +105,17 @@ def start_job(
 
 def attach_job_pid(job_id: str, pid: int) -> dict[str, Any]:
     record = read_job_record(job_id)
-    if record["status"] not in {JOB_STATUS_RUNNING, JOB_STATUS_CANCEL_REQUESTED}:
+    if record["status"] not in {
+        JOB_STATUS_QUEUED,
+        JOB_STATUS_RUNNING,
+        JOB_STATUS_CANCEL_REQUESTED,
+    }:
         return record
     record["pid"] = int(pid)
+    if record["status"] != JOB_STATUS_CANCEL_REQUESTED:
+        record["status"] = JOB_STATUS_RUNNING
+        record["current_stage"] = "running"
+    record["started_at"] = record.get("started_at") or utc_now()
     write_job_record(record)
     return record
 
@@ -104,6 +128,7 @@ def finish_job(
     stderr: str,
     duration_sec: float,
     status: str | None = None,
+    result_revisions: list[str] | None = None,
 ) -> dict[str, Any]:
     record = read_job_record(job_id)
     if status is None:
@@ -111,12 +136,29 @@ def finish_job(
     if record.get("status") == JOB_STATUS_CANCEL_REQUESTED and status != JOB_STATUS_SUCCEEDED:
         status = JOB_STATUS_CANCELLED
 
+    completed_at = utc_now()
+    error = _structured_job_error(status, int(returncode), stderr)
+    resolved_result_revisions = (
+        list(result_revisions)
+        if result_revisions is not None
+        else list(record.get("result_revisions") or [])
+    )
+    if not resolved_result_revisions:
+        resolved_result_revisions = _discover_result_revisions(
+            job_id,
+            record.get("topic"),
+        )
     record.update(
         {
             "status": status,
             "returncode": int(returncode),
-            "finished_at": utc_now(),
+            "started_at": record.get("started_at") or record.get("requested_at") or completed_at,
+            "finished_at": completed_at,
+            "completed_at": completed_at,
             "duration_sec": float(duration_sec),
+            "current_stage": status,
+            "result_revisions": resolved_result_revisions,
+            "error": error,
         }
     )
     job_dir = job_path(job_id)
@@ -150,6 +192,7 @@ def update_job_progress(
         "message": str(message or ""),
         "updated_at": utc_now(),
     }
+    record["current_stage"] = str(message or record.get("current_stage") or "")
     write_job_record(record)
     return record
 
@@ -176,12 +219,17 @@ def mark_interrupted_jobs() -> list[dict[str, Any]]:
             continue
         try:
             before = read_job_record(child.name)
-            after = refresh_job_status(child.name)
+            before_status = before.get("status")
+            if before_status == JOB_STATUS_QUEUED:
+                after = _mark_job_interrupted(before)
+            else:
+                after = refresh_job_status(child.name)
         except ValidationError:
             continue
         if (
-            before.get("status") in {JOB_STATUS_RUNNING, JOB_STATUS_CANCEL_REQUESTED}
-            and after.get("status") in {JOB_STATUS_LOST, JOB_STATUS_CANCELLED}
+            before_status
+            in {JOB_STATUS_QUEUED, JOB_STATUS_RUNNING, JOB_STATUS_CANCEL_REQUESTED}
+            and after.get("status") in {JOB_STATUS_INTERRUPTED, JOB_STATUS_CANCELLED}
         ):
             interrupted.append(after)
     return interrupted
@@ -242,17 +290,16 @@ def cancel_job(job_id: str) -> dict[str, Any]:
 
     record["status"] = JOB_STATUS_CANCEL_REQUESTED
     record["cancel_requested_at"] = utc_now()
+    record["current_stage"] = JOB_STATUS_CANCEL_REQUESTED
     pid = record.get("pid")
-    if isinstance(pid, int) and pid > 0:
-        terminated = terminate_pid(pid)
-        record["cancel_message"] = (
-            f"Termination signal sent to pid {pid}."
-            if terminated
-            else f"Could not confirm termination for pid {pid}."
-        )
-    else:
-        record["cancel_message"] = "Cancel requested before process pid was recorded."
+    record["cancel_message"] = (
+        f"Cancellation requested for pid {pid}; process-tree termination is best effort."
+        if isinstance(pid, int) and pid > 0
+        else "Cancellation requested before a process pid was recorded."
+    )
     write_job_record(record)
+    if isinstance(pid, int) and pid > 0:
+        terminate_pid(pid)
     return record
 
 
@@ -282,12 +329,14 @@ def retry_job(
         used_venv=used_venv,
         topic=original.get("topic"),
         operation=original.get("operation"),
+        target=original.get("target"),
         retry_of=original["id"],
         attempt=int(original.get("attempt") or 1) + 1,
     )
     retry_job_id = retried["id"]
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
+    env["TOYOUGEN_JOB_ID"] = retry_job_id
 
     try:
         process = subprocess.Popen(
@@ -361,13 +410,17 @@ def format_job_status(record: dict[str, Any]) -> list[str]:
     return [
         f"Job: {record['id']}",
         f"Status: {record['status']}",
+        f"Target: {record.get('target')}",
         f"PID: {record.get('pid')}",
         f"Return code: {record.get('returncode')}",
+        f"Requested: {record.get('requested_at')}",
         f"Started: {record.get('started_at')}",
         f"Finished: {record.get('finished_at')}",
         f"Duration: {record.get('duration_sec')}",
+        f"Stage: {record.get('current_stage')}",
         f"Command: {record.get('command', '')}",
         f"Cancel: {record.get('cancel_message') or 'none'}",
+        f"Error: {record.get('error') or 'none'}",
     ]
 
 
@@ -405,13 +458,18 @@ def refresh_job_status(job_id: str) -> dict[str, Any]:
             record["status"] = (
                 JOB_STATUS_CANCELLED
                 if record["status"] == JOB_STATUS_CANCEL_REQUESTED
-                else JOB_STATUS_LOST
+                else JOB_STATUS_INTERRUPTED
             )
-            record["finished_at"] = record.get("finished_at") or utc_now()
-            if record["status"] == JOB_STATUS_LOST:
-                record["cancel_message"] = record.get("cancel_message") or (
-                    "Process is no longer running and did not report completion."
-                )
+            completed_at = record.get("completed_at") or utc_now()
+            record["finished_at"] = record.get("finished_at") or completed_at
+            record["completed_at"] = completed_at
+            record["current_stage"] = record["status"]
+            if record["status"] == JOB_STATUS_INTERRUPTED:
+                record["error"] = {
+                    "type": "process_interrupted",
+                    "message": "Process stopped without reporting completion.",
+                    "returncode": record.get("returncode"),
+                }
             write_job_record(record)
     return record
 
@@ -426,6 +484,9 @@ def read_job_record(job_id: str) -> dict[str, Any]:
         raise ValidationError(f"Could not read job record: {job_id}") from exc
     if not isinstance(data, dict) or data.get("id") != job_id:
         raise ValidationError(f"Invalid job record: {job_id}")
+    if data.get("status") == LEGACY_JOB_STATUS_LOST:
+        data["status"] = JOB_STATUS_INTERRUPTED
+        data["current_stage"] = JOB_STATUS_INTERRUPTED
     return data
 
 
@@ -556,6 +617,76 @@ def as_text(value: bytes | str | None) -> str:
     if isinstance(value, bytes):
         return value.decode("utf-8", errors="replace")
     return value
+
+
+def _mark_job_interrupted(record: dict[str, Any]) -> dict[str, Any]:
+    completed_at = record.get("completed_at") or utc_now()
+    record.update(
+        {
+            "status": JOB_STATUS_INTERRUPTED,
+            "finished_at": record.get("finished_at") or completed_at,
+            "completed_at": completed_at,
+            "current_stage": JOB_STATUS_INTERRUPTED,
+            "error": {
+                "type": "process_interrupted",
+                "message": "Application stopped before the process reported completion.",
+                "returncode": record.get("returncode"),
+            },
+        }
+    )
+    write_job_record(record)
+    return record
+
+
+def _structured_job_error(
+    status: str,
+    returncode: int,
+    stderr: str,
+) -> dict[str, Any] | None:
+    if status in {JOB_STATUS_SUCCEEDED, JOB_STATUS_CANCELLED}:
+        return None
+    message = next(
+        (line.strip() for line in as_text(stderr).splitlines() if line.strip()),
+        f"Command finished with status {status}.",
+    )
+    error_type = {
+        JOB_STATUS_TIMED_OUT: "process_timeout",
+        JOB_STATUS_INTERRUPTED: "process_interrupted",
+    }.get(status, "process_exit")
+    return {
+        "type": error_type,
+        "message": message[:500],
+        "returncode": returncode,
+    }
+
+
+def _discover_result_revisions(job_id: str, topic: object) -> list[str]:
+    topic_id = str(topic or "").strip()
+    if not topic_id:
+        return []
+    try:
+        root = ensure_within_root(
+            OUTPUT_DIR / topic_id / "text_factory" / "artifacts",
+            OUTPUT_DIR,
+        )
+    except (ValueError, ValidationError):
+        return []
+    if not root.is_dir():
+        return []
+
+    revision_ids = []
+    for path in root.glob("**/revisions/*/artifact.json"):
+        try:
+            safe_path = ensure_within_root(path, root)
+            payload = json.loads(safe_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, ValidationError, json.JSONDecodeError):
+            continue
+        if not isinstance(payload, dict) or payload.get("generation_run_id") != job_id:
+            continue
+        revision_id = payload.get("revision_id")
+        if isinstance(revision_id, str) and revision_id:
+            revision_ids.append(revision_id)
+    return sorted(set(revision_ids))
 
 
 def _retry_payload(
