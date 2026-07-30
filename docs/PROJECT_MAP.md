@@ -77,6 +77,9 @@ pipeline, and infrastructure modules without being the low-level pipeline engine
 - `artifacts/` owns immutable revisions, compare-and-swap drafts, explicit
   approval pointers, history/restore operations, legacy resolution, and
   compatibility materialization. See `docs/ARTIFACT_REVISIONS.md`.
+- `workspace/` provides the backend-first editable text workspace query model,
+  draft editors, stable scene identity, approval operations, history/compare,
+  and final-script assembly. See `docs/TEXT_WORKSPACE.md`.
 
 ### `core/infrastructure/`
 
