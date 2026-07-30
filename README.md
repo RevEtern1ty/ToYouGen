@@ -316,6 +316,31 @@ On Windows, verify the project virtual environment before running the CLI or UI:
 .\.venv\Scripts\python.exe -m cli.main list
 .\.venv\Scripts\python.exe -m ui.app
 ```
+
+## Browser Workspace
+
+The local browser workspace covers the full first-video editorial flow while
+preserving the existing CLI and versioned artifact storage:
+
+```powershell
+.\.venv\Scripts\python.exe -m ui.app --host 127.0.0.1 --port 8765
+```
+
+Open `http://127.0.0.1:8765/`. The workspace supports project and context
+management, versioned prompts, outline and scene editing, scene scripts, final
+assembly, revision history, quality jobs, safe manual media imports, publishing
+readiness, and deterministic export packages.
+
+Browser writes call application services directly through typed local HTTP
+routes. They do not construct or execute CLI subprocesses. Text and prompt
+writes use content hashes for compare-and-swap conflict protection; approval is
+always a separate action. Generation and quality work is persisted as jobs and
+survives a browser reload.
+
+See [Browser MVP and first-video export](docs/BROWSER_MVP_FIRST_VIDEO.md) for
+the operator workflow, API groups, asset validation, readiness rules, package
+layout, and current limitations.
+
 ---
 
 ## CLI Usage
@@ -635,7 +660,7 @@ Planned improvements include:
 - Configurable pipeline execution per topic
 - Topic lifecycle management (draft → approved → done)
 - Better CLI UX and commands
-- Optional web or UI interface
+- Multi-user authentication and remote browser deployment
 - CI-friendly execution and reporting
 - Commercial-grade production readiness
 
