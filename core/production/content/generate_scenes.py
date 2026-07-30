@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from core.application.artifacts.generated_revision_service import GeneratedArtifactRecorder
+from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import OUTPUT_DIR
 from core.production.content.generate_outline import (
@@ -48,9 +50,13 @@ def run(
         facts_text=_read_facts_text(artifacts.get("facts_path")),
     )
 
-    scenes_path = write_json(
-        topic_dir / "scenes.json",
-        load_selected_scene_plan(topic),
+    scenes = load_selected_scene_plan(topic)
+    scenes_path = write_json(topic_dir / "scenes.json", scenes)
+    GeneratedArtifactRecorder(OUTPUT_DIR).record_generated(
+        topic,
+        ArtifactRef(ArtifactKind.SCENES),
+        scenes,
+        legacy_path="scenes.json",
     )
     log(f"[TEXT] Scenes generated | Path={scenes_path}")
 

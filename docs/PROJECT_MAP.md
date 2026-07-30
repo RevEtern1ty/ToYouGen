@@ -203,11 +203,11 @@ Topic commands:
 - `init <topic> [--title <title>] [--status <status>] [--niche <niche>] [--cluster <cluster>] [--episode <number>] [--overwrite]`
 - `delete topic <topic> --yes`
 - `status <topic>`
-- `set-status <topic> <draft|suggested|approved|ready|processing|done|error>`
+- `set-status <topic> <draft|suggested|approved|ready|processing|done|error|archived>`
 - `health <topic>`
 - `inspect <topic>`
 - `config <topic>`
-- `doctor`
+- `doctor [--json] [--strict]`
 
 Topic initialization stages a complete source package before swapping it into
 `data/<topic>/`. Registry or file-write failures restore the previous package;
@@ -231,6 +231,27 @@ Queue commands:
 
 `queue run` peeks at the head and removes it only after a successful, non-empty
 pipeline result. A failed, rejected, or topic-locked run stays at the head.
+
+Editable artifact and prompt commands:
+
+- `artifact tree [--product text|etsy|video|all] [--json]`
+- `artifact current <topic> [--product text|etsy|video|all] [--json]`
+- `artifact stale <topic> [--product text|etsy|video|all] [--json]`
+- `artifact revisions <topic> --kind <kind> [--item-id <id>]`
+- `artifact compare <topic> --kind <kind> [--item-id <id>] --left <revision> --right <revision>`
+- `artifact draft get|save ...`
+- `artifact approve <topic> --kind <kind> --target revision|draft [--id <revision>]`
+- `artifact restore <topic> --kind <kind> --revision <revision> [--no-approve]`
+- `prompt get|render|set|history|restore ...`
+- `regenerate scene|scene-script <topic> --scene-id <id> [--mock]`
+- `export final-script <topic> --format txt|md|json [--target approved|draft|latest|revision]`
+- `quality report <topic> [--target auto|approved|draft|latest|revision|script_file] [--revision <id>] [--json] [--strict]`
+
+`artifact tree` is intentionally lightweight and can print the pipeline
+artifact catalog before optional/runtime dependencies are installed. The
+`current` and `stale` artifact commands combine editable revision/draft/approval
+state with basic legacy output-file presence so UI and CI can display what is
+current, stale, missing, or incomplete.
 
 Maintenance commands:
 

@@ -9,6 +9,8 @@ from core.pipeline.artifacts.validation import validate_artifact
 from core.production.content.script_integrity import calculate_file_sha256
 from exceptions.validation import ValidationError
 
+VIDEO_PRODUCT_METADATA_SCHEMA_VERSION = 1
+
 
 def run(topic: str, artifacts: dict | None = None, mock: bool = False) -> dict:
     """Generate YouTube-style metadata for the produced video."""
@@ -43,6 +45,7 @@ def run(topic: str, artifacts: dict | None = None, mock: bool = False) -> dict:
     title = topic.replace("_", " ").title()
     lines = script.splitlines()
     metadata = {
+        "schema_version": VIDEO_PRODUCT_METADATA_SCHEMA_VERSION,
         "topic": topic,
         "title": title,
         "description": " ".join(lines[:3]),

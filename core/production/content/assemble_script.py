@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from core.application.artifacts.generated_revision_service import GeneratedArtifactRecorder
+from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import OUTPUT_DIR
 from core.production.content.generate_outline import _validate_topic
@@ -42,6 +44,12 @@ def run(
     topic_dir = OUTPUT_DIR / topic
     topic_dir.mkdir(parents=True, exist_ok=True)
     script_path = write_text(topic_dir / "script.txt", script_text)
+    GeneratedArtifactRecorder(OUTPUT_DIR).record_generated(
+        topic,
+        ArtifactRef(ArtifactKind.FINAL_SCRIPT),
+        script_text,
+        legacy_path="script.txt",
+    )
 
     log(f"[TEXT] Script assembled | Path={script_path}")
     return {"script_path": str(script_path)}

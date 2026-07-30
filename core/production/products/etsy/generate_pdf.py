@@ -15,6 +15,7 @@ MOCK_PDF_BYTES = (
     b"% MOCK PDF FILE\n"
     b"1 0 obj << /Type /Catalog >> endobj\n"
 )
+PDF_METADATA_SCHEMA_VERSION = 1
 
 
 def run(
@@ -53,6 +54,7 @@ def run(
 
     pdf_data = MOCK_PDF_BYTES if mock else generate_pdf(topic, lines)
     metadata = {
+        "schema_version": PDF_METADATA_SCHEMA_VERSION,
         "script_sha256": calculate_file_sha256(script_path),
         "markdown_sha256": calculate_file_sha256(markdown_path),
         "pdf_sha256": hashlib.sha256(pdf_data).hexdigest(),

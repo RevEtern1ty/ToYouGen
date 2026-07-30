@@ -12,6 +12,8 @@ from core.production.content.script_integrity import calculate_file_sha256
 from exceptions.generation import GenerationError
 from exceptions.validation import ValidationError
 
+VIDEO_METADATA_SCHEMA_VERSION = 1
+
 
 def run(topic: str, artifacts: dict | None = None, mock: bool = False) -> dict:
     log(f"[VIDEO] Generating video | Topic={topic} | Mock={mock}")
@@ -52,6 +54,7 @@ def run(topic: str, artifacts: dict | None = None, mock: bool = False) -> dict:
     topic_dir.mkdir(parents=True, exist_ok=True)
     video_data = b"MOCK_VIDEO_DATA"
     metadata = {
+        "schema_version": VIDEO_METADATA_SCHEMA_VERSION,
         "audio_sha256": calculate_file_sha256(audio_path),
         "image_manifest_sha256": calculate_file_sha256(image_metadata_path),
         "video_sha256": hashlib.sha256(video_data).hexdigest(),

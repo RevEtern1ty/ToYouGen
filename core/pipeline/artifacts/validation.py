@@ -51,6 +51,8 @@ from core.production.content.validate_script import MIN_SCRIPT_CHARS
 from core.production.products.etsy.generate_markdown import build_markdown
 from exceptions.validation import ValidationError
 
+MEDIA_METADATA_SCHEMA_VERSION = 1
+SCHEMA_VERSION_OPTIONAL_FIELDS = frozenset({"schema_version"})
 CLAIM_FIELDS = frozenset(
     {
         "id",
@@ -452,7 +454,14 @@ def _validate_script_validation(path: Path) -> None:
 
 def _validate_audio_metadata(path: Path) -> None:
     data = _read_json_object(path)
-    _require_exact_fields(data, AUDIO_METADATA_FIELDS, "audio.json", path)
+    _require_exact_fields(
+        data,
+        AUDIO_METADATA_FIELDS,
+        "audio.json",
+        path,
+        optional_fields=SCHEMA_VERSION_OPTIONAL_FIELDS,
+    )
+    _validate_optional_schema_version(data, "audio.json", path)
 
     script_path = path.parent / "script.txt"
     audio_path = path.parent / "audio.mp3"
@@ -509,7 +518,14 @@ def _validate_audio_metadata(path: Path) -> None:
 
 def _validate_video_metadata(path: Path) -> None:
     data = _read_json_object(path)
-    _require_exact_fields(data, VIDEO_METADATA_FIELDS, "metadata.json", path)
+    _require_exact_fields(
+        data,
+        VIDEO_METADATA_FIELDS,
+        "metadata.json",
+        path,
+        optional_fields=SCHEMA_VERSION_OPTIONAL_FIELDS,
+    )
+    _validate_optional_schema_version(data, "metadata.json", path)
 
     script_path = path.parent / "script.txt"
     video_path = path.parent / "video.mp4"
@@ -561,7 +577,9 @@ def _validate_image_collection(path: Path) -> None:
         IMAGE_METADATA_FIELDS,
         "image.json",
         metadata_path,
+        optional_fields=SCHEMA_VERSION_OPTIONAL_FIELDS,
     )
+    _validate_optional_schema_version(data, "image.json", metadata_path)
 
     count_fields = ("count", "scene_count", "images_per_scene", "requested_count")
     for field in count_fields:
@@ -669,7 +687,9 @@ def _validate_video_artifact(path: Path) -> None:
         VIDEO_ARTIFACT_METADATA_FIELDS,
         "video.json",
         metadata_path,
+        optional_fields=SCHEMA_VERSION_OPTIONAL_FIELDS,
     )
+    _validate_optional_schema_version(data, "video.json", metadata_path)
 
     audio_path = path.parent / "audio.mp3"
     image_manifest_path = path.parent / "images" / "image.json"
@@ -712,7 +732,9 @@ def _validate_shorts_collection(path: Path) -> None:
         SHORTS_METADATA_FIELDS,
         "shorts.json",
         metadata_path,
+        optional_fields=SCHEMA_VERSION_OPTIONAL_FIELDS,
     )
+    _validate_optional_schema_version(data, "shorts.json", metadata_path)
 
     count = data.get("count")
     if isinstance(count, bool) or not isinstance(count, int) or count <= 0:
@@ -814,7 +836,9 @@ def _validate_pdf_artifact(path: Path) -> None:
         PDF_METADATA_FIELDS,
         "script.pdf.json",
         metadata_path,
+        optional_fields=SCHEMA_VERSION_OPTIONAL_FIELDS,
     )
+    _validate_optional_schema_version(data, "script.pdf.json", metadata_path)
 
     script_path = path.parent / "script.txt"
     markdown_path = path.parent / "script.md"
@@ -1231,6 +1255,16 @@ def _require_exact_fields(
     unknown = sorted(actual_fields - expected_fields - optional_fields)
     if unknown:
         raise ValidationError(f"{label} has unknown fields {unknown}: {path}")
+
+
+def _validate_optional_schema_version(data: dict, label: str, path: Path) -> None:
+    if "schema_version" not in data:
+        return
+    value = data.get("schema_version")
+    if isinstance(value, bool) or value != MEDIA_METADATA_SCHEMA_VERSION:
+        raise ValidationError(
+            f"{label} schema_version must be {MEDIA_METADATA_SCHEMA_VERSION}: {path}"
+        )
 
 
 def _read_json(path: Path) -> Any:

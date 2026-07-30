@@ -140,6 +140,49 @@ def test_local_http_provider_posts_expected_ollama_payload(monkeypatch):
     assert provider.last_raw_response == '{"response":"{\\"topic\\":\\"demo\\"}"}'
 
 
+def test_local_http_provider_exposes_safe_diagnostic_metadata(monkeypatch):
+    provider = LocalHttpTextProvider(_local_http_config())
+    body = (
+        b'{"response":"{\\"topic\\":\\"demo\\"}",'
+        b'"prompt_eval_count":11,'
+        b'"eval_count":7,'
+        b'"prompt_eval_duration":100,'
+        b'"eval_duration":200,'
+        b'"total_duration":300}'
+    )
+
+    monkeypatch.setattr(
+        local_http_provider.urllib.request,
+        "urlopen",
+        lambda request, timeout: FakeHttpResponse(
+            body,
+            status=200,
+            headers={"Content-Type": "application/json"},
+        ),
+    )
+
+    provider.generate_text("Topic: Demo", purpose="outline")
+
+    assert "prompt" not in provider.last_request_metadata
+    assert provider.last_request_metadata["endpoint"] == (
+        "http://localhost:11434/api/generate"
+    )
+    assert provider.last_request_metadata["prompt_chars"] == len("Topic: Demo")
+    assert provider.last_response_metadata == {
+        "response_bytes": len(body),
+        "status_code": 200,
+        "content_type": "application/json",
+    }
+    assert provider.last_usage_metadata == {
+        "prompt_tokens": 11,
+        "completion_tokens": 7,
+        "prompt_eval_duration_ns": 100,
+        "completion_duration_ns": 200,
+        "total_duration_ns": 300,
+        "total_tokens": 18,
+    }
+
+
 def test_local_http_provider_resets_raw_response_before_transport_error(monkeypatch):
     provider = LocalHttpTextProvider(_local_http_config())
     provider.last_raw_response = "stale response"
@@ -382,8 +425,16 @@ def _local_http_config() -> dict:
 
 
 class FakeHttpResponse:
-    def __init__(self, body: bytes) -> None:
+    def __init__(
+        self,
+        body: bytes,
+        *,
+        status: int | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         self.body = body
+        self.status = status
+        self.headers = headers or {}
 
     def __enter__(self):
         return self

@@ -1,7 +1,9 @@
 from pathlib import Path
 from types import SimpleNamespace
+import json
 
 import cli.commands.doctor_commands as doctor_commands
+import cli.main as cli_main
 from core.service.environment_service import build_environment_report
 
 
@@ -104,6 +106,84 @@ def test_doctor_command_prints_remediation(monkeypatch, capsys):
     output = capsys.readouterr().out
     assert "[ERROR] pdf_namespace: legacy fpdf conflicts with fpdf2" in output
     assert "fix: python -m pip uninstall fpdf" in output
+
+
+def test_doctor_json_output_is_machine_readable(monkeypatch, capsys):
+    monkeypatch.setattr(
+        doctor_commands,
+        "build_environment_report",
+        lambda: {
+            "ok": True,
+            "python_executable": "python",
+            "checks": [
+                {
+                    "name": "virtualenv",
+                    "status": "warning",
+                    "message": "not active",
+                }
+            ],
+        },
+    )
+
+    code = doctor_commands.handle_doctor(
+        SimpleNamespace(json=True, strict=False)
+    )
+
+    assert code == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["ok"] is True
+    assert report["strict_ok"] is False
+
+
+def test_doctor_strict_fails_on_warnings(monkeypatch, capsys):
+    monkeypatch.setattr(
+        doctor_commands,
+        "build_environment_report",
+        lambda: {
+            "ok": True,
+            "python_executable": "python",
+            "checks": [
+                {
+                    "name": "virtualenv",
+                    "status": "warning",
+                    "message": "not active",
+                }
+            ],
+        },
+    )
+
+    code = doctor_commands.handle_doctor(
+        SimpleNamespace(json=True, strict=True)
+    )
+
+    assert code == 2
+    report = json.loads(capsys.readouterr().out)
+    assert report["strict"] is True
+    assert report["strict_ok"] is False
+
+
+def test_cli_doctor_bypasses_full_dispatcher(monkeypatch, capsys):
+    monkeypatch.setattr(
+        doctor_commands,
+        "build_environment_report",
+        lambda: {
+            "ok": True,
+            "python_executable": "python",
+            "checks": [
+                {"name": "python", "status": "ok", "message": "Python 3.14"}
+            ],
+        },
+    )
+
+    def fail_dispatcher(args):
+        raise AssertionError("doctor should not import the full dispatcher")
+
+    monkeypatch.setattr(cli_main, "handle_command", fail_dispatcher)
+    monkeypatch.setattr("sys.argv", ["toyougen", "doctor", "--json"])
+
+    assert cli_main.main() == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["ok"] is True
 
 
 def test_importing_cli_doctor_does_not_import_pdf_renderer():

@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "toyougen"
+version = "0.1.0"
+description = "Local Text Factory and media generation pipeline"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "PyYAML>=6.0",
+    "fpdf2>=2.8.6",
+    "Pillow>=10.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+toyougen = "cli.main:main"
+toyougen-ui = "ui.app:main"
+
+[tool.setuptools.packages.find]
+include = ["cli*", "core*", "exceptions*", "ui*"]
+
+[tool.setuptools.package-data]
+ui = ["frontend/*.html", "frontend/*.js", "frontend/*.css"]

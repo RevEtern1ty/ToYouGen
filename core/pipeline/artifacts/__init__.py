@@ -25,9 +25,20 @@ from core.pipeline.artifacts.artifacts import (
     STEP_ARTIFACT_TARGETS,
     artifact_path,
     get_artifact_spec,)
-from core.pipeline.artifacts.validation import (
-    is_complete_artifact,
-    validate_artifact,)
+
+
+def __getattr__(name: str):
+    if name in {"is_complete_artifact", "validate_artifact"}:
+        from core.pipeline.artifacts.validation import (
+            is_complete_artifact,
+            validate_artifact,
+        )
+
+        return {
+            "is_complete_artifact": is_complete_artifact,
+            "validate_artifact": validate_artifact,
+        }[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 __all__ = [
     "FACTS_PATH",

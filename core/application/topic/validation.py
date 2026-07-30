@@ -1,10 +1,7 @@
 import re
 from pathlib import Path
 
-import yaml
-
 from core.domain.statuses import ALLOWED_STATUSES
-from core.infrastructure.config.yaml_loader import load_yaml_file
 from core.infrastructure.storage.paths import ensure_within_root
 from exceptions.validation import ValidationError
 
@@ -91,6 +88,10 @@ def validate_topic_input(topic: str, topic_dir: Path) -> dict:
 
 
 def _load_topic_yaml(path: Path, label: str) -> dict:
+    import yaml
+
+    from core.infrastructure.config.yaml_loader import load_yaml_file
+
     try:
         return load_yaml_file(path)
     except (OSError, UnicodeError, ValueError, yaml.YAMLError) as exc:

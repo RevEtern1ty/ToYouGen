@@ -23,6 +23,11 @@ class MockTextProvider:
         response_factories: dict[str, ResponseFactory] | None = None,
     ) -> None:
         self._response_factories = dict(response_factories or {})
+        self.model = "mock"
+        self.last_request_metadata: dict[str, Any] = {}
+        self.last_response_metadata: dict[str, Any] = {}
+        self.last_usage_metadata: dict[str, Any] = {}
+        self.last_cost_metadata: dict[str, Any] = {}
 
     def with_response_factory(
         self,
@@ -42,12 +47,27 @@ class MockTextProvider:
     ) -> str:
         require_prompt(prompt)
         purpose = require_purpose(purpose)
+        self.last_request_metadata = {
+            "purpose": purpose,
+            "provider": "mock",
+            "model": self.model,
+            "prompt_chars": len(prompt),
+            "prompt_bytes": len(prompt.encode("utf-8")),
+        }
 
         response_factory = self._response_factories.get(purpose)
         if response_factory is not None:
-            return response_factory()
+            response = response_factory()
+        else:
+            response = _fallback_response(prompt, purpose)
 
-        return _fallback_response(prompt, purpose)
+        self.last_response_metadata = {
+            "response_chars": len(response),
+            "response_bytes": len(response.encode("utf-8")),
+        }
+        self.last_usage_metadata = {}
+        self.last_cost_metadata = {}
+        return response
 
 
 def _fallback_response(prompt: str, purpose: str) -> str:
