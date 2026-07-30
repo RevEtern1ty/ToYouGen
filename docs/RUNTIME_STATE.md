@@ -17,6 +17,11 @@ These paths are runtime state and should remain untracked:
 pipeline artifacts, locks, run results, and manually imported assets.
 `exports/` contains immutable first-video production packages.
 
+`topics.yaml` is intentionally absent from a fresh clone. The application
+treats a missing registry as empty and creates it atomically with the first
+project. `topics.example.yaml` is the tracked empty schema example; copying it
+is optional because no manual bootstrap is required.
+
 The topic registry, queue, and lock documents are schema-validated and fail
 closed when malformed. Registry, queue, lock, and pipeline-result writes use
 same-directory temporary files followed by atomic replacement; their paths are
@@ -30,8 +35,10 @@ Before committing code changes, verify that runtime paths are not tracked:
 git ls-files data output exports topics.yaml
 ```
 
-The command should print nothing. If it prints files, remove them from the git
-index with `git rm --cached` while keeping local copies on disk.
+The command should print nothing. `topics.example.yaml` is intentionally
+tracked but is not runtime state. If the command above prints files, remove
+them from the Git index with `git rm --cached` while keeping local copies on
+disk.
 
 For a normal working tree check:
 

@@ -288,7 +288,9 @@ Lock commands:
 
 - Topic source data lives in `data/<topic>/`.
 - Generated files live in `output/<topic>/`.
-- The global topic registry is `topics.yaml`.
+- The local runtime topic registry is `topics.yaml`. It is ignored by Git,
+  starts logically empty when absent, and is created atomically with the first
+  project. `topics.example.yaml` is the tracked empty template.
 - The queue is `data/queue.yaml`.
 - Topic locks are `output/<topic>/.locks.json`.
 - Pipeline run summaries are saved to `output/<topic>/pipeline_result.json`.

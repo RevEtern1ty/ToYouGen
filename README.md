@@ -141,7 +141,8 @@ ToYouGen/
 │
 ├── exceptions/             # Custom exception hierarchy
 ├── utils/                  # Logging, helpers
-├── topics.yaml             # Topic registry
+├── topics.example.yaml     # Empty local-registry template
+├── topics.yaml             # Local registry created at runtime
 ├── requirements.txt
 └── README.md
 

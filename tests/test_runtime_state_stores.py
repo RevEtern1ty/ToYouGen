@@ -67,6 +67,25 @@ def test_registry_and_queue_writes_are_atomic_without_temp_residue(
     assert not list(queue_path.parent.glob(f".{queue_path.name}.*.tmp"))
 
 
+def test_missing_registry_bootstraps_on_first_registration(tmp_path):
+    registry_path = tmp_path / "topics.yaml"
+
+    assert load_registry(registry_path) == {}
+    assert not registry_path.exists()
+
+    register_topic(
+        "first_project",
+        title="First Project",
+        status="draft",
+        topics_file=registry_path,
+    )
+
+    assert registry_path.is_file()
+    assert load_registry(registry_path)["first_project"]["title"] == (
+        "First Project"
+    )
+
+
 def test_runtime_store_defaults_are_workspace_absolute():
     assert topic_registry.TOPICS_FILE == paths.TOPICS_FILE
     assert queue_service.QUEUE_FILE == paths.DATA_DIR / "queue.yaml"
