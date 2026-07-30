@@ -14,7 +14,8 @@ ARTIFACTS_DIR_NAME = "artifacts"
 _SAFE_STORAGE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 _ARTIFACT_DIR_NAMES = {
     ArtifactKind.OUTLINE: "outline",
-    ArtifactKind.SCENES: "scenes",
+    ArtifactKind.SCENE_PLAN: "scene_plan",
+    ArtifactKind.SCENE: "scenes",
     ArtifactKind.SCENE_SCRIPT: "scene_scripts",
     ArtifactKind.FINAL_SCRIPT: "final_script",
 }
@@ -33,6 +34,24 @@ def artifact_root(output_dir: Path, topic: str, artifact_ref: ArtifactRef) -> Pa
         validate_storage_id(ref.item_id, "artifact item_id")
         root = root / ref.item_id
     return ensure_within_root(root, text_factory_root)
+
+
+def artifact_collection_root(
+    output_dir: Path,
+    topic: str,
+    artifact_kind: ArtifactKind,
+) -> Path:
+    topic_id = validate_topic_id(topic)
+    kind = ArtifactKind(artifact_kind)
+    topic_root = ensure_within_root(output_dir / topic_id, output_dir)
+    text_factory_root = ensure_within_root(
+        topic_root / TEXT_FACTORY_DIR_NAME,
+        topic_root,
+    )
+    return ensure_within_root(
+        text_factory_root / ARTIFACTS_DIR_NAME / _ARTIFACT_DIR_NAMES[kind],
+        text_factory_root,
+    )
 
 
 def validate_storage_id(value: str, field_name: str) -> str:

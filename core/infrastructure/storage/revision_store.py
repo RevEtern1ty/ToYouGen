@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from core.application.topic.validation import validate_topic_id
+from core.domain.artifacts.errors import ArtifactIntegrityError
 from core.domain.artifacts.revision import ArtifactRef, ArtifactRevision
 from core.infrastructure.storage import artifact_paths
 from core.infrastructure.storage.atomic import atomic_write_json
@@ -10,16 +12,37 @@ from core.production.content.text_generation.io import read_json
 from exceptions.validation import ValidationError
 
 
+REVISION_FILE_NAME = "revision.json"
+
+
 class RevisionStore:
     def __init__(self, output_dir: Path | None = None) -> None:
         self.output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
 
     def save_revision(self, topic: str, revision: ArtifactRevision) -> Path:
         artifact_paths.validate_storage_id(revision.revision_id, "revision_id")
-        path = self.revision_path(topic, revision.artifact_ref, revision.revision_id)
-        if path.exists():
-            raise FileExistsError(f"Revision already exists: {revision.revision_id}")
-        return atomic_write_json(path, revision.to_dict())
+        self._validate_record_context(topic, revision.artifact_ref, revision.topic_id)
+        revisions_root = self.revisions_root(topic, revision.artifact_ref)
+        revisions_root.mkdir(parents=True, exist_ok=True)
+        revision_dir = revisions_root / revision.revision_id
+        try:
+            revision_dir.mkdir()
+        except FileExistsError as exc:
+            raise FileExistsError(
+                f"Revision already exists: {revision.revision_id}"
+            ) from exc
+
+        path = revision_dir / REVISION_FILE_NAME
+        try:
+            return atomic_write_json(path, revision.to_dict())
+        except Exception:
+            if path.exists():
+                path.unlink()
+            try:
+                revision_dir.rmdir()
+            except OSError:
+                pass
+            raise
 
     def load_revision(
         self,
@@ -28,7 +51,17 @@ class RevisionStore:
         revision_id: str,
     ) -> ArtifactRevision:
         path = self.revision_path(topic, artifact_ref, revision_id)
-        return ArtifactRevision.from_dict(read_json(path))
+        revision = ArtifactRevision.from_dict(read_json(path))
+        self._validate_record_context(topic, artifact_ref, revision.topic_id)
+        if revision.artifact_ref != artifact_ref:
+            raise ArtifactIntegrityError(
+                f"revision artifact identity does not match its storage path: {path}"
+            )
+        if revision.revision_id != revision_id:
+            raise ArtifactIntegrityError(
+                f"revision_id does not match its storage path: {path}"
+            )
+        return revision
 
     def list_revisions(
         self,
@@ -41,10 +74,14 @@ class RevisionStore:
         if not root.is_dir():
             raise ValidationError(f"Revision root is not a directory: {root}")
 
-        revisions: list[ArtifactRevision] = []
-        for path in sorted(root.glob("*/artifact.json")):
-            revisions.append(ArtifactRevision.from_dict(read_json(path)))
-        return revisions
+        revisions = [
+            self.load_revision(topic, artifact_ref, path.parent.name)
+            for path in sorted(root.glob(f"*/{REVISION_FILE_NAME}"))
+        ]
+        return sorted(
+            revisions,
+            key=lambda revision: (revision.created_at, revision.revision_id),
+        )
 
     def revision_path(
         self,
@@ -53,7 +90,26 @@ class RevisionStore:
         revision_id: str,
     ) -> Path:
         artifact_paths.validate_storage_id(revision_id, "revision_id")
-        return self.revisions_root(topic, artifact_ref) / revision_id / "artifact.json"
+        return (
+            self.revisions_root(topic, artifact_ref)
+            / revision_id
+            / REVISION_FILE_NAME
+        )
 
     def revisions_root(self, topic: str, artifact_ref: ArtifactRef) -> Path:
-        return artifact_paths.artifact_root(self.output_dir, topic, artifact_ref) / "revisions"
+        return (
+            artifact_paths.artifact_root(self.output_dir, topic, artifact_ref)
+            / "revisions"
+        )
+
+    @staticmethod
+    def _validate_record_context(
+        topic: str,
+        artifact_ref: ArtifactRef,
+        record_topic: str,
+    ) -> None:
+        topic_id = validate_topic_id(topic)
+        if record_topic != topic_id:
+            raise ArtifactIntegrityError(
+                f"record topic_id '{record_topic}' does not match '{topic_id}'"
+            )
