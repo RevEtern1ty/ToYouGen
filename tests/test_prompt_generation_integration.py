@@ -23,6 +23,7 @@ class CapturingProvider:
 
 def test_active_prompt_revision_drives_provider_and_persists_render(tmp_path, monkeypatch):
     output_dir = tmp_path / "output"
+    monkeypatch.setenv("TOYOUGEN_JOB_ID", "job-test-prompt")
     monkeypatch.setattr(artifact_store, "OUTPUT_DIR", output_dir)
     store = PromptTemplateStore(output_dir)
     revision = PromptTemplateService(
@@ -55,6 +56,7 @@ def test_active_prompt_revision_drives_provider_and_persists_render(tmp_path, mo
     assert prompt == "CUSTOM SYSTEM demo\n\nCUSTOM USER Editorial context\n"
     assert trace["prompt_revision_id"] == revision.revision_id
     assert trace["prompt_source"] == "active_template"
+    assert trace["generation_run_id"] == "job-test-prompt"
     assert trace["provider"] == "CapturingProvider"
     assert list((output_dir / "demo" / "text_factory" / "prompts" / "rendered").glob("*"))
 

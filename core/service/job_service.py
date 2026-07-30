@@ -138,6 +138,16 @@ def finish_job(
 
     completed_at = utc_now()
     error = _structured_job_error(status, int(returncode), stderr)
+    resolved_result_revisions = (
+        list(result_revisions)
+        if result_revisions is not None
+        else list(record.get("result_revisions") or [])
+    )
+    if not resolved_result_revisions:
+        resolved_result_revisions = _discover_result_revisions(
+            job_id,
+            record.get("topic"),
+        )
     record.update(
         {
             "status": status,
@@ -147,11 +157,7 @@ def finish_job(
             "completed_at": completed_at,
             "duration_sec": float(duration_sec),
             "current_stage": status,
-            "result_revisions": list(
-                result_revisions
-                if result_revisions is not None
-                else record.get("result_revisions") or []
-            ),
+            "result_revisions": resolved_result_revisions,
             "error": error,
         }
     )
@@ -330,6 +336,7 @@ def retry_job(
     retry_job_id = retried["id"]
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
+    env["TOYOUGEN_JOB_ID"] = retry_job_id
 
     try:
         process = subprocess.Popen(
@@ -651,6 +658,35 @@ def _structured_job_error(
         "message": message[:500],
         "returncode": returncode,
     }
+
+
+def _discover_result_revisions(job_id: str, topic: object) -> list[str]:
+    topic_id = str(topic or "").strip()
+    if not topic_id:
+        return []
+    try:
+        root = ensure_within_root(
+            OUTPUT_DIR / topic_id / "text_factory" / "artifacts",
+            OUTPUT_DIR,
+        )
+    except (ValueError, ValidationError):
+        return []
+    if not root.is_dir():
+        return []
+
+    revision_ids = []
+    for path in root.glob("**/revisions/*/artifact.json"):
+        try:
+            safe_path = ensure_within_root(path, root)
+            payload = json.loads(safe_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, ValidationError, json.JSONDecodeError):
+            continue
+        if not isinstance(payload, dict) or payload.get("generation_run_id") != job_id:
+            continue
+        revision_id = payload.get("revision_id")
+        if isinstance(revision_id, str) and revision_id:
+            revision_ids.append(revision_id)
+    return sorted(set(revision_ids))
 
 
 def _retry_payload(

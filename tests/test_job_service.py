@@ -1,3 +1,5 @@
+import json
+
 from core.service import job_service
 from exceptions.validation import ValidationError
 
@@ -281,6 +283,53 @@ def test_failed_job_records_structured_error_and_result_revisions(
         "message": "Provider unavailable",
         "returncode": 3,
     }
+
+
+def test_finished_job_discovers_revisions_linked_by_generation_run_id(
+    tmp_path,
+    monkeypatch,
+):
+    jobs_dir = tmp_path / "output" / ".jobs"
+    output_dir = tmp_path / "output"
+    monkeypatch.setattr(job_service, "JOBS_DIR", jobs_dir)
+    monkeypatch.setattr(job_service, "OUTPUT_DIR", output_dir)
+    job = job_service.start_job(
+        ["python", "-m", "cli.main", "run", "demo", "--mock"],
+        cwd=str(tmp_path),
+        python_executable="python",
+        used_venv=False,
+        topic="demo",
+    )
+    artifact_path = (
+        output_dir
+        / "demo"
+        / "text_factory"
+        / "artifacts"
+        / "outline"
+        / "revisions"
+        / "rev-linked"
+        / "artifact.json"
+    )
+    artifact_path.parent.mkdir(parents=True)
+    artifact_path.write_text(
+        json.dumps(
+            {
+                "revision_id": "rev-linked",
+                "generation_run_id": job["id"],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    finished = job_service.finish_job(
+        job["id"],
+        returncode=0,
+        stdout="",
+        stderr="",
+        duration_sec=0.1,
+    )
+
+    assert finished["result_revisions"] == ["rev-linked"]
 
 
 def test_retry_job_requires_confirmation_for_mutating_commands(tmp_path, monkeypatch):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +33,7 @@ class GeneratedArtifactRecorder:
     ) -> ArtifactRevision:
         revision_metadata = {"legacy_path": legacy_path}
         revision_metadata.update(metadata or {})
+        generation_run_id = generation_run_id or _current_generation_run_id()
         return self.revision_service.create_revision(
             topic,
             artifact_ref,
@@ -44,3 +46,8 @@ class GeneratedArtifactRecorder:
             status="generated",
             metadata=revision_metadata,
         )
+
+
+def _current_generation_run_id() -> str | None:
+    value = os.environ.get("TOYOUGEN_JOB_ID", "").strip()
+    return value or None

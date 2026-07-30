@@ -72,6 +72,7 @@ def start_job(args: list[str], timeout_seconds: int = TIMEOUT_SECONDS) -> JobRec
     )
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
+    env["TOYOUGEN_JOB_ID"] = record["id"]
     process = subprocess.Popen(
         resolved_args,
         cwd=PROJECT_ROOT,
