@@ -9,7 +9,7 @@ from uuid import uuid4
 def atomic_write_text(path: Path, text: str, *, encoding: str = "utf-8") -> Path:
     """Replace a text file atomically using a temporary sibling."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp_path = path.parent / f".{path.name}.{uuid4().hex}.tmp"
+    temp_path = _temporary_sibling(path, "tmp")
     try:
         temp_path.write_text(text, encoding=encoding)
         temp_path.replace(path)
@@ -31,7 +31,7 @@ def atomic_write_bytes(path: Path, data: bytes) -> Path:
 def atomic_publish_file(path: Path, writer: Callable[[Path], object]) -> Path:
     """Publish a file only after a writer completes successfully."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp_path = path.parent / f".{path.name}.{uuid4().hex}.tmp"
+    temp_path = _temporary_sibling(path, "tmp")
     try:
         writer(temp_path)
         temp_path.replace(path)
@@ -57,7 +57,7 @@ def atomic_publish_files(
     try:
         for path, writer in items:
             path.parent.mkdir(parents=True, exist_ok=True)
-            temp_path = path.parent / f".{path.name}.{uuid4().hex}.tmp"
+            temp_path = _temporary_sibling(path, "tmp")
             temp_paths[path] = temp_path
             writer(temp_path)
             if not temp_path.is_file():
@@ -70,7 +70,7 @@ def atomic_publish_files(
                 continue
             if not path.is_file():
                 raise IsADirectoryError(f"Artifact target is not a file: {path}")
-            backup_path = path.parent / f".{path.name}.backup-{uuid4().hex}"
+            backup_path = _temporary_sibling(path, "backup")
             path.replace(backup_path)
             backup_paths[path] = backup_path
 
@@ -97,6 +97,11 @@ def atomic_publish_files(
                     backup_path.unlink()
 
     return tuple(path for path, _ in items)
+
+
+def _temporary_sibling(path: Path, purpose: str) -> Path:
+    suffix = ".tmp" if purpose == "tmp" else ""
+    return path.parent / f".{purpose}-{uuid4().hex}{suffix}"
 
 
 def atomic_publish_directory(

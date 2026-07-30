@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import asdict
 from pathlib import Path
@@ -8,6 +9,7 @@ from typing import Any, Callable
 import yaml
 
 from core.application.prompts.template_service import PromptTemplateService
+from core.application.quality import QualityActionService
 from core.application.topic.validation import (
     resolve_topic_path,
     validate_topic_id,
@@ -47,6 +49,7 @@ class TopicWorkspaceService:
         topic_loader: TopicLoader | None = None,
         prompt_service: PromptTemplateService | None = None,
         editor: ArtifactEditorService | None = None,
+        quality_service: QualityActionService | None = None,
     ) -> None:
         self.data_dir = Path(data_dir) if data_dir is not None else DATA_DIR
         self.output_dir = (
@@ -55,6 +58,11 @@ class TopicWorkspaceService:
         self.topic_loader = topic_loader or get_topic
         self.prompt_service = prompt_service or PromptTemplateService()
         self.editor = editor or ArtifactEditorService(self.output_dir)
+        self.quality_service = quality_service or QualityActionService(
+            data_dir=self.data_dir,
+            output_dir=self.output_dir,
+            revision_store=self.editor.revision_store,
+        )
         self.outline_editor = OutlineEditorService(
             self.output_dir,
             self.editor,
@@ -96,6 +104,26 @@ class TopicWorkspaceService:
             *[script.summary for script in scene_scripts],
             final_script.summary,
         ]
+        validation_status = self.quality_service.validation_status(
+            topic_id,
+            self.final_script_editor.artifact_ref,
+            revision_id=final_script.summary.approved_revision_id,
+            content_sha256=(
+                final_script.summary.approved_content_sha256
+            ),
+        )
+        fact_status = self.quality_service.fact_check_status(
+            topic_id,
+            self.final_script_editor.artifact_ref,
+            revision_id=final_script.summary.approved_revision_id,
+            content_sha256=(
+                final_script.summary.approved_content_sha256
+            ),
+        )
+        approved_text_sha256 = self._approved_text_sha256(
+            topic_id,
+            final_script.summary.approved_revision_id,
+        )
         return TopicWorkspaceDTO(
             topic_id=topic_id,
             topic_metadata=_topic_metadata(topic),
@@ -106,11 +134,37 @@ class TopicWorkspaceService:
             scenes=scenes,
             scene_scripts=scene_scripts,
             final_script=final_script,
-            validation_summary=_validation_summary(output_root),
-            fact_check_summary=_fact_check_summary(output_root),
+            validation_summary=_validation_summary(
+                output_root,
+                validation_status,
+                approved_text_sha256,
+            ),
+            fact_check_summary=_fact_check_summary(
+                output_root,
+                fact_status,
+                approved_text_sha256,
+            ),
             generation_status=_generation_status(output_root),
             artifact_summaries=tuple(summaries),
         )
+
+    def _approved_text_sha256(
+        self,
+        topic_id: str,
+        revision_id: str | None,
+    ) -> str | None:
+        if revision_id is None:
+            return None
+        revision = self.editor.revision_store.load_revision(
+            topic_id,
+            self.final_script_editor.artifact_ref,
+            revision_id,
+        )
+        if not isinstance(revision.content, str):
+            return None
+        return hashlib.sha256(
+            revision.content.encode("utf-8")
+        ).hexdigest()
 
     def _prompt_summaries(
         self,
@@ -175,14 +229,53 @@ def _context_summary(topic_root: Path) -> dict[str, Any]:
     }
 
 
-def _validation_summary(output_root: Path) -> ValidationSummaryDTO:
+def _validation_summary(
+    output_root: Path,
+    bound_status: dict[str, Any],
+    active_content_sha256: str | None,
+) -> ValidationSummaryDTO:
+    if bound_status.get("available"):
+        report = bound_status["report"]
+        metrics = report.get("metrics", {})
+        return ValidationSummaryDTO(
+            available=True,
+            status=report.get("status"),
+            artifact_kind=report.get("artifact_kind"),
+            artifact_id=report.get("artifact_id"),
+            revision_id=report.get("revision_id"),
+            content_sha256=report.get("content_sha256"),
+            validator_version=report.get("validator_version"),
+            created_at=report.get("created_at"),
+            stale=bool(bound_status.get("stale")),
+            stale_reason=bound_status.get("stale_reason"),
+            metrics=dict(metrics) if isinstance(metrics, dict) else {},
+            valid=report.get("status") == "passed",
+            script_sha256=report.get("content_sha256"),
+            char_count=_optional_int(metrics.get("char_count")),
+            word_count=_optional_int(metrics.get("word_count")),
+            line_count=_optional_int(metrics.get("line_count")),
+            timestamp=report.get("created_at"),
+            errors=_string_tuple(report.get("errors")),
+            warnings=_string_tuple(report.get("warnings")),
+        )
     data = _load_optional_json(output_root / "script_validation.json")
     if data is None:
         return ValidationSummaryDTO(available=False)
+    script_sha256 = _optional_string(data.get("script_sha256"))
+    stale = bool(
+        active_content_sha256
+        and script_sha256 != active_content_sha256
+    )
     return ValidationSummaryDTO(
         available=True,
+        status="passed" if data.get("valid") is True else "failed",
+        content_sha256=script_sha256,
+        stale=stale,
+        stale_reason=(
+            "VALIDATION_OUTDATED" if stale else None
+        ),
         valid=_optional_bool(data.get("valid")),
-        script_sha256=_optional_string(data.get("script_sha256")),
+        script_sha256=script_sha256,
         char_count=_optional_int(data.get("char_count")),
         word_count=_optional_int(data.get("word_count")),
         line_count=_optional_int(data.get("line_count")),
@@ -192,14 +285,58 @@ def _validation_summary(output_root: Path) -> ValidationSummaryDTO:
     )
 
 
-def _fact_check_summary(output_root: Path) -> FactCheckSummaryDTO:
+def _fact_check_summary(
+    output_root: Path,
+    bound_status: dict[str, Any],
+    active_content_sha256: str | None,
+) -> FactCheckSummaryDTO:
+    if bound_status.get("available"):
+        report = bound_status["report"]
+        metrics = report.get("metrics", {})
+        details = report.get("details", {})
+        return FactCheckSummaryDTO(
+            available=True,
+            artifact_kind=report.get("artifact_kind"),
+            artifact_id=report.get("artifact_id"),
+            revision_id=report.get("revision_id"),
+            content_sha256=report.get("content_sha256"),
+            validator_version=report.get("validator_version"),
+            created_at=report.get("created_at"),
+            stale=bool(bound_status.get("stale")),
+            stale_reason=bound_status.get("stale_reason"),
+            metrics=dict(metrics) if isinstance(metrics, dict) else {},
+            status=report.get("status"),
+            script_sha256=report.get("content_sha256"),
+            claims_checked=_optional_int(
+                metrics.get("claims_checked")
+            ),
+            supported=_optional_int(metrics.get("supported")),
+            uncertain=_optional_int(metrics.get("uncertain")),
+            contradicted=_optional_int(metrics.get("contradicted")),
+            not_checkable=_optional_int(
+                metrics.get("not_checkable")
+            ),
+            warnings=_string_tuple(report.get("warnings")),
+            errors=_string_tuple(report.get("errors")),
+            limitations=_string_tuple(details.get("limitations")),
+        )
     data = _load_optional_json(output_root / "script_fact_report.json")
     if data is None:
         return FactCheckSummaryDTO(available=False)
+    script_sha256 = _optional_string(data.get("script_sha256"))
+    stale = bool(
+        active_content_sha256
+        and script_sha256 != active_content_sha256
+    )
     return FactCheckSummaryDTO(
         available=True,
+        content_sha256=script_sha256,
+        stale=stale,
+        stale_reason=(
+            "VALIDATION_OUTDATED" if stale else None
+        ),
         status=_optional_string(data.get("status")),
-        script_sha256=_optional_string(data.get("script_sha256")),
+        script_sha256=script_sha256,
         claims_checked=_optional_int(data.get("claims_checked")),
         supported=_optional_int(data.get("supported")),
         uncertain=_optional_int(data.get("uncertain")),

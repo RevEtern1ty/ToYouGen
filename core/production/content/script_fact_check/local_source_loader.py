@@ -11,19 +11,30 @@ from core.production.content.script_fact_check.models import Evidence
 MAX_SNIPPET_CHARS = 700
 
 
-def load_local_sources(topic: str, artifacts: dict | None = None) -> list[Evidence]:
+def load_local_sources(
+    topic: str,
+    artifacts: dict | None = None,
+    *,
+    data_dir: Path | None = None,
+    output_dir: Path | None = None,
+) -> list[Evidence]:
     """
     Load local offline evidence sources for a topic.
     """
 
     artifacts = artifacts or {}
+    data_root = Path(data_dir) if data_dir is not None else DATA_DIR
+    output_root = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     evidence: list[Evidence] = []
 
-    facts_path = _artifact_path(artifacts.get("facts_path")) or OUTPUT_DIR / topic / "facts.yaml"
+    facts_path = (
+        _artifact_path(artifacts.get("facts_path"))
+        or output_root / topic / "facts.yaml"
+    )
     if facts_path.exists() and facts_path.is_file():
         evidence.extend(_load_facts_yaml(facts_path))
 
-    context_path = DATA_DIR / topic / "context.txt"
+    context_path = data_root / topic / "context.txt"
     if context_path.exists() and context_path.is_file():
         evidence.extend(
             _load_text_file(
@@ -34,7 +45,7 @@ def load_local_sources(topic: str, artifacts: dict | None = None) -> list[Eviden
             )
         )
 
-    sources_dir = DATA_DIR / topic / "sources"
+    sources_dir = data_root / topic / "sources"
     if sources_dir.exists() and sources_dir.is_dir():
         source_paths = sorted(
             [
