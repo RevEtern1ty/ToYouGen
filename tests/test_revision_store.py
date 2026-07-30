@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 import pytest
 
 from core.application.artifacts.revision_service import ArtifactRevisionService
+from core.application.artifacts.resolution_service import ArtifactResolutionService
 from core.domain.artifacts.revision import (
     ArtifactKind,
     ArtifactRef,
@@ -71,6 +72,40 @@ def test_revision_store_lists_revisions_for_artifact_ref(tmp_path):
         / "scene_004"
         / "revisions"
     ).is_dir()
+
+
+def test_revision_listing_uses_timestamp_order_not_timestamp_text(tmp_path):
+    output_dir = tmp_path / "output"
+    store = RevisionStore(output_dir)
+    ref = ArtifactRef(ArtifactKind.OUTLINE)
+    later = ArtifactRevisionService(
+        store,
+        clock=lambda: datetime(
+            2026,
+            7,
+            1,
+            12,
+            0,
+            0,
+            500000,
+            tzinfo=timezone.utc,
+        ),
+        id_factory=lambda: "rev_later",
+    ).create_revision("demo", ref, {"title": "Later"})
+    earlier = ArtifactRevisionService(
+        store,
+        clock=lambda: datetime(2026, 7, 1, 12, 0, tzinfo=timezone.utc),
+        id_factory=lambda: "rev_earlier",
+    ).create_revision("demo", ref, {"title": "Earlier"})
+
+    revisions = store.list_revisions("demo", ref)
+    resolved = ArtifactResolutionService(output_dir).resolve("demo", ref)
+
+    assert [revision.revision_id for revision in revisions] == [
+        earlier.revision_id,
+        later.revision_id,
+    ]
+    assert resolved.target_id == later.revision_id
 
 
 @pytest.mark.parametrize("topic", ["../demo", "demo/topic", ""])

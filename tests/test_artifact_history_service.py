@@ -1,8 +1,11 @@
+import pytest
+
 from core.application.artifacts.approval_service import ApprovalService
 from core.application.artifacts.draft_service import ArtifactDraftService
 from core.application.artifacts.history_service import ArtifactHistoryService
 from core.application.artifacts.revision_service import ArtifactRevisionService
 from core.domain.artifacts.draft import DraftValidationState
+from core.domain.artifacts.errors import ArtifactConflictError
 from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.infrastructure.storage.approval_store import ApprovalStore
 from core.infrastructure.storage.draft_store import DraftStore
@@ -86,3 +89,57 @@ def test_upstream_approval_marks_downstream_approval_and_draft_stale(tmp_path):
     stale_draft = draft_store.load_current_draft("demo", plan_ref)
     assert stale_approval.metadata["is_stale"] is True
     assert stale_draft.validation_state == DraftValidationState.STALE
+
+
+def test_restore_rebases_existing_draft_with_optimistic_concurrency(tmp_path):
+    output_dir = tmp_path / "output"
+    revision_store = RevisionStore(output_dir)
+    draft_store = DraftStore(output_dir)
+    revision_ids = iter(("rev_001", "rev_002"))
+    revisions = ArtifactRevisionService(
+        revision_store,
+        id_factory=lambda: next(revision_ids),
+    )
+    ref = ArtifactRef(ArtifactKind.OUTLINE)
+    first = revisions.create_generated_revision(
+        "demo",
+        ref,
+        {"title": "First"},
+    )
+    second = revisions.create_generated_revision(
+        "demo",
+        ref,
+        {"title": "Second"},
+    )
+    drafts = ArtifactDraftService(draft_store, revision_store)
+    current = drafts.create_draft_from_revision(
+        "demo",
+        ref,
+        first.revision_id,
+        content={"title": "Manual edit"},
+    )
+    history = ArtifactHistoryService(
+        revision_store,
+        draft_store,
+        drafts,
+    )
+
+    with pytest.raises(ArtifactConflictError, match="changed"):
+        history.restore_revision_as_draft(
+            "demo",
+            ref,
+            second.revision_id,
+            expected_current_content_sha256="0" * 64,
+        )
+
+    restored = history.restore_revision_as_draft(
+        "demo",
+        ref,
+        second.revision_id,
+        expected_current_content_sha256=current.current_content_sha256,
+    )
+
+    assert restored.base_revision_id == second.revision_id
+    assert restored.base_content_sha256 == second.content_sha256
+    assert restored.current_content_sha256 == second.content_sha256
+    assert restored.validation_state == DraftValidationState.UNCHECKED

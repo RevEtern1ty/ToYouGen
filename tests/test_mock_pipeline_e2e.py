@@ -22,6 +22,8 @@ import core.production.products.video.generate_shorts as generate_shorts
 import core.production.products.video.generate_video as generate_video
 import core.production.products.etsy.generate_markdown as generate_markdown
 import core.production.products.etsy.generate_pdf as generate_pdf
+from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
+from core.infrastructure.storage.revision_store import RevisionStore
 from core.pipeline.artifacts import (
     EXPECTED_ARTIFACTS,
     MARKDOWN_PATH,
@@ -75,6 +77,37 @@ def test_default_text_pipeline_succeeds_at_mvp_boundary(tmp_path, monkeypatch):
     )
     assert saved_result["product"] == "text"
     assert saved_result["text_provider"] == "mock"
+
+    scenes = json.loads(
+        (output_root / "demo" / "scenes.json").read_text(encoding="utf-8")
+    )["scenes"]
+    refs = [
+        ArtifactRef(ArtifactKind.OUTLINE),
+        ArtifactRef(ArtifactKind.SCENE_PLAN),
+        ArtifactRef(ArtifactKind.FINAL_SCRIPT),
+        *[
+            ArtifactRef(ArtifactKind.SCENE, scene["id"])
+            for scene in scenes
+        ],
+        *[
+            ArtifactRef(ArtifactKind.SCENE_SCRIPT, scene["id"])
+            for scene in scenes
+        ],
+    ]
+    revision_store = RevisionStore(output_root)
+    revisions = [
+        revision
+        for ref in refs
+        for revision in revision_store.list_revisions("demo", ref)
+    ]
+    generation_run_id = saved_result["context"]["generation_run_id"]
+    assert generation_run_id.startswith("run_")
+    assert len(revisions) == len(refs)
+    assert {revision.generation_run_id for revision in revisions} == {
+        generation_run_id
+    }
+    assert {revision.provider for revision in revisions} == {"mock"}
+    assert all(revision.model for revision in revisions)
 
 
 def test_full_video_pipeline_succeeds_in_isolated_mock_mode(tmp_path, monkeypatch):
