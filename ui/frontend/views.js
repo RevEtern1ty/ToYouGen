@@ -623,24 +623,36 @@ export function renderJobs(jobs, log = null) {
 function renderJob(job) {
   const cancellable = ["QUEUED", "RUNNING", "CANCEL_REQUESTED"].includes(job.status);
   const error = job.error?.message;
+  const target = job.target_artifact || {};
+  const targetLabel = target.item_id
+    ? `${target.kind}:${target.item_id}`
+    : target.kind || "-";
+  const resultRevisions = job.result_revision_ids || [];
   return `
     <article class="job-item">
       <div>
         <strong>${escapeHtml(job.operation)}</strong>
         <div class="mono">${escapeHtml(job.job_id)}</div>
+        <div class="timestamp">Target ${escapeHtml(targetLabel)}</div>
         ${error ? `<div class="error-banner">${escapeHtml(error)}</div>` : ""}
       </div>
       <div>
         <div>${escapeHtml(job.current_stage)}</div>
         <div class="progress-track"><span style="width: ${Number(job.progress) || 0}%"></span></div>
+        <div class="timestamp">${Number(job.progress) || 0}% / started ${formatDate(job.started_at || job.requested_at)}</div>
       </div>
       <div>
         ${badge(job.status)}
         <div class="timestamp">${formatDuration(jobDuration(job))}</div>
+        <div class="timestamp">Retries ${Number(job.retry_count) || 0}</div>
       </div>
-      <div class="inline-actions">
-        <button type="button" data-action="show-job-log" data-job-id="${escapeHtml(job.job_id)}">Log</button>
-        <button type="button" data-action="cancel-job" data-job-id="${escapeHtml(job.job_id)}" ${cancellable ? "" : "disabled"}>Cancel</button>
+      <div class="job-result">
+        <div class="timestamp">${resultRevisions.length ? `${resultRevisions.length} result revision${resultRevisions.length === 1 ? "" : "s"}` : "No result revision"}</div>
+        ${resultRevisions.length ? `<div class="mono">${escapeHtml(resultRevisions.join(", "))}</div>` : ""}
+        <div class="inline-actions">
+          <button type="button" data-action="show-job-log" data-job-id="${escapeHtml(job.job_id)}">Log</button>
+          <button type="button" data-action="cancel-job" data-job-id="${escapeHtml(job.job_id)}" ${cancellable ? "" : "disabled"}>Cancel</button>
+        </div>
       </div>
     </article>`;
 }

@@ -574,6 +574,7 @@ def test_frontend_mvp_route_and_state_contract() -> None:
     index = Path("ui/frontend/index.html").read_text(encoding="utf-8")
     app = Path("ui/frontend/app.js").read_text(encoding="utf-8")
     state = Path("ui/frontend/state.js").read_text(encoding="utf-8")
+    views = Path("ui/frontend/views.js").read_text(encoding="utf-8")
     routes = Path("ui/backend/workspace_api.py").read_text(encoding="utf-8")
 
     assert 'type="module" src="/frontend/app.js"' in index
@@ -600,6 +601,9 @@ def test_frontend_mvp_route_and_state_contract() -> None:
     assert '"asset_import"' in routes
     assert '"export_create"' in routes
     assert '"generate_scenes"' in routes
+    assert "job.retry_count" in views
+    assert "job.result_revision_ids" in views
+    assert "job.target_artifact" in views
 
 
 def _create_project(base_url: str) -> tuple[int, dict]:
