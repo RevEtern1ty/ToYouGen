@@ -88,21 +88,35 @@ def init_topic(
     cluster: str | None = None,
     episode: int | None = None,
     overwrite: bool = False,
+    data_dir: Path | None = None,
+    topics_file: Path | None = None,
 ) -> Path:
     """Create and register a complete topic package atomically."""
+    resolved_data_dir = Path(data_dir) if data_dir is not None else DATA_DIR
+    resolved_topics_file = (
+        Path(topics_file) if topics_file is not None else None
+    )
     topic_id = slugify(topic_raw)
-    topic_dir = DATA_DIR / topic_id
+    topic_dir = resolved_data_dir / topic_id
     resolved_title = title or topic_id.replace("_", " ").title()
 
     if topic_dir.exists() and not topic_dir.is_dir():
         raise ValidationError(f"Topic path is not a directory: {topic_dir}")
     if topic_dir.exists() and not overwrite:
         raise ValidationError(f"Topic already exists: {topic_dir} (use --overwrite)")
-    validate_topic_registration(topic_id, status=status, overwrite=overwrite)
+    validate_topic_registration(
+        topic_id,
+        status=status,
+        overwrite=overwrite,
+        topics_file=resolved_topics_file,
+    )
 
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    resolved_data_dir.mkdir(parents=True, exist_ok=True)
     staging_dir = Path(
-        tempfile.mkdtemp(prefix=f".{topic_id}.init-", dir=DATA_DIR)
+        tempfile.mkdtemp(
+            prefix=f".{topic_id}.init-",
+            dir=resolved_data_dir,
+        )
     )
     backup_dir: Path | None = None
 
@@ -117,7 +131,9 @@ def init_topic(
         )
 
         if topic_dir.exists():
-            backup_dir = DATA_DIR / f".{topic_id}.backup-{uuid4().hex}"
+            backup_dir = (
+                resolved_data_dir / f".{topic_id}.backup-{uuid4().hex}"
+            )
             topic_dir.replace(backup_dir)
         staging_dir.replace(topic_dir)
 
@@ -130,6 +146,7 @@ def init_topic(
                 cluster=cluster,
                 episode=episode,
                 overwrite=overwrite,
+                topics_file=resolved_topics_file,
             )
         except Exception:
             if topic_dir.exists():

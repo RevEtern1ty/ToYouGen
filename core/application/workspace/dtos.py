@@ -59,6 +59,7 @@ class ArtifactSummaryDTO:
     artifact_id: str
     available: bool
     active_source: str
+    active_target_id: str | None
     content_sha256: str | None
     revision_count: int
     draft_exists: bool
@@ -79,6 +80,7 @@ class ArtifactSummaryDTO:
             "artifact_id": self.artifact_id,
             "available": self.available,
             "active_source": self.active_source,
+            "active_target_id": self.active_target_id,
             "content_sha256": self.content_sha256,
             "revision_count": self.revision_count,
             "draft_exists": self.draft_exists,

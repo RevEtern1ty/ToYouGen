@@ -180,6 +180,7 @@ class ArtifactEditorService:
             artifact_id=state.artifact_ref.artifact_id,
             available=state.content is not None,
             active_source=state.active_source,
+            active_target_id=state.target_id,
             content_sha256=state.content_sha256,
             revision_count=state.revision_count,
             draft_exists=draft is not None,
