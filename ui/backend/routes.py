@@ -15,6 +15,10 @@ from ui.backend.command_runner import run_command
 from ui.backend.response import error_response, json_response, text_response
 from ui.backend.topics_reader import load_topics
 from ui.backend.validation import ValidationError
+from ui.backend.workspace_api import (
+    WorkspaceApi,
+    handle_workspace_request,
+)
 
 
 FRONTEND_DIR = Path(__file__).resolve().parents[1] / "frontend"
@@ -27,6 +31,8 @@ STATIC_FILES = {
 
 
 class UIHandler(BaseHTTPRequestHandler):
+    workspace_api_factory = WorkspaceApi
+
     def do_GET(self) -> None:
         path = urlparse(self.path).path
 
@@ -43,12 +49,17 @@ class UIHandler(BaseHTTPRequestHandler):
             json_response(self, build_ui_contract())
             return
 
+        if self.handle_workspace_api("GET"):
+            return
+
         error_response(self, "Not found", status=404)
 
     def do_POST(self) -> None:
         path = urlparse(self.path).path
 
         if path not in {"/api/command", "/api/run"}:
+            if self.handle_workspace_api("POST"):
+                return
             error_response(self, "Not found", status=404)
             return
 
@@ -62,6 +73,23 @@ class UIHandler(BaseHTTPRequestHandler):
             return
 
         json_response(self, run_command(args).to_dict())
+
+    def do_PUT(self) -> None:
+        if self.handle_workspace_api("PUT"):
+            return
+        error_response(self, "Not found", status=404)
+
+    def do_DELETE(self) -> None:
+        if self.handle_workspace_api("DELETE"):
+            return
+        error_response(self, "Not found", status=404)
+
+    def handle_workspace_api(self, method: str) -> bool:
+        return handle_workspace_request(
+            self,
+            method,
+            self.workspace_api_factory(),
+        )
 
     def serve_frontend_file(self, filename: str, content_type: str) -> None:
         path = FRONTEND_DIR / filename

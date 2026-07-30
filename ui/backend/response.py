@@ -32,6 +32,27 @@ def error_response(handler: BaseHTTPRequestHandler, message: str, status: int = 
     )
 
 
+def structured_error_response(
+    handler: BaseHTTPRequestHandler,
+    *,
+    code: str,
+    message: str,
+    status: int,
+    details: dict | None = None,
+) -> None:
+    json_response(
+        handler,
+        {
+            "error": {
+                "code": code,
+                "message": message,
+                "details": dict(details or {}),
+            }
+        },
+        status=status,
+    )
+
+
 def write_response(
     handler: BaseHTTPRequestHandler,
     body: bytes,
