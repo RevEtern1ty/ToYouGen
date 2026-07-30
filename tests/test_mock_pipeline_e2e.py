@@ -22,7 +22,10 @@ import core.production.products.video.generate_shorts as generate_shorts
 import core.production.products.video.generate_video as generate_video
 import core.production.products.etsy.generate_markdown as generate_markdown
 import core.production.products.etsy.generate_pdf as generate_pdf
+from core.application.artifacts.draft_service import ArtifactDraftService
+from core.domain.artifacts.draft import DraftValidationState
 from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
+from core.infrastructure.storage.draft_store import DraftStore
 from core.infrastructure.storage.revision_store import RevisionStore
 from core.pipeline.artifacts import (
     EXPECTED_ARTIFACTS,
@@ -108,6 +111,41 @@ def test_default_text_pipeline_succeeds_at_mvp_boundary(tmp_path, monkeypatch):
     }
     assert {revision.provider for revision in revisions} == {"mock"}
     assert all(revision.model for revision in revisions)
+
+    outline_revision = revision_store.list_revisions(
+        "demo",
+        ArtifactRef(ArtifactKind.OUTLINE),
+    )[0]
+    draft_service = ArtifactDraftService(
+        DraftStore(output_root),
+        revision_store,
+    )
+    draft_service.create_draft_from_revision(
+        "demo",
+        ArtifactRef(ArtifactKind.OUTLINE),
+        outline_revision.revision_id,
+        content={"title": "Manual draft survives rebuild"},
+    )
+    (data_root / "demo" / "context.txt").write_text(
+        "Changed context forces a complete text rebuild.",
+        encoding="utf-8",
+    )
+
+    rerun = pipeline.run("demo", mock=True, fail_fast=True)
+
+    current_draft = draft_service.get_current_draft(
+        "demo",
+        ArtifactRef(ArtifactKind.OUTLINE),
+    )
+    assert rerun.is_success()
+    assert current_draft.content == {"title": "Manual draft survives rebuild"}
+    assert current_draft.validation_state == DraftValidationState.STALE
+    assert len(
+        revision_store.list_revisions(
+            "demo",
+            ArtifactRef(ArtifactKind.OUTLINE),
+        )
+    ) == 2
 
 
 def test_full_video_pipeline_succeeds_in_isolated_mock_mode(tmp_path, monkeypatch):
