@@ -23,7 +23,7 @@ from core.application.prompts import (
 )
 from core.application.workspace import TopicWorkspaceService
 from core.infrastructure.storage.prompt_store import PromptTemplateStore
-from core.infrastructure.storage.topic_registry import get_topic
+from core.infrastructure.storage.topic_registry import get_topic, register_topic
 from ui.backend.routes import UIHandler
 from ui.backend.workspace_api import WorkspaceApi
 
@@ -98,6 +98,7 @@ def browser_runtime(tmp_path: Path) -> dict:
             "data_dir": data_dir,
             "output_dir": output_dir,
             "exports_dir": exports_dir,
+            "topics_file": topics_file,
             "workspace": workspace,
             "router": router,
         }
@@ -215,6 +216,21 @@ def test_project_context_prompt_conflicts_and_safe_asset_import(
     assert status == 200
     assert {"data", "exports"} <= set(deleted["deleted_roots"])
     assert not export_marker.parent.parent.exists()
+
+    register_topic(
+        "stale_reference",
+        title="Stale Reference",
+        status="draft",
+        topics_file=browser_runtime["topics_file"],
+    )
+    status, projects = _http_json(base_url, "GET", "/api/projects")
+    assert status == 200
+    stale = next(
+        project
+        for project in projects["projects"]
+        if project["topic_id"] == "stale_reference"
+    )
+    assert stale["error"] == "Project data directory is missing."
 
 
 def test_complete_browser_backend_first_video_workflow(

@@ -19,7 +19,8 @@ export function renderProjectRail(projects, topicId) {
         <button class="project-item ${project.topic_id === topicId ? "active" : ""}"
                 type="button"
                 data-action="open-project"
-                data-topic-id="${escapeHtml(project.topic_id)}">
+                data-topic-id="${escapeHtml(project.topic_id)}"
+                ${project.error ? "disabled" : ""}>
           <strong>${escapeHtml(project.title)}</strong>
           <span>${escapeHtml(project.topic_id)} / ${escapeHtml(project.current_stage)}</span>
         </button>`,
@@ -81,7 +82,9 @@ function renderProjectCard(project) {
       </div>
       ${project.error ? `<div class="error-banner">${escapeHtml(project.error)}</div>` : ""}
       <div class="inline-actions">
-        <button class="primary" type="button" data-action="open-project" data-topic-id="${escapeHtml(project.topic_id)}">Open</button>
+        <button class="primary" type="button" data-action="open-project"
+                data-topic-id="${escapeHtml(project.topic_id)}"
+                ${project.error ? "disabled" : ""}>Open</button>
         <button class="danger" type="button" data-action="delete-project" data-topic-id="${escapeHtml(project.topic_id)}">Delete</button>
       </div>
     </article>`;

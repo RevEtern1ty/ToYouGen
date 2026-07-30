@@ -253,6 +253,9 @@ class ProjectService:
             "last_job": self._last_job(topic_id),
             "error": None,
         }
+        if not data_root.is_dir():
+            summary["error"] = "Project data directory is missing."
+            return summary
         if self.workspace is None:
             return summary
         try:
