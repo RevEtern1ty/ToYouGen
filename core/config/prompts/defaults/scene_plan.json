@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "prompt_revision_id": "default_scene_plan_v1",
+  "stage": "scene_plan",
+  "created_at": "2026-01-01T00:00:00Z",
+  "name": "Built-in scene-plan prompt",
+  "description": "Original production scene-plan prompt migrated from prompt_builder.py.",
+  "system_template": "You are converting a documentary outline into a production scene plan.",
+  "user_template_file": "scene_plan.user.txt",
+  "variable_schema": {
+    "topic": {
+      "type": "string",
+      "required": true,
+      "description": "Normalized topic identifier."
+    },
+    "profile_block": {
+      "type": "string",
+      "required": true,
+      "description": "Language, style, tone, and duration settings."
+    },
+    "outline_json": {
+      "type": "string",
+      "required": true,
+      "description": "Formatted outline JSON."
+    },
+    "context_text": {
+      "type": "string",
+      "required": true,
+      "description": "Topic context or its fallback message."
+    },
+    "facts_text": {
+      "type": "string",
+      "required": true,
+      "description": "Local source statements or their fallback message."
+    },
+    "scene_count_instruction": {
+      "type": "string",
+      "required": true,
+      "description": "Fixed or maximum scene-count instruction."
+    },
+    "duration_limits_suffix": {
+      "type": "string",
+      "required": true,
+      "description": "Optional duration instruction including its leading newline."
+    },
+    "images_per_scene": {
+      "type": "string",
+      "required": true,
+      "description": "Configured image count rendered exactly as before."
+    },
+    "output_schema": {
+      "type": "string",
+      "required": true,
+      "description": "JSON output schema example."
+    }
+  },
+  "metadata": {
+    "built_in": true,
+    "version": 1
+  }
+}

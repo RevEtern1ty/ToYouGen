@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "prompt_revision_id": "default_outline_v1",
+  "stage": "outline",
+  "created_at": "2026-01-01T00:00:00Z",
+  "name": "Built-in outline prompt",
+  "description": "Original production outline prompt migrated from prompt_builder.py.",
+  "system_template": "You are planning a production-ready documentary script outline.",
+  "user_template_file": "outline.user.txt",
+  "variable_schema": {
+    "topic": {
+      "type": "string",
+      "required": true,
+      "description": "Normalized topic identifier."
+    },
+    "profile_block": {
+      "type": "string",
+      "required": true,
+      "description": "Language, style, tone, and duration settings."
+    },
+    "context_text": {
+      "type": "string",
+      "required": true,
+      "description": "Topic context or its fallback message."
+    },
+    "facts_text": {
+      "type": "string",
+      "required": true,
+      "description": "Local source statements or their fallback message."
+    },
+    "section_limits_suffix": {
+      "type": "string",
+      "required": true,
+      "description": "Optional section-count instruction including its leading newline."
+    },
+    "output_schema": {
+      "type": "string",
+      "required": true,
+      "description": "JSON output schema example."
+    }
+  },
+  "metadata": {
+    "built_in": true,
+    "version": 1
+  }
+}

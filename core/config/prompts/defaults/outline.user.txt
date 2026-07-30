@@ -1,0 +1,26 @@
+Topic: {{ topic }}
+{{ profile_block }}
+
+Context:
+{{ context_text }}
+
+Local source statements and notes (not independently verified):
+{{ facts_text }}
+
+Task:
+- Create a high-level outline for a scene-based narration video.
+- Use the provided local source statements as the factual boundary.
+- Do not invent unsupported facts, dates, sources, quotations, or statistics.
+- If a claim is uncertain, phrase it carefully instead of presenting it as certain.
+- Make each section useful for later scene planning and narration writing.{{ section_limits_suffix }}
+
+Output requirements:
+- Return JSON only.
+- Do not include markdown fences, markdown tables, comments, or extra prose.
+- Do not include AI disclaimers.
+- Do not include placeholders such as TODO, FIXME, [INSERT], or [TODO].
+- Do not include fake sources.
+- Use stable ids like section_001, section_002.
+
+JSON schema:
+{{ output_schema }}

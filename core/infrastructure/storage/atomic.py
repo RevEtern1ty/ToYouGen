@@ -102,6 +102,8 @@ def atomic_publish_files(
 def atomic_publish_directory(
     path: Path,
     builder: Callable[[Path], object],
+    *,
+    replace_existing: bool = True,
 ) -> Path:
     """Build a directory off-path and swap it into place with rollback."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -112,6 +114,10 @@ def atomic_publish_directory(
     try:
         builder(staging_path)
         if path.exists():
+            if not replace_existing:
+                raise FileExistsError(
+                    f"Artifact directory already exists: {path}"
+                )
             if not path.is_dir():
                 raise NotADirectoryError(f"Artifact target is not a directory: {path}")
             backup_path = path.parent / f".{path.name}.backup-{uuid4().hex}"
