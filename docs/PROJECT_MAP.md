@@ -305,6 +305,14 @@ raw provider responses under `output/<topic>/text_generation/`. Raw responses
 are written before JSON parsing, so failed real-provider output can be inspected
 without repeating the provider call.
 
+Versioned templates for `outline`, `scene_plan`, and `scene_script` are managed
+by `core/application/prompts/`. Built-in wording lives under
+`core/config/prompts/defaults/`; selected global revisions live under
+`data/.prompt_templates/`, and topic overrides live under
+`data/<topic>/prompts/`. Exact system, user, and combined prompts are persisted
+under `output/<topic>/text_factory/prompts/rendered/` before provider
+invocation. See `docs/PROMPT_MANAGEMENT.md`.
+
 Local HTTP error bodies are also persisted before failure. Pipeline retries are
 limited to transport and rate-limit/server failures; malformed JSON and
 deterministic schema violations fail after the first attempt. Provider transport

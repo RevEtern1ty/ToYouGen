@@ -68,6 +68,7 @@ This project is developed with **three clear purposes**:
 - Topic registry with lifecycle states
 - Mock execution mode
 - Structured pipeline artifacts
+- Versioned global and per-topic prompt templates
 - Full pipeline execution report in JSON
 - Controlled and observable error handling
 - Isolated and reproducible tests
@@ -454,6 +455,25 @@ Why this exists:
 
 ---
 
+### Manage Prompt Templates
+
+The structured-text stages use immutable, versioned templates with separate
+system and user sections. Topic overrides fall back to a selected global
+revision and then to the built-in default.
+
+```bash
+python -m cli.main prompt list-stages
+python -m cli.main prompt get demo_topic --stage outline
+python -m cli.main prompt history demo_topic --stage outline
+python -m cli.main prompt reset demo_topic --stage outline
+```
+
+Save, render, compare, select, and restore operations emit machine-readable
+JSON. See [Versioned Prompt Management](docs/PROMPT_MANAGEMENT.md) for template
+file schemas, variable validation rules, global presets, and storage paths.
+
+---
+
 ## Pipeline Output
 
 After pipeline execution, all results are stored in:
@@ -501,6 +521,9 @@ metadata artifacts, including integrity sidecars such as `audio.json`,
 
 - **text_generation/**
   Prompts, candidates, selected documents, and raw provider responses.
+
+- **text_factory/prompts/rendered/**
+  Immutable system/user/combined prompts used by each generation run.
 
 - **script.md**, **script.pdf**, **script.pdf.json**
   Optional Etsy product outputs plus PDF integrity metadata.

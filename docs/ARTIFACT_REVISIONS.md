@@ -166,7 +166,9 @@ the approved content remains selected even after regeneration.
 Every pipeline invocation creates one stable `generation_run_id`. Outline,
 scene plan, individual scene, scene script, and final script revisions from that
 invocation carry the same run id plus provider and model metadata. Prompt
-revision metadata remains null until a versioned prompt subsystem is introduced.
+revision metadata identifies the active versioned prompt for outline,
+scene-plan, scene, and scene-script revisions. It remains null for the final
+script because assembly is local and does not invoke a prompt.
 
 ## Legacy Compatibility
 
@@ -211,5 +213,5 @@ revision and must not be edited as the source of truth.
 - Concurrency uses a local lock file and content-hash CAS, not collaborative
   editing or merge resolution.
 - Comparison is a deterministic unified text/pretty-JSON diff.
-- Media, prompt templates, job queues, accounts, and database storage are out of
-  scope.
+- Media revisions, browser prompt editing, job queues, accounts, and database
+  storage are out of scope.
