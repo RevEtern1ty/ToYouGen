@@ -29,3 +29,29 @@ def test_project_lifecycle_service_archives_project(temp_topics_file):
     assert project.to_dict()["is_archived"] is True
     with pytest.raises(ValidationError, match="cannot start REAL initial run"):
         validate_topic_lifecycle("demo", mock=False)
+
+
+def test_project_lifecycle_service_restores_archived_project(temp_topics_file):
+    register_topic("demo", title="Demo", status="archived")
+
+    project = ProjectLifecycleService().restore_project("demo")
+
+    assert project.status == "draft"
+
+
+def test_project_lifecycle_service_renames_project(isolated_env, tmp_path):
+    output_dir = tmp_path / "output"
+    service = ProjectLifecycleService(
+        data_dir=isolated_env["data_dir"],
+        output_dir=output_dir,
+    )
+    service.create_project("old_name", title="Old title")
+    (output_dir / "old_name").mkdir(parents=True)
+
+    project = service.rename_project("old_name", "new_name", title="New title")
+
+    assert project.id == "new_name"
+    assert project.title == "New title"
+    assert not (isolated_env["data_dir"] / "old_name").exists()
+    assert (isolated_env["data_dir"] / "new_name" / "topic.yaml").is_file()
+    assert (output_dir / "new_name").is_dir()

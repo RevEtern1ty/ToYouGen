@@ -38,6 +38,8 @@ def test_video_package_uses_approved_revisions_and_reports_missing_media(tmp_pat
     assert (root / "prompts" / "active_prompt_revisions.json").is_file()
     assert (root / "visuals" / "scene_manifest.json").is_file()
     assert (root / "project" / "approved_revisions.json").is_file()
+    assert (root / "quality" / "validation_report.json").is_file()
+    assert (root / "quality" / "fact_check_report.json").is_file()
 
 
 def test_video_package_is_not_ready_without_current_quality_reports(tmp_path):

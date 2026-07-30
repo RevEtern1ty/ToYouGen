@@ -266,10 +266,14 @@ class VideoPackageService:
     def _write_quality_files(self, root: Path, topic: str) -> None:
         quality_root = root / "quality"
         quality_root.mkdir(parents=True, exist_ok=True)
-        for filename in ("script_validation.json", "script_fact_report.json"):
+        filenames = {
+            "script_validation.json": "validation_report.json",
+            "script_fact_report.json": "fact_check_report.json",
+        }
+        for filename, package_name in filenames.items():
             source = self.output_dir / topic / filename
             if source.is_file():
-                shutil.copy2(source, quality_root / filename.replace("script_", ""))
+                shutil.copy2(source, quality_root / package_name)
 
     def _write_manual_asset_scaffold(
         self,

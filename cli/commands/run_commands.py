@@ -1,6 +1,7 @@
 from core.application.pipeline_operation.cluster_runner import run_cluster
 from core.infrastructure.logging.logger import log
 from core.pipeline.pipeline import run
+from core.service.run_plan_service import build_run_plan, format_run_plan
 
 
 def cmd_run_topic(
@@ -10,6 +11,7 @@ def cmd_run_topic(
     product: str,
     dry_run: bool,
     resume_from: str | None,
+    until_step: str | None,
 ) -> int:
     """
     Execute pipeline for a single topic.
@@ -23,7 +25,9 @@ def cmd_run_topic(
         fail_fast=fail_fast,
         product=product,
         dry_run=dry_run,
-        resume_from=resume_from,)
+        resume_from=resume_from,
+        until_step=until_step,
+    )
 
     return 0 if pr.is_success() else 2
 
@@ -36,6 +40,7 @@ def cmd_run_cluster(
     fail_fast: bool | None,
     dry_run: bool,
     resume_from: str | None,
+    until_step: str | None = None,
 ) -> int:
     """
     Execute pipeline for all topics belonging to a cluster.
@@ -50,6 +55,7 @@ def cmd_run_cluster(
         fail_fast=fail_fast,
         dry_run=dry_run,
         resume_from=resume_from,
+        until_step=until_step,
     )
     failed = [item.topic for item in result.topics if not item.success]
     if failed:
@@ -59,27 +65,57 @@ def cmd_run_cluster(
 
 def handle_run(args) -> int:
 
-    if args.cluster:
-        if args.topic:
+    plan = getattr(args, "plan", False)
+    cluster = getattr(args, "cluster", None)
+    topic = getattr(args, "topic", None)
+    until_step = getattr(args, "until_step", None)
+
+    if plan:
+        if cluster:
+            log("Run planning is supported for a single topic. Use a topic, not --cluster.")
+            return 2
+        if not topic:
+            log("Topic id is required.")
+            return 2
+        plan = build_run_plan(
+            topic=topic,
+            mock=args.mock,
+            fail_fast=args.fail_fast,
+            product=args.product,
+            resume_from=args.resume_from,
+            until_step=until_step,
+        )
+        for line in format_run_plan(plan):
+            log(line)
+        has_blocked_steps = any(
+            step["action"] == "blocked" for step in plan["steps"]
+        )
+        return 2 if has_blocked_steps else 0
+
+    if cluster:
+        if topic:
             log("Use either a topic or --cluster, not both.")
             return 2
         return cmd_run_cluster(
-            args.cluster,
+            cluster,
             args.mock,
             args.product,
             fail_fast=args.fail_fast,
             dry_run=args.dry_run,
             resume_from=args.resume_from,
+            until_step=until_step,
         )
 
-    if not args.topic:
+    if not topic:
         log("Topic id is required.")
         return 2
 
     return cmd_run_topic(
-        topic=args.topic,
+        topic=topic,
         mock=args.mock,
         fail_fast=args.fail_fast,
         product=args.product,
         dry_run=args.dry_run,
-        resume_from=args.resume_from,)
+        resume_from=args.resume_from,
+        until_step=until_step,
+    )
