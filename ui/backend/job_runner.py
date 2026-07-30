@@ -52,6 +52,7 @@ class JobRecord:
 
 
 _PROCESSES: dict[str, subprocess.Popen] = {}
+_CANCEL_REQUESTED: set[str] = set()
 _LOCK = threading.Lock()
 job_service.mark_interrupted_jobs()
 
@@ -117,9 +118,13 @@ def get_job(job_id: str) -> JobRecord | None:
 
 
 def cancel_job(job_id: str) -> JobRecord | None:
+    with _LOCK:
+        _CANCEL_REQUESTED.add(job_id)
     try:
         job_service.cancel_job(job_id)
     except Exception:
+        with _LOCK:
+            _CANCEL_REQUESTED.discard(job_id)
         return None
     with _LOCK:
         process = _PROCESSES.get(job_id)
@@ -154,8 +159,12 @@ def _finish_job(job_id: str, timeout_seconds: int) -> None:
     finally:
         with _LOCK:
             _PROCESSES.pop(job_id, None)
+            cancel_requested = job_id in _CANCEL_REQUESTED
+            _CANCEL_REQUESTED.discard(job_id)
 
     stderr = add_dependency_hint(as_text(stderr))
+    if cancel_requested and returncode != 0:
+        status = job_service.JOB_STATUS_CANCELLED
     job_service.finish_job(
         job_id,
         returncode=returncode,
