@@ -109,6 +109,17 @@ POST   /api/topics/{topic_id}/final-script/approve
 POST   /api/topics/{topic_id}/final-script/assemble
 
 GET    /api/topics/{topic_id}/artifacts/{kind}/{artifact_id}/compare
+
+POST   /api/topics/{topic_id}/regenerate/outline
+POST   /api/topics/{topic_id}/regenerate/scenes/{scene_id}
+POST   /api/topics/{topic_id}/regenerate/scene-scripts/{scene_id}
+POST   /api/topics/{topic_id}/assemble
+POST   /api/topics/{topic_id}/validate
+POST   /api/topics/{topic_id}/fact-check
+
+GET    /api/jobs
+GET    /api/jobs/{job_id}
+POST   /api/jobs/{job_id}/cancel
 ```
 
 Compare requires exactly one `left_revision_id` and one `right_revision_id`
@@ -153,10 +164,16 @@ Errors use:
 The API does not expose exception tracebacks. Expected status codes include
 `400`, `404`, `405`, `409`, `413`, and `415`.
 
+Regeneration and quality routes return `202` with a persistent job record.
+Clients poll `GET /api/jobs/{job_id}`. See
+`docs/SELECTIVE_REGENERATION.md` for request fields, stale behavior, report
+binding, job recovery, and cancellation limits.
+
 ## MVP Limitations
 
 - The API is local and has no authentication or multi-user collaboration.
-- There is no rich-text document model or WebSocket synchronization.
+- There is no rich-text document model or WebSocket synchronization; job
+  status uses polling.
 - History and restore routes are currently specialized for the outline; all
   artifact revisions can still be compared through the generic compare route.
 - Scene deletion does not yet provide a dedicated undelete endpoint; retained

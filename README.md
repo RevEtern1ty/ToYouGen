@@ -69,6 +69,9 @@ This project is developed with **three clear purposes**:
 - Mock execution mode
 - Structured pipeline artifacts
 - Versioned global and per-topic prompt templates
+- Artifact-level regeneration with explicit downstream stale state
+- Hash-bound validation and fact-check reports
+- Persistent local generation jobs for HTTP polling
 - Full pipeline execution report in JSON
 - Controlled and observable error handling
 - Isolated and reproducible tests
@@ -471,6 +474,25 @@ python -m cli.main prompt reset demo_topic --stage outline
 Save, render, compare, select, and restore operations emit machine-readable
 JSON. See [Versioned Prompt Management](docs/PROMPT_MANAGEMENT.md) for template
 file schemas, variable validation rules, global presets, and storage paths.
+
+---
+
+### Regenerate One Artifact
+
+Selective commands create immutable candidate revisions without changing the
+current draft or approval:
+
+```bash
+python -m cli.main regenerate outline demo_topic --mock
+python -m cli.main regenerate scene demo_topic --scene scene_002 --mock
+python -m cli.main regenerate scene-script demo_topic --scene scene_002 --mock
+python -m cli.main assemble demo_topic
+python -m cli.main jobs list --topic demo_topic
+```
+
+Validation and fact-check commands target an exact artifact revision. See
+[Selective Regeneration, Quality Reports, and Jobs](docs/SELECTIVE_REGENERATION.md)
+for dependency, stale, polling, retry, and cancellation semantics.
 
 ---
 

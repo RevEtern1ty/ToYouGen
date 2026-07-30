@@ -77,6 +77,12 @@ pipeline, and infrastructure modules without being the low-level pipeline engine
 - `artifacts/` owns immutable revisions, compare-and-swap drafts, explicit
   approval pointers, history/restore operations, legacy resolution, and
   compatibility materialization. See `docs/ARTIFACT_REVISIONS.md`.
+- `generation/` provides approval-aware selective regeneration and final
+  assembly without changing drafts or approvals.
+- `quality/` creates validation and fact-check reports bound to exact artifact
+  revisions and hashes.
+- `jobs/` persists generation job state, progress, errors, retries, partial
+  revision results, and cooperative cancellation.
 - `workspace/` provides the backend-first editable text workspace query model,
   draft editors, stable scene identity, approval operations, history/compare,
   and final-script assembly. See `docs/TEXT_WORKSPACE.md`.
@@ -107,6 +113,8 @@ execution:
   and validation rules.
 - `artifacts/` defines schema-versioned text revision, draft, approval,
   provenance, identity, source, status, and integrity contracts.
+- `generation_job.py` defines the persistent local job state machine.
+- `quality.py` defines immutable, hash-bound validation and fact-check reports.
 
 ### `core/production/`
 
@@ -248,6 +256,21 @@ Maintenance commands:
 - `update <topic> --step <step> [--mock] [--fail-fast|--no-fail-fast]`
 - `update-file <topic> --file <artifact> [--mock]`
 
+Selective text commands:
+
+- `regenerate outline <topic> [--prompt-revision <id>] [--mock]`
+- `regenerate scene <topic> --scene <id> [--prompt-revision <id>] [--mock]`
+- `regenerate scene-script <topic> --scene <id> [--prompt-revision <id>] [--mock]`
+- `assemble <topic>`
+- `validate-artifact <topic> --artifact-kind <kind> --artifact-id <id> --revision <id>`
+- `fact-check-artifact <topic> --artifact-kind <kind> --artifact-id <id> --revision <id>`
+- `jobs list [--topic <topic>]`
+- `jobs status <job_id>`
+- `jobs cancel <job_id>`
+
+See `docs/SELECTIVE_REGENERATION.md` for the artifact dependency model and
+cooperative cancellation boundary.
+
 Before `update` or `update-file` removes any output, a non-mutating preflight
 validates the topic id, product/step membership, REAL lifecycle status, complete
 topic input package, effective config, and provider/product readiness. Any
@@ -269,6 +292,9 @@ Lock commands:
 - The queue is `data/queue.yaml`.
 - Topic locks are `output/<topic>/.locks.json`.
 - Pipeline run summaries are saved to `output/<topic>/pipeline_result.json`.
+- Versioned artifact quality reports are stored below each artifact's
+  `quality/` directory.
+- Persistent local jobs and logs are stored under `output/.jobs/`.
 
 Common generated artifacts include:
 
