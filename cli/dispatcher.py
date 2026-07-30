@@ -7,6 +7,7 @@ from cli.commands.inspect_commands import handle_inspect
 from cli.commands.list_commands import cmd_list
 from cli.commands.lock_commands import handle_lock, handle_locks, handle_unlock
 from cli.commands.queue_commands import handle_queue
+from cli.commands.prompt_commands import handle_prompt
 from cli.commands.run_commands import handle_run
 from cli.commands.status_commands import cmd_status
 from cli.commands.topic_commands import handle_init, handle_set_status
@@ -66,6 +67,9 @@ def handle_command(args) -> int:
 
     if args.command == "doctor":
         return handle_doctor(args)
+
+    if args.command == "prompt":
+        return handle_prompt(args)
 
     if args.command == "run":
         return handle_run(args)

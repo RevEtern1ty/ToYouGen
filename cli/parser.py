@@ -162,6 +162,90 @@ def build_parser() -> argparse.ArgumentParser:
     # DOCTOR
     sub.add_parser("doctor", help="Check Python environment and dependencies")
 
+    # PROMPT
+    prompt_parser = sub.add_parser(
+        "prompt",
+        help="Manage versioned prompt templates",
+    )
+    prompt_sub = prompt_parser.add_subparsers(
+        dest="prompt_cmd",
+        required=True,
+    )
+    prompt_sub.add_parser(
+        "list-stages",
+        help="List supported prompt stages as JSON",
+    )
+
+    prompt_get = prompt_sub.add_parser("get", help="Get active prompt")
+    prompt_get.add_argument("topic")
+    _add_prompt_stage(prompt_get)
+
+    prompt_render = prompt_sub.add_parser(
+        "render",
+        help="Render an active prompt preview",
+    )
+    prompt_render.add_argument("topic")
+    _add_prompt_stage(prompt_render)
+    prompt_render.add_argument("--variables", required=True)
+    prompt_render.add_argument("--provider")
+    prompt_render.add_argument("--model")
+
+    prompt_save = prompt_sub.add_parser(
+        "save",
+        help="Create an immutable prompt revision",
+    )
+    prompt_save.add_argument("topic", nargs="?")
+    _add_prompt_stage(prompt_save)
+    _add_prompt_scope(prompt_save)
+    prompt_save.add_argument("--file", required=True)
+    prompt_save.add_argument(
+        "--select",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+    )
+
+    prompt_history = prompt_sub.add_parser(
+        "history",
+        help="List prompt revision history",
+    )
+    prompt_history.add_argument("topic", nargs="?")
+    _add_prompt_stage(prompt_history)
+    _add_prompt_scope(prompt_history)
+
+    prompt_compare = prompt_sub.add_parser(
+        "compare",
+        help="Compare two prompt revisions",
+    )
+    prompt_compare.add_argument("topic", nargs="?")
+    _add_prompt_stage(prompt_compare)
+    prompt_compare.add_argument("--left", required=True)
+    prompt_compare.add_argument("--right", required=True)
+
+    prompt_restore = prompt_sub.add_parser(
+        "restore",
+        help="Restore a revision as a new selected revision",
+    )
+    prompt_restore.add_argument("topic", nargs="?")
+    _add_prompt_stage(prompt_restore)
+    _add_prompt_scope(prompt_restore)
+    prompt_restore.add_argument("--revision", required=True)
+
+    prompt_select = prompt_sub.add_parser(
+        "select",
+        help="Select an existing prompt revision",
+    )
+    prompt_select.add_argument("topic", nargs="?")
+    _add_prompt_stage(prompt_select)
+    _add_prompt_scope(prompt_select)
+    prompt_select.add_argument("--revision", required=True)
+
+    prompt_reset = prompt_sub.add_parser(
+        "reset",
+        help="Reset a topic override to global or default fallback",
+    )
+    prompt_reset.add_argument("topic")
+    _add_prompt_stage(prompt_reset)
+
     # INIT
     init_parser = sub.add_parser("init", help="Create new topic")
     init_parser.add_argument("topic")
@@ -191,3 +275,29 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     return parser
+
+
+def _add_prompt_stage(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--stage",
+        required=True,
+        choices=[
+            "outline",
+            "scene_plan",
+            "scene_script",
+            "final_script_rewrite",
+            "validation",
+            "fact_check",
+            "image_prompt",
+            "metadata",
+            "thumbnail",
+        ],
+    )
+
+
+def _add_prompt_scope(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--scope",
+        choices=["topic", "global"],
+        default="topic",
+    )
