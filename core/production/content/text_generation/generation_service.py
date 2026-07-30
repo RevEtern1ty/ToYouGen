@@ -4,9 +4,11 @@ import hashlib
 import json
 
 from core.domain.prompts.template import PromptStage
+from core.domain.provider_diagnostics import redact_metadata
 from core.infrastructure.storage.paths import OUTPUT_DIR
 from core.production.content.text_generation.artifact_store import (
     save_outline_candidate,
+    save_provider_diagnostic,
     save_prompt,
     save_raw_response,
     save_scene_plan_candidate,
@@ -489,11 +491,20 @@ class StructuredTextGenerationService:
         except Exception as exc:
             provider_raw_response = getattr(provider, "last_raw_response", None)
             if isinstance(provider_raw_response, str):
-                save_raw_response(
+                raw_path = save_raw_response(
                     topic,
                     raw_response_group,
                     provider_raw_response,
                     prefix=raw_response_prefix,
+                )
+                self._save_provider_diagnostic(
+                    topic,
+                    purpose,
+                    prompt,
+                    provider_raw_response,
+                    raw_path=str(raw_path),
+                    status="failed",
+                    error_type=exc.__class__.__name__,
                 )
             raise GenerationError(f"Structured text provider failed: {exc}") from exc
 
@@ -503,13 +514,62 @@ class StructuredTextGenerationService:
             if isinstance(provider_raw_response, str)
             else response
         )
-        save_raw_response(
+        raw_path = save_raw_response(
             topic,
             raw_response_group,
             persisted_response,
             prefix=raw_response_prefix,
         )
+        self._save_provider_diagnostic(
+            topic,
+            purpose,
+            prompt,
+            persisted_response,
+            raw_path=str(raw_path),
+            status="succeeded",
+        )
         return response
+
+    def _save_provider_diagnostic(
+        self,
+        topic: str,
+        purpose: str,
+        prompt: str,
+        raw_response: str,
+        *,
+        raw_path: str,
+        status: str,
+        error_type: str | None = None,
+    ) -> None:
+        save_provider_diagnostic(
+            topic,
+            purpose,
+            redact_metadata(
+                {
+                    "provider": _provider_name(self.provider),
+                    "model": getattr(self.provider, "model", None),
+                    "purpose": purpose,
+                    "status": status,
+                    "prompt_sha256": _sha256_text(prompt),
+                    "raw_response_sha256": _sha256_text(raw_response),
+                    "raw_response_path": raw_path,
+                    "error_type": error_type,
+                    "request": {
+                        "metadata": {
+                            "prompt": prompt,
+                            "authorization": getattr(
+                                self.provider,
+                                "authorization",
+                                None,
+                            ),
+                        }
+                    },
+                    "response": {
+                        "metadata": {"body": raw_response},
+                    },
+                }
+            ),
+        )
 
     def _create_provider(self) -> TextGenerationProvider:
         try:
@@ -601,6 +661,10 @@ def _configuration_sha256(config: object | None) -> str:
         separators=(",", ":"),
     )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _sha256_text(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 def _config_mapping(config: object | None):

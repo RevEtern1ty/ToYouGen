@@ -52,10 +52,14 @@ STATIC_FILES = {
     "/frontend/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/frontend/app.js": ("app.js", "application/javascript; charset=utf-8"),
 }
+MAX_REQUEST_BYTES = 2 * 1024 * 1024
+LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
 class UIHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
+        if not self.validate_request(mutating=False):
+            return
         parsed = urlparse(self.path)
         path = parsed.path
 
@@ -123,6 +127,8 @@ class UIHandler(BaseHTTPRequestHandler):
         error_response(self, "Not found", status=404)
 
     def do_PUT(self) -> None:
+        if not self.validate_request(mutating=True):
+            return
         parsed = urlparse(self.path)
         artifact_route = artifact_route_from_path(parsed.path, parsed.query)
         if artifact_route and artifact_route["action"] == "draft":
@@ -137,6 +143,8 @@ class UIHandler(BaseHTTPRequestHandler):
         error_response(self, "Not found", status=404)
 
     def do_POST(self) -> None:
+        if not self.validate_request(mutating=True):
+            return
         parsed = urlparse(self.path)
         path = parsed.path
 
@@ -604,7 +612,10 @@ class UIHandler(BaseHTTPRequestHandler):
         text_response(self, path.read_text(encoding="utf-8"), content_type=content_type)
 
     def read_json(self) -> dict:
-        length = int(self.headers.get("Content-Length", "0"))
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except (TypeError, ValueError):
+            return {}
         raw = self.rfile.read(length).decode("utf-8") if length else "{}"
 
         try:
@@ -614,8 +625,57 @@ class UIHandler(BaseHTTPRequestHandler):
 
         return data if isinstance(data, dict) else {}
 
+    def validate_request(self, *, mutating: bool) -> bool:
+        host = self.headers.get("Host", "")
+        if not request_host_allowed(host):
+            error_response(self, "Host is not allowed", status=400)
+            return False
+        if mutating and not request_origin_allowed(
+            self.headers.get("Origin"),
+            host,
+        ):
+            error_response(self, "Origin is not allowed", status=403)
+            return False
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except (TypeError, ValueError):
+            error_response(self, "Invalid Content-Length", status=400)
+            return False
+        if length < 0 or length > MAX_REQUEST_BYTES:
+            error_response(self, "Request payload is too large", status=413)
+            return False
+        return True
+
     def log_message(self, format: str, *args: object) -> None:
         print(f"[ui] {self.address_string()} - {format % args}")
+
+
+def request_host_allowed(host_header: str | None) -> bool:
+    value = str(host_header or "").strip().lower()
+    if not value:
+        return False
+    if value.startswith("["):
+        hostname = value.split("]", 1)[0].lstrip("[")
+    else:
+        hostname = value.split(":", 1)[0]
+    return hostname in LOCAL_HOSTS
+
+
+def request_origin_allowed(
+    origin_header: str | None,
+    host_header: str | None = None,
+) -> bool:
+    if not origin_header:
+        return True
+    try:
+        origin = urlparse(origin_header)
+    except ValueError:
+        return False
+    if origin.scheme not in {"http", "https"} or origin.hostname not in LOCAL_HOSTS:
+        return False
+    if host_header and not request_host_allowed(host_header):
+        return False
+    return True
 
 
 def optional_str(value: object) -> str | None:
