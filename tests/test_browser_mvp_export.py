@@ -653,6 +653,7 @@ def test_frontend_mvp_route_and_state_contract() -> None:
     ):
         assert f'["{view}",' in state
     assert "beforeunload" in app
+    assert "rememberedProject && !rememberedProject.error" in app
     assert "setInterval(() => void pollJobs(), 1000)" in app
     assert "guardUnsaved()" in app
     assert "subprocess" not in app

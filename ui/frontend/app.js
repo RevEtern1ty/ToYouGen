@@ -90,11 +90,16 @@ void initialize();
 async function initialize() {
   await loadProjects();
   const remembered = restoreWorkspaceChoice();
-  const exists = state.projects.some((project) => project.topic_id === remembered.topicId);
-  if (remembered.topicId && exists) {
+  const rememberedProject = state.projects.find(
+    (project) => project.topic_id === remembered.topicId,
+  );
+  if (remembered.topicId && rememberedProject && !rememberedProject.error) {
     await openProject(remembered.topicId, remembered.view);
   } else {
+    state.topicId = null;
+    state.workspace = null;
     state.view = "projects";
+    rememberWorkspace();
     renderChrome();
     elements.main.innerHTML = renderProjects(state.projects);
   }
