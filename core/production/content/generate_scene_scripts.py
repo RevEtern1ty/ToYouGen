@@ -78,6 +78,7 @@ def run(
                 scene,
                 legacy_path=f"text_generation/scene_scripts_selected.json:{scene_id}",
                 prompt_revision_id=trace.get("prompt_revision_id"),
+                generation_run_id=trace.get("generation_run_id"),
                 provider=trace.get("provider"),
                 model=trace.get("model"),
                 metadata={

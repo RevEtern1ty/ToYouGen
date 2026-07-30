@@ -17,6 +17,7 @@ def test_generate_outline_records_unapproved_generated_revision(
 ):
     output_root = tmp_path / "output"
     data_root = tmp_path / "data"
+    monkeypatch.setenv("TOYOUGEN_JOB_ID", "job-test-outline")
     _write_topic_context(data_root, "demo")
     monkeypatch.setattr(artifact_store, "OUTPUT_DIR", output_root)
     monkeypatch.setattr(generate_outline, "OUTPUT_DIR", output_root)
@@ -38,6 +39,7 @@ def test_generate_outline_records_unapproved_generated_revision(
     assert len(revisions) == 1
     assert revisions[0].source == RevisionSource.GENERATED
     assert revisions[0].content == _outline()
+    assert revisions[0].generation_run_id == "job-test-outline"
     assert not ApprovalStore(output_root).approval_path("demo", ref).exists()
 
 

@@ -84,6 +84,7 @@ class SelectiveRegenerationService:
             scene_script.to_dict(),
             status="generated",
             prompt_revision_id=trace.get("prompt_revision_id"),
+            generation_run_id=trace.get("generation_run_id"),
             provider=trace.get("provider"),
             model=trace.get("model"),
             metadata={
@@ -139,6 +140,7 @@ class SelectiveRegenerationService:
             scene.to_dict(),
             status="generated",
             prompt_revision_id=trace.get("prompt_revision_id"),
+            generation_run_id=trace.get("generation_run_id"),
             provider=trace.get("provider"),
             model=trace.get("model"),
             metadata={

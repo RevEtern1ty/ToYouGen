@@ -1157,7 +1157,7 @@ async function runUiCommand(payload, options = {}) {
 
 async function pollJob(jobId) {
   let latest = await requestJson(`/api/jobs/${editorPath([jobId])}`);
-  while (latest.status === "running") {
+  while (["queued", "running", "cancel_requested"].includes(latest.status)) {
     setCommandSummary(latest.command, latest.returncode, latest.duration_sec);
     setLogs(formatCommandOutput(latest));
     await delay(1000);
