@@ -21,6 +21,7 @@ from core.application.generation.selective_regeneration_service import (
 from core.application.prompts.prompt_render_service import PromptRenderService
 from core.application.prompts.prompt_template_service import PromptTemplateService
 from core.application.quality.quality_action_service import QualityActionService
+from core.application.export.video_package_service import VideoPackageService
 from core.application.topic.project_lifecycle_service import ProjectLifecycleService
 from core.domain.artifacts.approval import ApprovalTargetKind
 from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
@@ -591,12 +592,17 @@ class UIHandler(BaseHTTPRequestHandler):
     def handle_export_post(self, topic: str) -> None:
         payload = self.read_json()
         try:
-            result = ExportService().export_final_script(
-                topic,
-                export_format=str(payload.get("format") or "txt"),
-                target=str(payload.get("target") or "approved"),
-                revision_id=optional_str(payload.get("revision_id") or payload.get("revision")),
-            )
+            if payload.get("type") == "video_package":
+                result = VideoPackageService().build(topic)
+            else:
+                result = ExportService().export_final_script(
+                    topic,
+                    export_format=str(payload.get("format") or "txt"),
+                    target=str(payload.get("target") or "approved"),
+                    revision_id=optional_str(
+                        payload.get("revision_id") or payload.get("revision")
+                    ),
+                )
         except (CoreValidationError, ValueError, TypeError) as exc:
             error_response(self, str(exc), status=400)
             return

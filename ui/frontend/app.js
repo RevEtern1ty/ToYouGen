@@ -63,6 +63,7 @@ const artifactComparePreview = document.getElementById("artifactComparePreview")
 const refreshQualityButton = document.getElementById("refreshQualityButton");
 const exportFormatSelect = document.getElementById("exportFormatSelect");
 const exportFinalScriptButton = document.getElementById("exportFinalScriptButton");
+const exportVideoPackageButton = document.getElementById("exportVideoPackageButton");
 const validateFinalScriptButton = document.getElementById("validateFinalScriptButton");
 const factCheckFinalScriptButton = document.getElementById("factCheckFinalScriptButton");
 const qualityTargetText = document.getElementById("qualityTargetText");
@@ -479,6 +480,33 @@ async function exportFinalScript() {
     });
     setCommandSummary("POST export final script", 0, null);
     setLogs(`Exported final script (${result.format}):\n${result.path}`);
+    setStatus("success");
+  } catch (error) {
+    setLogs(String(error));
+    setStatus("error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function exportVideoPackage() {
+  const topic = activeTopicOrError();
+  if (!topic) {
+    return;
+  }
+  setBusy(true);
+  setStatus("running");
+  try {
+    const result = await requestJson(`/api/topics/${editorPath([topic])}/export`, {
+      method: "POST",
+      body: JSON.stringify({type: "video_package"})
+    });
+    setCommandSummary("POST export video package", 0, null);
+    setLogs(
+      `Video package: ${result.path}\n` +
+      `Readiness: ${result.publish_readiness}\n` +
+      `Missing assets: ${(result.missing_assets || []).join(", ") || "none"}`
+    );
     setStatus("success");
   } catch (error) {
     setLogs(String(error));
@@ -1448,6 +1476,7 @@ renderPromptButton.addEventListener("click", renderPromptTemplate);
 restorePromptButton.addEventListener("click", restorePromptTemplate);
 refreshQualityButton.addEventListener("click", loadQualityReports);
 exportFinalScriptButton.addEventListener("click", exportFinalScript);
+exportVideoPackageButton.addEventListener("click", exportVideoPackage);
 validateFinalScriptButton.addEventListener("click", () => runQualityAction("validate"));
 factCheckFinalScriptButton.addEventListener("click", () => runQualityAction("fact_check"));
 refreshDiagnosticsButton.addEventListener("click", loadProviderDiagnostics);
