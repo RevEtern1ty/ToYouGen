@@ -5,6 +5,13 @@ from typing import Any
 
 import yaml
 
+from core.application.artifacts.compatibility_service import (
+    ArtifactCompatibilityService,
+)
+from core.application.artifacts.generated_revision_service import (
+    GeneratedArtifactRecorder,
+)
+from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import DATA_DIR, OUTPUT_DIR
 from core.production.content.text_generation import (
@@ -40,13 +47,26 @@ def run(
         facts_text=_read_facts_text(artifacts.get("facts_path")),
     )
 
-    outline_path = write_json(
-        topic_dir / "outline.json",
-        load_selected_outline(topic),
+    outline = load_selected_outline(topic)
+    revision = GeneratedArtifactRecorder(OUTPUT_DIR).record_generated(
+        topic,
+        ArtifactRef(ArtifactKind.OUTLINE),
+        outline,
+        legacy_path="text_generation/outline_selected.json",
+        **_generation_revision_context(context, service, mock),
     )
+    outline_path = ArtifactCompatibilityService(OUTPUT_DIR).materialize_active(
+        topic,
+        ArtifactRef(ArtifactKind.OUTLINE),
+    )
+    if outline_path is None:
+        raise ValidationError("outline compatibility mirror was not materialized")
     log(f"[TEXT] Outline generated | Path={outline_path}")
 
-    return {"outline_path": str(outline_path)}
+    return {
+        "outline_path": str(outline_path),
+        "outline_revision_id": revision.revision_id,
+    }
 
 
 def _read_topic_context(topic: str) -> str:
@@ -100,6 +120,59 @@ def _context_config(context: dict) -> object | None:
     if not isinstance(context, dict):
         return None
     return context.get("config")
+
+
+def _generation_revision_context(
+    context: dict,
+    service: StructuredTextGenerationService,
+    mock: bool,
+) -> dict[str, str | None]:
+    config = _context_config(context)
+    provider_instance = getattr(service, "provider", None)
+    provider_name = getattr(provider_instance, "name", None)
+    if not isinstance(provider_name, str) or not provider_name:
+        provider_name = (
+            provider_instance.__class__.__name__
+            if provider_instance is not None
+            else None
+        )
+    provider = "mock" if mock else _config_value(
+        config,
+        "script",
+        "generation",
+        "provider",
+    )
+    model = _config_value(config, "script", "generation", "model")
+    return {
+        "generation_run_id": _context_text(
+            context,
+            "generation_run_id",
+            "run_id",
+        ),
+        "prompt_revision_id": _context_text(context, "prompt_revision_id"),
+        "provider": provider or provider_name,
+        "model": model or getattr(provider_instance, "model", None),
+    }
+
+
+def _context_text(context: dict, *keys: str) -> str | None:
+    for key in keys:
+        value = context.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def _config_value(config: object | None, *path: str) -> str | None:
+    value: Any = config
+    for key in path:
+        if isinstance(value, dict):
+            value = value.get(key)
+        else:
+            value = getattr(value, key, None)
+        if value is None:
+            return None
+    return str(value) if value is not None else None
 
 
 def _validate_topic(topic: str) -> None:

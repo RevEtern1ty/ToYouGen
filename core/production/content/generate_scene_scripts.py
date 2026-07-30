@@ -1,9 +1,17 @@
 from __future__ import annotations
 
+from core.application.artifacts.compatibility_service import (
+    ArtifactCompatibilityService,
+)
+from core.application.artifacts.generated_revision_service import (
+    GeneratedArtifactRecorder,
+)
+from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import OUTPUT_DIR
 from core.production.content.generate_outline import (
     _context_config,
+    _generation_revision_context,
     _read_facts_text,
     _validate_topic,
 )
@@ -36,8 +44,15 @@ def run(
     if not scenes_path:
         raise ValidationError("scenes_path artifact missing")
 
-    outline_json = load_selected_outline(topic)
-    scenes_json = load_selected_scene_plan(topic)
+    compatibility = ArtifactCompatibilityService(OUTPUT_DIR)
+    outline_json = compatibility.resolve_content(
+        topic,
+        ArtifactRef(ArtifactKind.OUTLINE),
+    )
+    scenes_json = compatibility.resolve_content(
+        topic,
+        ArtifactRef(ArtifactKind.SCENE_PLAN),
+    )
 
     topic_dir = OUTPUT_DIR / topic
     topic_dir.mkdir(parents=True, exist_ok=True)
@@ -53,10 +68,32 @@ def run(
         facts_text=_read_facts_text(artifacts.get("facts_path")),
     )
 
-    scene_scripts_path = write_json(
-        topic_dir / "scene_scripts.json",
-        load_selected_scene_scripts(topic),
+    scene_scripts = load_selected_scene_scripts(topic)
+    recorder = GeneratedArtifactRecorder(OUTPUT_DIR)
+    revision_context = _generation_revision_context(context, service, mock)
+    revision_ids: list[str] = []
+    for scene in scene_scripts.get("scenes", []):
+        if not isinstance(scene, dict):
+            continue
+        scene_id = str(scene.get("id") or "").strip()
+        if scene_id:
+            revision = recorder.record_generated(
+                topic,
+                ArtifactRef(ArtifactKind.SCENE_SCRIPT, scene_id),
+                scene,
+                legacy_path=(
+                    f"text_generation/scene_scripts_selected.json:{scene_id}"
+                ),
+                **revision_context,
+            )
+            revision_ids.append(revision.revision_id)
+    scene_scripts_path = compatibility.materialize_scene_scripts(
+        topic,
+        scene_scripts,
     )
     log(f"[TEXT] Scene scripts generated | Path={scene_scripts_path}")
 
-    return {"scene_scripts_path": str(scene_scripts_path)}
+    return {
+        "scene_scripts_path": str(scene_scripts_path),
+        "scene_script_revision_ids": revision_ids,
+    }
