@@ -1,5 +1,4 @@
 from core.infrastructure.logging.logger import log
-from core.pipeline.pipeline import run
 from core.service.queue_service import (
     add_to_queue,
     clear_queue,
@@ -7,6 +6,12 @@ from core.service.queue_service import (
     peek_next,
     pop_next,
 )
+
+
+def run(**kwargs):
+    from core.pipeline.pipeline import run as pipeline_run
+
+    return pipeline_run(**kwargs)
 
 
 def handle_queue(args) -> int:

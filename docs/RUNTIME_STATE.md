@@ -12,13 +12,26 @@ These paths are runtime state and should remain untracked:
 - `core/config/app.local.yaml`
 
 `topics.yaml` is the local topic registry. `data/` contains topic inputs such as
-`topic.yaml`, `config.yaml`, and `context.txt`. `output/` contains generated
-pipeline artifacts, locks, and run results.
+`topic.yaml`, `config.yaml`, and `context.txt`, plus prompt revisions, editable
+artifact drafts, approvals, and revision snapshots. `output/` contains generated
+pipeline artifacts, locks, run results, browser-editor input files under
+`output/.ui_inputs/`, and UI command job records under `output/.jobs/`.
 
-The topic registry, queue, and lock documents are schema-validated and fail
-closed when malformed. Registry, queue, lock, and pipeline-result writes use
-same-directory temporary files followed by atomic replacement; their paths are
-resolved from the repository root rather than the current shell directory.
+Topic package backups created by `topic backup` are local runtime artifacts too.
+By default they go under `backups/`; smoke workflows write them under
+`output/.smoke_backups/`. Packages are ZIP files with a manifest, topic source
+files, and optional generated output.
+
+Publish/export package directories created by `export package` are also local
+runtime artifacts. They are commonly written under `output/exports/` or
+`output/.smoke_exports/` and contain copied deliverables plus
+`export_manifest.json` and `PUBLISH_CHECKLIST.md`.
+
+The topic registry, queue, lock documents, and job records are schema-validated
+where they are read and fail closed when malformed. Registry, queue, lock,
+job-record, and pipeline-result writes use same-directory temporary files
+followed by atomic replacement; their paths are resolved from the repository
+root rather than the current shell directory.
 
 ## Commit hygiene
 
@@ -42,6 +55,9 @@ modifications in feature commits.
 
 ## Smoke workflows
 
-Smoke scripts may create, delete, or regenerate local topics and outputs. Run
-them only when intentional, and treat their resulting `data/`, `output/`, and
-`topics.yaml` changes as local runtime state.
+Smoke scripts may create, delete, or regenerate local topics and outputs. UI
+commands may also create `output/.jobs/` records, topic backup commands may
+create `.toyougen-topic.zip` packages, and export package commands may create
+publish directories with `export_manifest.json` and `PUBLISH_CHECKLIST.md`. Run
+them only when intentional, and treat their resulting `data/`, `output/`,
+`backups/`, and `topics.yaml` changes as local runtime state.

@@ -1,10 +1,7 @@
 import re
 from pathlib import Path
 
-import yaml
-
 from core.domain.statuses import ALLOWED_STATUSES
-from core.infrastructure.config.yaml_loader import load_yaml_file
 from core.infrastructure.storage.paths import ensure_within_root
 from exceptions.validation import ValidationError
 
@@ -92,6 +89,12 @@ def validate_topic_input(topic: str, topic_dir: Path) -> dict:
 
 def _load_topic_yaml(path: Path, label: str) -> dict:
     try:
+        import yaml
+
+        from core.infrastructure.config.yaml_loader import load_yaml_file
+
         return load_yaml_file(path)
+    except ImportError as exc:
+        raise ValidationError("PyYAML is required to validate topic YAML files.") from exc
     except (OSError, UnicodeError, ValueError, yaml.YAMLError) as exc:
         raise ValidationError(f"Invalid {label}: {exc}") from exc

@@ -103,6 +103,10 @@ h2 {
   align-items: flex-start;
 }
 
+.command-product-field {
+  margin-bottom: 12px;
+}
+
 .compact-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(140px, 0.75fr);
@@ -237,7 +241,7 @@ summary:focus-visible {
 
 .tab-list {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 4px;
   padding: 4px;
   border: 1px solid #d7dce2;
@@ -301,10 +305,47 @@ code {
   align-items: stretch;
 }
 
+.state-regeneration-controls,
+.state-revision-controls,
+.state-editable-controls,
+.state-prompt-controls,
+.state-config-controls,
+.export-package-controls,
+.job-controls,
+.maintenance-controls,
+.topic-package-controls {
+  align-items: end;
+  margin-bottom: 12px;
+}
+
+.editor-stack {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+textarea {
+  min-height: 128px;
+  resize: vertical;
+  font-family: Consolas, "Liberation Mono", monospace;
+}
+
+.inline-actions {
+  align-items: stretch;
+  margin-top: 0;
+}
+
 .destructive-row {
   max-height: 168px;
   overflow: auto;
   padding-right: 2px;
+}
+
+.state-summary {
+  flex: none;
+  min-height: 180px;
+  max-height: 340px;
+  margin-top: 14px;
 }
 
 .utility-actions {
@@ -442,6 +483,10 @@ pre {
 
   .compact-grid {
     grid-template-columns: 1fr;
+  }
+
+  .tab-list {
+    grid-template-columns: repeat(2, 1fr);
   }
 
   .compact-actions {

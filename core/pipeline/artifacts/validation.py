@@ -5,8 +5,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from core.pipeline.artifacts.artifacts import (
     ARTIFACTS_BY_KEY,
     AUDIO_META_PATH,
@@ -24,6 +22,8 @@ from core.pipeline.artifacts.artifacts import (
     SCRIPT_PATH,
     SCRIPT_VALIDATION_PATH,
     SHORTS_DIR,
+    SUBTITLES_PATH,
+    THUMBNAIL_PATH,
     VIDEO_PATH,
 )
 from core.production.content.text_generation.models import (
@@ -165,6 +165,17 @@ VIDEO_ARTIFACT_METADATA_FIELDS = frozenset(
 SHORTS_METADATA_FIELDS = frozenset(
     {"count", "video_sha256", "files", "mock", "timestamp"}
 )
+SUBTITLES_METADATA_FIELDS = frozenset(
+    {
+        "topic",
+        "cue_count",
+        "script_sha256",
+        "video_sha256",
+        "subtitles_sha256",
+        "mock",
+        "timestamp",
+    }
+)
 PDF_METADATA_FIELDS = frozenset(
     {
         "script_sha256",
@@ -227,6 +238,10 @@ def validate_artifact(key: str, path: str | Path) -> None:
         _validate_image_collection(artifact_path)
     elif key == VIDEO_PATH:
         _validate_video_artifact(artifact_path)
+    elif key == SUBTITLES_PATH:
+        _validate_subtitles_artifact(artifact_path)
+    elif key == THUMBNAIL_PATH:
+        _validate_thumbnail_artifact(artifact_path)
     elif key == SHORTS_DIR:
         _validate_shorts_collection(artifact_path)
     elif key == MARKDOWN_PATH:
@@ -262,6 +277,11 @@ def _require_directory_with_files(path: Path, patterns: tuple[str, ...]) -> None
 
 
 def _validate_facts(path: Path) -> None:
+    try:
+        import yaml
+    except ImportError as exc:
+        raise ValidationError("PyYAML is required to validate facts.yaml") from exc
+
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, yaml.YAMLError) as exc:
@@ -702,6 +722,136 @@ def _validate_video_artifact(path: Path) -> None:
             f"video.json {field}",
             metadata_path,
         )
+
+
+def _validate_subtitles_artifact(path: Path) -> None:
+    metadata_path = path.parent / "subtitles.json"
+    data = _read_json_object(metadata_path)
+    _require_exact_fields(
+        data,
+        SUBTITLES_METADATA_FIELDS,
+        "subtitles.json",
+        metadata_path,
+    )
+
+    topic = path.parent.name
+    if data.get("topic") != topic:
+        raise ValidationError(
+            f"subtitles.json topic does not match output folder: {metadata_path}"
+        )
+
+    cue_count = data.get("cue_count")
+    if isinstance(cue_count, bool) or not isinstance(cue_count, int) or cue_count <= 0:
+        raise ValidationError(
+            f"subtitles.json cue_count must be a positive integer: {metadata_path}"
+        )
+    if not isinstance(data.get("mock"), bool):
+        raise ValidationError(f"subtitles.json mock must be boolean: {metadata_path}")
+    _validate_iso_timestamp(data.get("timestamp"), "subtitles.json", metadata_path)
+
+    script_path = path.parent / "script.txt"
+    video_path = path.parent / "video.mp4"
+    _require_file(script_path)
+    _require_file(video_path)
+    _validate_video_artifact(video_path)
+
+    cues = _parse_srt(path)
+    if len(cues) != cue_count:
+        raise ValidationError(
+            f"subtitles.json cue_count does not match subtitles.srt: {metadata_path}"
+        )
+
+    script_lines = [
+        " ".join(line.strip().split())
+        for line in script_path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    if [cue["text"] for cue in cues] != script_lines:
+        raise ValidationError(
+            f"subtitles.srt does not match current script.txt: {path}"
+        )
+
+    for field, source_path in (
+        ("script_sha256", script_path),
+        ("video_sha256", video_path),
+        ("subtitles_sha256", path),
+    ):
+        _validate_file_hash(
+            data.get(field),
+            source_path,
+            f"subtitles.json {field}",
+            metadata_path,
+        )
+
+
+def _parse_srt(path: Path) -> list[dict[str, object]]:
+    payload = path.read_text(encoding="utf-8-sig").strip()
+    if not payload:
+        raise ValidationError(f"subtitles.srt is empty: {path}")
+
+    cues = []
+    previous_end_ms = 0
+    for expected_index, block in enumerate(payload.split("\n\n"), start=1):
+        lines = [line.rstrip("\r") for line in block.splitlines()]
+        if len(lines) < 3:
+            raise ValidationError(f"subtitles.srt cue is incomplete: {path}")
+        if lines[0] != str(expected_index):
+            raise ValidationError(
+                f"subtitles.srt cue index must be sequential: {path}"
+            )
+        if " --> " not in lines[1]:
+            raise ValidationError(f"subtitles.srt cue has invalid timing: {path}")
+        start_raw, end_raw = lines[1].split(" --> ", 1)
+        start_ms = _parse_srt_time(start_raw, path)
+        end_ms = _parse_srt_time(end_raw, path)
+        if end_ms <= start_ms:
+            raise ValidationError(
+                f"subtitles.srt cue end must be after start: {path}"
+            )
+        if start_ms < previous_end_ms:
+            raise ValidationError(f"subtitles.srt cues overlap: {path}")
+        previous_end_ms = end_ms
+
+        text = " ".join(" ".join(line.strip().split()) for line in lines[2:])
+        if not text.strip():
+            raise ValidationError(f"subtitles.srt cue text is empty: {path}")
+        cues.append({"index": expected_index, "text": text})
+    return cues
+
+
+def _parse_srt_time(value: str, path: Path) -> int:
+    try:
+        hours_raw, minutes_raw, seconds_raw = value.split(":")
+        seconds_part, millis_raw = seconds_raw.split(",")
+        hours = int(hours_raw)
+        minutes = int(minutes_raw)
+        seconds = int(seconds_part)
+        millis = int(millis_raw)
+    except ValueError as exc:
+        raise ValidationError(f"subtitles.srt has invalid timestamp: {path}") from exc
+
+    if hours < 0 or not 0 <= minutes < 60 or not 0 <= seconds < 60:
+        raise ValidationError(f"subtitles.srt has out-of-range timestamp: {path}")
+    if len(millis_raw) != 3 or not 0 <= millis <= 999:
+        raise ValidationError(f"subtitles.srt has invalid milliseconds: {path}")
+    return ((hours * 60 + minutes) * 60 + seconds) * 1000 + millis
+
+
+def _validate_thumbnail_artifact(path: Path) -> None:
+    try:
+        from PIL import Image, UnidentifiedImageError
+    except ImportError as exc:
+        raise ValidationError("Pillow is required to validate thumbnail images") from exc
+
+    try:
+        with Image.open(path) as image:
+            image.load()
+            width, height = image.size
+    except (OSError, UnidentifiedImageError) as exc:
+        raise ValidationError(f"thumbnail.jpg is not a readable image: {path}") from exc
+
+    if width <= 0 or height <= 0:
+        raise ValidationError(f"thumbnail.jpg has invalid dimensions: {path}")
 
 
 def _validate_shorts_collection(path: Path) -> None:

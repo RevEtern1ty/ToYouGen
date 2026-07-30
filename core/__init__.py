@@ -1,8 +1,6 @@
-from core.infrastructure.storage.topic_registry import (
-    list_topics,
-    get_topic,
-    register_topic,
-    update_status,
-    is_runnable,
-    ALLOWED_STATUSES,
-)
+"""Core package for ToYouGen.
+
+Keep this package initializer side-effect free. Commands such as
+`python -m cli.main doctor` must be able to import lightweight core modules even
+when optional/runtime dependencies are missing.
+"""

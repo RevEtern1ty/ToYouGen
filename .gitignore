@@ -59,6 +59,7 @@ coverage.xml
 *.py.cover
 .hypothesis/
 .pytest_cache/
+.pytest-tmp*/
 pytest-cache-files-*/
 cover/
 
@@ -99,6 +100,9 @@ Thumbs.db
 # Output
 data/
 output/
+backups/
+exports/
+*.toyougen-topic.zip
 
 # Cache / Tokens
 *.token

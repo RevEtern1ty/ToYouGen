@@ -22,6 +22,7 @@ from core.pipeline.artifacts import (
     SCRIPT_PATH,
     SCRIPT_VALIDATION_PATH,
     SHORTS_DIR,
+    SUBTITLES_PATH,
     VIDEO_PATH,
     artifact_path,
 )
@@ -51,6 +52,7 @@ def analyze_artifacts(topic_dir: Path) -> Dict[str, Any]:
         "audio_meta": AUDIO_META_PATH in discovered,
         "images_count": count_image_files(images),
         "video": VIDEO_PATH in discovered,
+        "subtitles": SUBTITLES_PATH in discovered,
         "shorts": SHORTS_DIR in discovered,
         "metadata": METADATA_PATH in discovered,
         "markdown": MARKDOWN_PATH in discovered,
@@ -126,6 +128,7 @@ def _available_artifact_keys(artifacts: Dict[str, Any]) -> set[str]:
         AUDIO_META_PATH: "audio_meta",
         IMAGES_DIR: "images_count",
         VIDEO_PATH: "video",
+        SUBTITLES_PATH: "subtitles",
         SHORTS_DIR: "shorts",
         METADATA_PATH: "metadata",
         MARKDOWN_PATH: "markdown",
@@ -255,6 +258,7 @@ def print_health(topic: str, product: str | None = None) -> None:
         log(f"{_mark(a['audio_meta'])} audio.json")
         log(f"{_mark(bool(a['images_count']))} images ({a['images_count']})")
         log(f"{_mark(a['video'])} video.mp4")
+        log(f"{_mark(a['subtitles'])} subtitles.srt")
         log(f"{_mark(a['shorts'])} shorts")
         log(f"{_mark(a['metadata'])} metadata.json")
     if data["product"] in {"etsy", "all"}:

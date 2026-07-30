@@ -1,6 +1,7 @@
 import pytest
 
 import core.production.content.text_generation.artifact_store as artifact_store
+from core.service import prompt_template_service
 from core.production.content.text_generation.providers import (
     local_http_provider,
 )
@@ -14,7 +15,9 @@ def test_mock_service_generates_candidates_and_selected_artifacts(
     monkeypatch,
 ):
     output_dir = tmp_path / "output"
+    data_dir = tmp_path / "data"
     monkeypatch.setattr(artifact_store, "OUTPUT_DIR", output_dir)
+    monkeypatch.setattr(prompt_template_service, "DATA_DIR", data_dir)
 
     service = StructuredTextGenerationService(mock=True)
 
@@ -50,6 +53,37 @@ def test_mock_service_generates_candidates_and_selected_artifacts(
         (text_dir / "raw_responses" / "scene_scripts").glob("scene_001_*.txt")
     )
     assert len(scene_scripts["scenes"]) == len(scenes["scenes"])
+
+
+def test_active_prompt_template_changes_next_generation_prompt(tmp_path, monkeypatch):
+    output_dir = tmp_path / "output"
+    data_dir = tmp_path / "data"
+    monkeypatch.setattr(artifact_store, "OUTPUT_DIR", output_dir)
+    monkeypatch.setattr(prompt_template_service, "DATA_DIR", data_dir)
+    template_path = data_dir / "demo_topic" / "prompts" / "outline.txt"
+    template_path.parent.mkdir(parents=True)
+    template_path.write_text(
+        "CUSTOM OUTLINE PROMPT\nTopic={topic}\nContext={context_text}\nFacts={facts_text}",
+        encoding="utf-8",
+    )
+
+    service = StructuredTextGenerationService(mock=True)
+    service.generate_outline(
+        topic="demo_topic",
+        context_text="Demo context.",
+        facts_text="- fact_001: Demo fact.",
+    )
+
+    prompt_files = list(
+        (
+            output_dir
+            / "demo_topic"
+            / "text_generation"
+            / "prompts"
+        ).glob("outline_*.txt")
+    )
+    assert prompt_files
+    assert "CUSTOM OUTLINE PROMPT" in prompt_files[0].read_text(encoding="utf-8")
 
 
 def test_service_persists_raw_response_before_parse_error(tmp_path, monkeypatch):

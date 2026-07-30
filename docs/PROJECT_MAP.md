@@ -46,7 +46,9 @@ This folder owns the pipeline engine and pipeline contracts.
   required artifacts, applies retry/timeout wrappers, records step results, saves
   `pipeline_result.json`, and updates topic status.
 - `registry/step_registry.py` defines `StepDefinition` and the product-specific
-  step sequences for `text`, `video`, `etsy`, and `all`. `text` is the default
+  step sequences for `text`, `video`, `etsy`, and `all`. Step implementations
+  are lazy-loaded when executed, so registry/contract reads do not import every
+  generation adapter. `text` is the default
   MVP boundary and stops after the validated, offline-checked script. The local
   matcher reports conservative numeric/date contradictions only when strongly
   overlapping evidence names the same subject; it never claims internet
@@ -58,6 +60,23 @@ This folder owns the pipeline engine and pipeline contracts.
 - `result.py` defines `StepResult` and `PipelineResult`.
 - `planning/plan.py` turns an existing `script.txt` plus generation config into
   an estimated scene/image/runtime plan.
+- `core/service/run_plan_service.py` builds the non-mutating CLI run plan used
+  by `run <topic> --plan`. It validates config/readiness/provenance and reports
+  whether each step would run, skip existing complete outputs, or block on
+  missing requirements without writing output or topic status. It shares the
+  same inclusive `--from-step`/`--until-step` selection semantics as execution.
+- `core/service/artifact_service.py` exposes the current artifact contract for
+  CLI/UI use. It can print the product step tree, topic artifact inventory, and
+  stale/incomplete artifact report.
+- `core/service/editable_artifact_service.py` is the first explicit bridge
+  between editable user state and legacy pipeline files. It supports draft and
+  approved imports, approval, diff, and publish for `outline_path`,
+  `scenes_path`, `scene_scripts_path`, and `script_path`, plus revision history
+  and restore into draft/approved state.
+- `core/service/regeneration_service.py` plans and executes downstream-only
+  rebuilds after a changed artifact is published.
+- `core/service/quality_service.py` summarizes the current quality state for
+  `script.txt`, `script_validation.json`, and `script_fact_report.json`.
 - `artifacts/` defines known artifact keys, discovery rules, and artifact-to-step
   mappings.
 - `dependencies/` contains dependency helpers used by update/invalidation flows.
@@ -107,7 +126,7 @@ This folder contains concrete pipeline step implementations.
 - `content/` validates topic input, creates `facts.yaml`, and generates
   `script.txt`.
 - `assets/` creates audio and images.
-- `products/video/` creates video, shorts, and metadata outputs.
+- `products/video/` creates video, subtitles, shorts, and metadata outputs.
 - `products/etsy/` creates Markdown and PDF outputs.
 
 Most real generation adapters are placeholders today. Mock mode is the supported
@@ -121,8 +140,22 @@ This folder contains CLI/UI-facing query and utility services:
 - `health_pipeline.py` lives under `core/application/`, but is consumed like a
   status/diagnostic command by the CLI.
 - `queue_service.py` manages `data/queue.yaml`.
+- `job_service.py` manages persistent UI command job records under
+  `output/.jobs/`, including captured stdout/stderr logs and cancel requests.
+- `topic_package_service.py` exports/imports portable topic ZIP packages with
+  `data/<topic>/`, optional `output/<topic>/`, a manifest, zip-slip protection,
+  and rollback around registry updates.
+- `export_package_service.py` inspects final publish/export readiness and builds
+  package directories with profile-specific required deliverables, summary
+  counts, an `export_manifest.json`, and a `PUBLISH_CHECKLIST.md` handoff file.
 - `inspect_service.py` prints a plan/config inspection for an existing output.
 - `config_service.py` returns and flattens the effective config.
+- `config validate <topic> --json` returns a machine-readable config gate for
+  UI/CI, and `config set <topic> <key> <value>` safely updates topic config
+  leaf values, while `config <topic>` remains the human-readable flat view.
+- `prompt_template_service.py` manages active topic prompt templates, validates
+  template variables, renders active templates for generation, and exposes
+  CLI-friendly validation/diff/import/export/history/restore helpers.
 
 ## Current Pipeline Flow
 
@@ -162,14 +195,17 @@ This folder contains CLI/UI-facing query and utility services:
     - `video`: `validate_topic`, `fact_check`, `generate_outline`,
       `generate_scenes`, `generate_scene_scripts`, `assemble_script`,
       `validate_script`, `fact_check_script`, `tts_generate`,
-      `generate_images`, `generate_video`, `generate_shorts`,
-      `generate_metadata`
+      `generate_images`, `generate_video`, `generate_subtitles`,
+      `generate_shorts`, `generate_metadata`
     - `etsy`: `validate_topic`, `fact_check`, `generate_outline`,
       `generate_scenes`, `generate_scene_scripts`, `assemble_script`,
       `validate_script`, `fact_check_script`, `generate_markdown`,
       `generate_pdf`
     - `all`: base steps, asset steps, video steps, then Etsy steps
-13. `--resume-from <step>` trims the list so execution starts at that step.
+13. `--resume-from <step>` and its UI-facing alias `--from-step <step>` trim
+    the list so execution starts at that step. `--until-step <step>` trims the
+    list after that inclusive end step. Invalid ranges are rejected before any
+    step executes.
 14. A dry run stops before executing steps and only prints available plan data.
 15. Each step is processed in order:
     - step locks mark the step as successful with message `locked`
@@ -204,19 +240,134 @@ Topic commands:
 - `delete topic <topic> --yes`
 - `status <topic>`
 - `set-status <topic> <draft|suggested|approved|ready|processing|done|error>`
+- `topic export <topic> --file <path.zip> [--include-output] [--json]`
+- `topic backup <topic> [--dir backups] [--include-output] [--json]`
+- `topic import --file <path.zip> [--topic <new_topic>] [--yes] [--json]`
+- `topic restore --file <path.zip> [--topic <topic>] [--yes] [--json]`
 - `health <topic>`
 - `inspect <topic>`
 - `config <topic>`
+- `config get <topic> [--json]`
+- `config validate <topic> [--json]`
+- `config set <topic> <dot.key> <yaml-scalar-value> [--json]`
 - `doctor`
+- `doctor --json`
+- `doctor --json --strict`
+- `job list [--json] [--limit <n>]`
+- `job status <job_id> [--json]`
+- `job logs <job_id> [--stream all|stdout|stderr] [--tail <lines>] [--json]`
+- `job cancel <job_id> [--json]`
+- `job retry <job_id> [--yes] [--json]`
+- `artifact tree [--product text|etsy|video|all] [--json]`
+- `artifact current <topic> [--product text|etsy|video|all] [--json]`
+- `artifact stale <topic> [--product text|etsy|video|all] [--json]`
+- `artifact thumbnail <topic> --file <relative-image-path> [--json]`
+- `artifact editable <topic> <outline_path|scenes_path|scene_scripts_path|script_path> [--json]`
+- `artifact import <topic> <artifact_key> --to draft|approved --file <path> [--json]`
+- `artifact approve <topic> <artifact_key> [--json]`
+- `artifact diff <topic> <artifact_key> --from legacy|draft|approved --to legacy|draft|approved [--json]`
+- `artifact publish <topic> <artifact_key> [--from draft|approved] [--product text|etsy|video|all] [--json]`
+- `artifact history <topic> <artifact_key> [--json]`
+- `artifact restore <topic> <artifact_key> <revision_id> --to draft|approved [--json]`
+- `prompt validate <topic> [outline|scene_plan|scene_script] [--json]`
+- `prompt diff <topic> <outline|scene_plan|scene_script> [--json]`
+- `prompt activate <topic> <outline|scene_plan|scene_script> --file <path> [--json]`
+- `prompt import <topic> <outline|scene_plan|scene_script> --file <path> [--json]`
+- `prompt export <topic> <outline|scene_plan|scene_script> --file <path> [--json]`
+- `prompt history <topic> <outline|scene_plan|scene_script> [--json]`
+- `prompt restore <topic> <outline|scene_plan|scene_script> <revision_id> [--json]`
+- `regenerate downstream <topic> <artifact_key> [--plan] [--json] [--mock] [--product text|etsy|video|all]`
+- `quality report <topic> [--json] [--strict]`
+- `export readiness <topic> [--profile text|youtube] [--allow-missing] [--json]`
+- `export package <topic> --dir <path> [--profile text|youtube] [--allow-missing] [--yes] [--json]`
 
 Topic initialization stages a complete source package before swapping it into
 `data/<topic>/`. Registry or file-write failures restore the previous package;
 `topics.yaml` updates use an atomic temp-file replacement.
 
+Topic package commands use ZIP files with `manifest.json`, `data/<topic>/...`,
+and optional `output/<topic>/...`. Import can rename the topic id and rewrites
+the imported `topic.yaml` id field. Existing data/output targets are rejected
+unless `--yes` is passed, and registry failures roll data/output changes back.
+Archive members are validated before extraction so absolute paths, `..`, drive
+letters, and backslash paths are rejected.
+
+Publish/export package commands write directories rather than topic ZIP files.
+`export readiness` performs the same profile checks without writing a package.
+The `text` profile requires the final script and quality artifacts; the
+`youtube` profile also requires video, metadata, and subtitles. Subtitles are a
+first-class `subtitles_path` artifact (`subtitles.srt` plus `subtitles.json`),
+so package readiness can report stale or incomplete subtitle outputs instead of
+checking only for a loose file. Readiness and package reports include summary
+counts for required and optional deliverables plus publish handoff tasks. YouTube
+handoff includes `thumbnail_path` when an operator has attached it with
+`artifact thumbnail`; otherwise it documents the remaining manual thumbnail
+step. The manifest and `PUBLISH_CHECKLIST.md` are always written by `export
+package`, and `--allow-missing` lets operators inspect an incomplete package
+report without treating the command as a failure.
+
 Run commands:
 
-- `run <topic> [--mock] [--fail-fast|--no-fail-fast] [--dry-run] [--resume-from <step|auto>] [--product text|etsy|video|all]`
-- `run --cluster <cluster> [--mock] [--fail-fast|--no-fail-fast] [--dry-run] [--resume-from <step|auto>] [--product text|etsy|video|all]`
+- `run <topic> [--mock] [--fail-fast|--no-fail-fast] [--dry-run] [--resume-from <step|auto>] [--from-step <step>] [--until-step <step>] [--product text|etsy|video|all]`
+- `run <topic> --plan [--mock] [--fail-fast|--no-fail-fast] [--resume-from <step|auto>] [--from-step <step>] [--until-step <step>] [--product text|etsy|video|all]`
+- `run --cluster <cluster> [--mock] [--fail-fast|--no-fail-fast] [--dry-run] [--resume-from <step|auto>] [--from-step <step>] [--until-step <step>] [--product text|etsy|video|all]`
+
+`run --plan` is intentionally single-topic and non-mutating. It uses the same
+step registry, config loader, readiness checks, lifecycle gate, provenance
+fingerprint, artifact discovery contracts, and inclusive step-range validation
+as a real run, then prints a human-readable step plan. It returns `2` if the
+requested range would start from a step whose required artifacts are
+unavailable.
+
+`config get` exposes the merged effective config as text or JSON.
+`config validate` returns a structured `{ok, config, errors}` report and exits
+with `2` on invalid topic config.
+`config set` is intentionally limited to known leaf keys from the effective
+config. It writes only `data/<topic>/config.yaml`, parses the new value as a YAML
+scalar, validates the merged effective config after writing, and restores the
+previous file on failure.
+
+`artifact tree` is the product contract view. `artifact current` reads
+`output/<topic>/`, validates each known artifact, and compares the last run
+fingerprint to the current topic inputs/config/execution identity. `artifact
+stale` narrows that report to stale or incomplete outputs and returns `2` when
+they exist. `quality report` is the JSON-friendly quality gate for the final
+script and returns `2` when required quality artifacts are missing, stale, or
+failed; `--strict` also fails warning-level fact-check reports.
+
+`artifact import/approve/diff/publish` supports `outline_path`, `scenes_path`,
+`scene_scripts_path`, and `script_path`. Draft/approved copies live under
+`data/<topic>/editable_artifacts/<artifact_key>/`. Publishing is explicit and
+atomic: approved or draft content is validated, then written to the legacy
+`output/<topic>/` artifact. Structured JSON publishes also update the matching
+`text_generation/*_selected.json` mirror so discovery keeps treating the
+top-level compatibility file as complete. Existing downstream outputs are
+expected to become stale until their producer steps run again.
+Each import, approval, publish, and restore creates a revision snapshot under
+`data/<topic>/editable_artifacts/<artifact_key>/revisions/`. `artifact history`
+lists these snapshots and `artifact restore` copies a selected revision back to
+draft or approved state after validation.
+
+`regenerate downstream` is the explicit follow-up to a changed or published
+artifact. `--plan --json` reports the producer, first downstream step,
+clean/rebuild scope, and CLI command tails without importing provider/config-
+heavy execution modules. `artifact publish --product <product>` embeds the same
+downstream plan in its publish report so CLI and UI users can see the next
+safe rebuild scope immediately after publishing. Execution validates the current
+artifact, preflights the producing step, cleans only downstream step outputs,
+and resumes from the first downstream step. It does not clean or rerun the
+artifact's producer, so a published edit remains the source being validated or
+consumed.
+
+`prompt activate` and `prompt import` validate a plain-text template and publish
+it as `data/<topic>/prompts/<purpose>.txt`. The next generation run renders that
+active template instead of the built-in prompt builder for `outline`,
+`scene_plan`, or `scene_script`. Because templates live under `data/<topic>`,
+they are user input and participate in provenance/freshness through the existing
+topic-source fingerprint.
+Prompt imports also create revision snapshots under
+`data/<topic>/prompts/revisions/<purpose>/`; `prompt history` lists them and
+`prompt restore` validates a selected revision before making it active again.
 
 Cluster execution is ordered by episode, records a result for each topic, and
 continues after controlled topic failures. The command returns `2` if the
@@ -231,6 +382,21 @@ Queue commands:
 
 `queue run` peeks at the head and removes it only after a successful, non-empty
 pipeline result. A failed, rejected, or topic-locked run stays at the head.
+
+Job commands:
+
+- `job list [--json] [--limit <n>]`
+- `job status <job_id> [--json]`
+- `job logs <job_id> [--stream all|stdout|stderr] [--tail <lines>] [--json]`
+- `job cancel <job_id> [--json]`
+- `job retry <job_id> [--yes] [--json]`
+
+The browser UI records each subprocess command as a job under `output/.jobs/`.
+The job record stores command metadata, pid when available, status, return code,
+duration, and captured stdout/stderr. `job cancel` is best-effort: it records a
+cancel request and attempts to terminate a still-running pid. This gives the
+project recovery-visible job history without changing the pipeline execution
+model into a full scheduler yet.
 
 Maintenance commands:
 
@@ -255,11 +421,25 @@ Lock commands:
 ## Backend Storage Contracts
 
 - Topic source data lives in `data/<topic>/`.
+- Optional active prompt templates live in `data/<topic>/prompts/`.
+- Prompt template revision snapshots live in
+  `data/<topic>/prompts/revisions/<purpose>/`.
+- Editable draft/approved artifact state lives in
+  `data/<topic>/editable_artifacts/<artifact_key>/`.
+- Editable revision snapshots live in
+  `data/<topic>/editable_artifacts/<artifact_key>/revisions/`.
 - Generated files live in `output/<topic>/`.
 - The global topic registry is `topics.yaml`.
 - The queue is `data/queue.yaml`.
 - Topic locks are `output/<topic>/.locks.json`.
 - Pipeline run summaries are saved to `output/<topic>/pipeline_result.json`.
+- UI command job records are saved under `output/.jobs/<job_id>/`.
+- Browser editor input files are saved under `output/.ui_inputs/` before the UI
+  calls CLI import commands.
+- Topic package backups are ZIP files wherever the user chooses, commonly
+  `backups/` or a local runtime directory under `output/`.
+- Publish/export package directories are written wherever the user chooses
+  inside the workspace, commonly under `output/exports/`.
 
 Common generated artifacts include:
 
@@ -268,8 +448,13 @@ Common generated artifacts include:
 - `audio.mp3`
 - `audio.json`
 - `images/`
+- `images/image.json`
 - `video.mp4`
+- `video.json`
+- `subtitles.srt`
+- `subtitles.json`
 - `shorts/`
+- `shorts/shorts.json`
 - `metadata.json`
 
 ## Known Fragile Areas
@@ -298,6 +483,10 @@ Structured text generation stores prompts, candidate JSON, selected JSON, and
 raw provider responses under `output/<topic>/text_generation/`. Raw responses
 are written before JSON parsing, so failed real-provider output can be inspected
 without repeating the provider call.
+Active prompt templates are read from `data/<topic>/prompts/` before generation.
+If no active template exists for a purpose, generation falls back to the built-in
+prompt builder and still saves the rendered prompt under
+`output/<topic>/text_generation/prompts/` for auditability.
 
 Local HTTP error bodies are also persisted before failure. Pipeline retries are
 limited to transport and rate-limit/server failures; malformed JSON and
@@ -336,7 +525,10 @@ image filename, byte size, and SHA-256; extra or altered files invalidate it.
 `video.mp4` and `video.json` publish atomically; the sidecar binds video bytes to
 the exact audio and image manifest and is included in clean/delete targets.
 Video completeness also revalidates upstream `audio.json` and `images/image.json`;
-shorts and publishing metadata revalidate the current video pair before discovery.
+subtitles, shorts, and publishing metadata revalidate the current video pair
+before discovery.
+`subtitles.srt` and `subtitles.json` publish atomically; the sidecar binds the
+subtitle track to the current script and video hashes.
 The atomic `shorts` directory includes `shorts.json`, binding the source video
 and every generated clip by filename, byte size, and SHA-256.
 `script.md` is validated as the exact canonical Markdown rendering of the
@@ -405,6 +597,11 @@ Clean behavior is driven by `STEP_CLEAN_TARGETS` in
 dependency helpers in `core/pipeline/dependencies/` plus artifact-to-step mapping
 from `core/pipeline/artifacts/artifact_map.py`.
 
+`regenerate downstream` uses the same product step registry and dependency graph
+as update/clean operations, but derives the scope from an artifact key. This is
+the safe path after `artifact publish`: the published artifact is preserved, and
+only dependent outputs are removed before the run resumes.
+
 Dependency graphs are built from `StepDefinition.depends_on`. Changes to step
 names, produced artifacts, or product support must keep the registry and shared
 artifact contract aligned; UI product/step choices are derived from the same
@@ -429,12 +626,63 @@ Both UI surfaces use the CLI as their execution backend:
 - `ui/core/` builds commands for the Tk desktop views.
 - `ui/backend/` serves the browser frontend and runs validated CLI subprocesses.
 
-Supported products and artifact-producing steps come from the pipeline registry.
-The browser reads them from `/api/contract`, so it does not keep a separate step
-list in JavaScript.
+Supported products, run steps, and artifact-producing delete steps come from the
+pipeline registry. The browser reads them from `/api/contract`, so it does not
+keep a separate step list in JavaScript. Run step selectors produce
+`--from-step` and `--until-step` CLI args; delete selectors stay limited to
+artifact-producing steps.
+
+The browser UI also exposes JSON-backed State actions for config, artifact, and
+quality visibility: config validation, artifact tree, current artifacts,
+stale/incomplete artifacts, normal quality report, strict quality report, and
+downstream regeneration planning. Publish reports now include the downstream
+plan for the selected product, including plan/run command tails, so users do not
+need to remember which follow-up command is required. The State tab can also run
+downstream regeneration in mock fail-fast mode after user confirmation. These
+actions still run through the CLI command builder and do not import pipeline
+internals from the frontend.
+The same State tab can set known config leaf keys through `config set`, avoiding
+manual YAML editing for common adjustments. It can also import editable drafts
+from relative files, approve drafts, diff approved content against legacy
+output, publish approved content, list revision history, and restore a selected
+revision to draft or approved state.
+For direct textarea edits, the backend writes controlled files under
+`output/.ui_inputs/` and then invokes the same `artifact import` or
+`prompt import` CLI command. This keeps the CLI as the behavioral contract while
+removing the need for the user to hand-create source files.
+The State tab also routes `prompt validate`, `prompt diff`, `prompt import
+--file`, and `prompt export --file` through the same CLI builder so active
+prompt checks, built-in comparison, and template file movement stay terminal/UI
+consistent.
+State-tab config controls route `config get`, `config validate`, and
+`config set` through the same builder so config viewing, validation, and safe
+leaf updates stay terminal/UI consistent.
+The Topic tab also exposes `topic export/backup/import/restore` package commands
+and `export readiness`/`export package` publish workflows through the same
+command builder. Its publish summary lists required and optional deliverables,
+missing required reasons, publish handoff checklist tasks, the thumbnail policy,
+and the generated package path, manifest, or checklist when present. The Topic
+tab can attach a thumbnail image via the same CLI-backed artifact command before
+readiness/package checks.
+Every browser command response includes a `job_id`; stdout/stderr are captured
+both in the response and in `output/.jobs/<job_id>/` for later CLI inspection.
+The Jobs tab routes `job list/status/logs/cancel/retry` through the CLI command
+builder, so recorded command inspection, best-effort cancellation, and confirmed
+retry of terminal jobs are available without leaving the browser. Retry creates
+a new job record and refuses to replay destructive delete/clean commands. Follow
+logs uses the read-only `/api/job-snapshot` endpoint so polling does not create
+extra job records.
+The Maint tab routes `clean`, `update`, `update-file`, `lock`, `unlock`, and
+`locks` through the same CLI command builder. Browser update actions force mock
+execution; destructive clean actions require browser confirmation.
+The same tab exposes `queue add/list/run/clear`; queue runs are forced through
+mock mode. Topic tab diagnostics route `doctor` and `inspect` through CLI
+commands as well.
 
 The UI surfaces intentionally use mock and dry-run paths for generation runs and
-do not enable real production API calls.
+do not enable real production API calls. Browser POST command routes also reject
+mismatched `Origin` headers so another browser origin cannot directly submit
+local admin commands.
 
 ### Real Generation Adapters
 
@@ -443,7 +691,8 @@ Real generation is intentionally bounded:
 - `core/infrastructure/external/openai_client.py` currently joins facts into
   text locally.
 - Structured text supports deterministic mock and configured local HTTP
-  providers, with prompts and raw responses persisted for diagnostics.
+  providers, with active topic prompt templates, rendered prompts, and raw
+  responses persisted for diagnostics.
   The canonical provider API lives under
   `core/production/content/text_generation/providers/`; the older single-script
   provider stack has been removed.
@@ -452,6 +701,8 @@ Real generation is intentionally bounded:
   not external endpoint availability or generated-content quality.
 - TTS, image, video, and shorts real modes raise `GenerationError` before
   writing incomplete artifacts.
+- Subtitles are local deterministic SRT output and do not call an external
+  provider.
 - PDF generation is local through `fpdf2`; mock PDF generation does not invoke
   the real renderer.
 

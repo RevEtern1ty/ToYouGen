@@ -2,8 +2,6 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Dict, Optional
 
-import yaml
-
 from core.application.topic.validation import validate_topic_id
 from core.domain.statuses import ALLOWED_STATUSES
 from core.infrastructure.storage.atomic import atomic_write_text
@@ -36,6 +34,11 @@ def load_registry() -> Dict[str, dict]:
         return {}
 
     try:
+        import yaml
+    except ImportError as exc:
+        raise ValidationError("PyYAML is required to read the topic registry.") from exc
+
+    try:
         data = yaml.safe_load(TOPICS_FILE.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, yaml.YAMLError) as exc:
         raise ValidationError(f"Invalid topic registry: {exc}") from exc
@@ -44,6 +47,11 @@ def load_registry() -> Dict[str, dict]:
 
 
 def save_registry(topics: Dict[str, dict]) -> None:
+    try:
+        import yaml
+    except ImportError as exc:
+        raise ValidationError("PyYAML is required to write the topic registry.") from exc
+
     topics = validate_registry_data(topics)
     atomic_write_text(
         TOPICS_FILE,

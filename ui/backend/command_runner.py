@@ -6,6 +6,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from core.service.job_service import attach_job_pid, finish_job, start_job
 from ui.utils.python_runtime import resolve_cli_command_args
 
 
@@ -28,6 +29,7 @@ class CommandResult:
     python_executable: str
     used_venv: bool
     cwd: str
+    job_id: str | None = None
 
     @property
     def command(self) -> str:
@@ -48,6 +50,7 @@ class CommandResult:
             "python_executable": self.python_executable,
             "used_venv": self.used_venv,
             "cwd": self.cwd,
+            "job_id": self.job_id,
             "returncode": self.returncode,
             "duration_sec": self.duration_sec,
             "output": self.output,
@@ -61,27 +64,47 @@ def run_command(args: list[str], timeout_seconds: int = TIMEOUT_SECONDS) -> Comm
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
     started_at = time.perf_counter()
+    job = start_job(
+        resolved_args,
+        cwd=str(PROJECT_ROOT),
+        python_executable=python_executable,
+        used_venv=used_venv,
+    )
+    job_id = job["id"]
 
     try:
-        completed = subprocess.run(
+        process = subprocess.Popen(
             resolved_args,
             cwd=PROJECT_ROOT,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
             text=True,
             encoding="utf-8",
             errors="replace",
-            capture_output=True,
-            env=env,
-            timeout=timeout_seconds,
         )
+        attach_job_pid(job_id, process.pid)
+        stdout, stderr = process.communicate(timeout=timeout_seconds)
     except subprocess.TimeoutExpired as exc:
+        process.kill()
+        stdout_after_kill, stderr_after_kill = process.communicate()
         duration_sec = time.perf_counter() - started_at
-        stdout = as_text(exc.stdout)
+        stdout = "".join([as_text(exc.stdout), as_text(stdout_after_kill)])
         stderr = add_dependency_hint("".join(
             [
                 as_text(exc.stderr),
+                as_text(stderr_after_kill),
                 f"\nCommand timed out after {timeout_seconds} seconds.",
             ]
         ).lstrip())
+        finish_job(
+            job_id,
+            returncode=124,
+            stdout=stdout,
+            stderr=stderr,
+            duration_sec=duration_sec,
+            status="timed_out",
+        )
         return CommandResult(
             args=resolved_args,
             returncode=124,
@@ -91,19 +114,52 @@ def run_command(args: list[str], timeout_seconds: int = TIMEOUT_SECONDS) -> Comm
             python_executable=python_executable,
             used_venv=used_venv,
             cwd=str(PROJECT_ROOT),
+            job_id=job_id,
+        )
+    except OSError as exc:
+        duration_sec = time.perf_counter() - started_at
+        stdout = ""
+        stderr = str(exc)
+        finish_job(
+            job_id,
+            returncode=127,
+            stdout=stdout,
+            stderr=stderr,
+            duration_sec=duration_sec,
+            status="failed",
+        )
+        return CommandResult(
+            args=resolved_args,
+            returncode=127,
+            stdout=stdout,
+            stderr=stderr,
+            duration_sec=duration_sec,
+            python_executable=python_executable,
+            used_venv=used_venv,
+            cwd=str(PROJECT_ROOT),
+            job_id=job_id,
         )
 
     duration_sec = time.perf_counter() - started_at
+    stderr = add_dependency_hint(stderr)
+    finish_job(
+        job_id,
+        returncode=process.returncode,
+        stdout=stdout,
+        stderr=stderr,
+        duration_sec=duration_sec,
+    )
 
     return CommandResult(
         args=resolved_args,
-        returncode=completed.returncode,
-        stdout=completed.stdout,
-        stderr=add_dependency_hint(completed.stderr),
+        returncode=process.returncode,
+        stdout=stdout,
+        stderr=stderr,
         duration_sec=duration_sec,
         python_executable=python_executable,
         used_venv=used_venv,
         cwd=str(PROJECT_ROOT),
+        job_id=job_id,
     )
 
 

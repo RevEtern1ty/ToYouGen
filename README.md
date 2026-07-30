@@ -1,605 +1,451 @@
 # ToYouGen
 
-ToYouGen is a CLI-based content generation pipeline written in Python.  
-It is designed as a modular, observable, and extensible system for generating multimedia content from structured topics.
+ToYouGen is a Python content-production pipeline with a CLI, a local browser UI,
+and a small Tk desktop UI. The current stable boundary is text-first: the system
+can create topic inputs, run a deterministic mock pipeline, run a real text
+pipeline through a configured local HTTP provider, validate generated scripts,
+create Etsy document outputs, and produce mock-only video/media artifacts.
 
-The project is intentionally built **as a real engineering system**, not a demo script.
-
----
-
-## Table of Contents
-
-1. [Project Goals](#project-goals)
-2. [Current Status](#current-status)
-3. [Key Features](#key-features)
-4. [Architecture Overview](#architecture-overview)
-5. [Project Structure](#project-structure)
-6. [Pipeline Flow](#pipeline-flow)
-7. [Getting Started](#getting-started)
-8. [CLI Usage](#cli-usage)
-9. [Pipeline Output](#pipeline-output)
-10. [Mock Mode](#mock-mode)
-11. [Testing](#testing)
-12. [Future Plans](#future-plans)
-
----
-
-## Project Goals
-
-This project is developed with **three clear purposes**:
-
-1. **Skill Development**
-   - Deepen understanding of Python as a language
-   - Practice clean architecture, error handling, and data flow
-   - Build experience with pipeline orchestration and CLI tooling
-
-2. **Portfolio Project**
-   - Serve as a technical project for potential employers
-   - Demonstrate ability to design maintainable, extensible systems
-   - Show real-world engineering decisions (artifacts, results, observability)
-
-3. **Commercial Foundation**
-   - Act as a base for a future content-production toolchain
-   - Target use cases:
-     - YouTube content generation
-     - Etsy / digital store automation
-   - Designed to evolve into a production-ready system
-
----
+The project is intentionally built as an engineering system rather than a demo
+script. It emphasizes explicit contracts, reproducible local runs, safe file
+operations, and observable pipeline state.
 
 ## Current Status
 
- **The project is under active development**
+Implemented and stable:
 
-- Core pipeline is implemented and stable
-- Mock execution mode is fully supported
-- Real integrations are planned but not yet implemented
-- Architecture is intentionally prepared for future extensions
+- Topic registry and lifecycle states.
+- Product-aware pipeline execution for `text`, `etsy`, `video`, and `all`.
+- Deterministic mock mode for local development and tests.
+- Real text generation through a configured local HTTP provider.
+- Structured text artifacts: outline, scene plan, scene scripts, final script.
+- Offline script validation and local evidence fact-check reports.
+- Etsy Markdown/PDF generation with sidecar metadata.
+- Mock-only audio, image, video, shorts, subtitles, and metadata outputs.
+- Local browser UI and Tk UI wrappers that call the CLI.
+- Safe delete, clean, update, lock, health, inspect, config, queue, and doctor
+  commands.
+- Machine-readable environment doctor via `doctor --json`.
+- Non-mutating run planning via `run <topic> --plan`.
+- Controlled partial runs via `run <topic> --from-step ... --until-step ...`.
+- Active prompt templates in `data/<topic>/prompts/` that override the built-in
+  outline, scene-plan, and scene-script prompts during generation.
+- Prompt template revision snapshots with `prompt history` and `prompt restore`.
+- Editable text artifacts: import draft/approved outline, scenes, scene
+  scripts, or final script; approve drafts; diff draft/approved/legacy; and
+  explicitly publish back to legacy `output/<topic>/` files.
+- Editable artifact revision snapshots with `artifact history` and
+  `artifact restore`.
+- Downstream regeneration from a changed/published artifact via
+  `regenerate downstream`.
+- Effective config JSON, validation, and safe leaf updates via
+  `config get/validate/set`.
+- Portable topic packages via `topic export/import/backup/restore`, including
+  optional generated output.
+- Publish/export readiness checks and package directories via `export readiness`
+  and `export package`, with a manifest, profile-specific deliverable checks,
+  and a publish handoff checklist.
+- Artifact visibility via `artifact tree/current/stale`.
+- Quality visibility via `quality report --json`.
+- Persistent UI command job records under `output/.jobs/` with CLI access via
+  `job list/status/logs/cancel/retry`.
 
----
+Not implemented yet:
 
-## Key Features
+- Real TTS, image generation, video rendering, and shorts rendering.
+- Richer browser revision timeline, dependency-aware stale reasons, and
+  regeneration scopes.
+- Richer prompt template comparison UI.
+- Full background job queue, server-sent log streaming, and richer recovery.
+- User-facing product UI for non-developers.
+- Publishing/upload integrations.
 
-- CLI-based execution
-- Topic-based pipeline processing
-- Deterministic pipeline order
-- Modular production steps
-- Unified step interface
-- Topic registry with lifecycle states
-- Mock execution mode
-- Structured pipeline artifacts
-- Full pipeline execution report in JSON
-- Controlled and observable error handling
-- Isolated and reproducible tests
+## Quick Start
 
----
+Requirements:
 
-## Architecture Overview
+- Python 3.11+
+- Git
+- PowerShell, Bash, or another terminal
 
-ToYouGen is structured around a **pipeline orchestration model**.
+Create and activate a virtual environment:
 
-### Core ideas
-
-Each pipeline step:
-- Performs a single responsibility
-- Accepts a common input signature
-- Returns structured artifacts
-- Reports execution metadata
-- Сan succeed or fail independently
-
-The pipeline itself:
-- Controls execution order
-- Collects results
-- Persists execution data
-- Remains independent from step implementation details
-
-This design makes the system:
-- Easy to debug
-- Easy to extend
-- Ready for UI / CI integration
-
----
-
-## Project Structure
-
-```text
-
-ToYouGen/
-│
-├── cli/                    # CLI entry points
-│   ├── main.py             # Run pipeline
-│   └── init_topic.py       # Initialize new topic
-│
-├── core/
-│   ├── pipeline/           # Pipeline orchestration
-│   │   ├── pipeline.py
-│   │   └── result.py
-│   │
-│   ├── production/         # Pipeline steps
-│   │   ├── validate_topic.py
-│   │   ├── fact_check.py
-│   │   ├── generate_outline.py
-│   │   ├── generate_scenes.py
-│   │   ├── generate_scene_scripts.py
-│   │   ├── assemble_script.py
-│   │   ├── tts_generate.py
-│   │   ├── generate_images.py
-│   │   ├── generate_pdf.py
-│   │   └── generate_markdown.py
-│   │
-│   └── paths.py            # Centralized path management
-│
-├── data/                   # Topic input data
-│   └── <topic_name>/
-│
-├── output/                 # Pipeline results
-│   └── <topic_name>/
-│
-├── exceptions/             # Custom exception hierarchy
-├── utils/                  # Logging, helpers
-├── topics.yaml             # Topic registry
-├── requirements.txt
-└── README.md
-
+```powershell
+python -m venv .venv
+.\.venv\Scripts\activate
+python -m pip install -r requirements.txt
 ```
----
+
+Check the environment:
+
+```powershell
+python -m cli.main doctor
+python -m cli.main doctor --json --strict
+```
+
+Create a topic:
+
+```powershell
+python -m cli.main init demo_topic --title "Demo Topic" --status approved
+```
+
+Preview the run plan without writing generated output:
+
+```powershell
+python -m cli.main run demo_topic --mock --product text --plan
+```
+
+Run the mock text pipeline:
+
+```powershell
+python -m cli.main run demo_topic --mock --product text
+```
+
+Start the local browser UI:
+
+```powershell
+python -m ui.app
+```
+
+By default, use mock mode for local development. A real text run requires a
+topic config with `script.generation.provider: local_http` and a reachable local
+HTTP endpoint.
+
+## Main CLI Commands
+
+All commands are run from the repository root:
+
+```powershell
+python -m cli.main <command>
+```
+
+Topic and lifecycle:
+
+- `list`
+- `init <topic> [--title <title>] [--status <status>] [--niche <niche>] [--cluster <cluster>] [--episode <number>] [--overwrite]`
+- `status <topic>`
+- `set-status <topic> <status>`
+- `delete topic <topic> --yes`
+- `topic export <topic> --file <path.zip> [--include-output] [--json]`
+- `topic backup <topic> [--dir backups] [--include-output] [--json]`
+- `topic import --file <path.zip> [--topic <new_topic>] [--yes] [--json]`
+- `topic restore --file <path.zip> [--topic <topic>] [--yes] [--json]`
+
+Diagnostics and planning:
+
+- `doctor`
+- `doctor --json`
+- `doctor --json --strict`
+- `job list [--json] [--limit <n>]`
+- `job status <job_id> [--json]`
+- `job logs <job_id> [--stream all|stdout|stderr] [--tail <lines>] [--json]`
+- `job cancel <job_id> [--json]`
+- `job retry <job_id> [--yes] [--json]`
+- `config <topic>`
+- `config get <topic> [--json]`
+- `config validate <topic> [--json]`
+- `config set <topic> <dot.key> <yaml-scalar-value> [--json]`
+- `inspect <topic> [--product text|etsy|video|all]`
+- `health <topic> [--product text|etsy|video|all]`
+- `run <topic> --plan [--mock] [--product text|etsy|video|all] [--resume-from <step|auto>] [--from-step <step>] [--until-step <step>]`
+- `artifact tree [--product text|etsy|video|all] [--json]`
+- `artifact current <topic> [--product text|etsy|video|all] [--json]`
+- `artifact stale <topic> [--product text|etsy|video|all] [--json]`
+- `artifact thumbnail <topic> --file <relative-image-path> [--json]`
+- `artifact editable <topic> <outline_path|scenes_path|scene_scripts_path|script_path> [--json]`
+- `artifact import <topic> <artifact_key> --to draft|approved --file <path> [--json]`
+- `artifact approve <topic> <artifact_key> [--json]`
+- `artifact diff <topic> <artifact_key> --from legacy|draft|approved --to legacy|draft|approved [--json]`
+- `artifact publish <topic> <artifact_key> [--from draft|approved] [--product text|etsy|video|all] [--json]`
+- `artifact history <topic> <artifact_key> [--json]`
+- `artifact restore <topic> <artifact_key> <revision_id> --to draft|approved [--json]`
+- `prompt validate <topic> [outline|scene_plan|scene_script] [--json]`
+- `prompt diff <topic> <outline|scene_plan|scene_script> [--json]`
+- `prompt activate <topic> <outline|scene_plan|scene_script> --file <path> [--json]`
+- `prompt import <topic> <outline|scene_plan|scene_script> --file <path> [--json]`
+- `prompt export <topic> <outline|scene_plan|scene_script> --file <path> [--json]`
+- `prompt history <topic> <outline|scene_plan|scene_script> [--json]`
+- `prompt restore <topic> <outline|scene_plan|scene_script> <revision_id> [--json]`
+- `regenerate downstream <topic> <artifact_key> [--plan] [--json] [--mock] [--product text|etsy|video|all]`
+- `quality report <topic> [--json] [--strict]`
+- `export readiness <topic> [--profile text|youtube] [--allow-missing] [--json]`
+- `export package <topic> --dir <path> [--profile text|youtube] [--allow-missing] [--yes] [--json]`
+
+`artifact current` reports whether known output files are complete, missing,
+incomplete, current, or stale relative to the last run provenance.
+`quality report` summarizes `script.txt`, `script_validation.json`, and
+`script_fact_report.json`; `--strict` treats warning-level fact-check reports as
+failures.
+`config validate` checks the merged effective config from defaults, app config,
+optional local config, and topic config; JSON output is intended for UI/CI.
+`config set` updates a known leaf key inside `data/<topic>/config.yaml`, parses
+the value as a YAML scalar, validates the resulting effective config, and
+restores the original file if validation fails.
+`job list/status/logs/cancel/retry` reads persistent UI command records from
+`output/.jobs/`. UI command responses include `job_id`; `cancel` requests
+termination for a still-running process when its pid is known and records the
+request for recovery after restart. The browser Jobs tab can poll job logs
+through a read-only snapshot endpoint without creating extra job records.
+`topic export` writes a portable ZIP with `data/<topic>/` and, when requested,
+`output/<topic>/`. `topic backup` creates a timestamped ZIP under the selected
+backup directory. `topic import` can clone a package into a new topic id, and
+`topic restore` can overwrite an existing topic only with `--yes`; package
+extraction rejects unsafe archive paths before writing files.
+`prompt activate` and `prompt import` copy a validated plain-text template into
+`data/<topic>/prompts/<purpose>.txt`; the next generation run renders that
+template instead of the built-in prompt. Template variables use Python-style
+braces, for example `{topic}`, `{context_text}`, `{facts_text}`,
+`{outline_json}`, and `{scene_json}`. Literal JSON braces in custom templates
+must be escaped as `{{` and `}}`.
+Each prompt import writes a revision snapshot under
+`data/<topic>/prompts/revisions/<purpose>/`; `prompt restore` validates and
+reactivates a selected revision.
+`artifact publish` is the explicit bridge from editable state back to legacy
+pipeline files. It supports `outline_path`, `scenes_path`,
+`scene_scripts_path`, and `script_path`, with draft/approved copies stored under
+`data/<topic>/editable_artifacts/<artifact_key>/`. Structured JSON publishes
+also update the matching `text_generation/*_selected.json` mirror. After
+publishing an edited artifact, the publish report includes a downstream
+regeneration plan for the selected product. Use its `plan_command_tail` to
+preview dependent steps, then its `run_command_tail` to clean and rebuild only
+downstream outputs. For an edited final script in the `text` product, this
+refreshes `validate_script` and `fact_check_script` while preserving the
+published `script.txt`.
+Each import, approval, publish, and restore writes a revision snapshot under
+`data/<topic>/editable_artifacts/<artifact_key>/revisions/`, so a previous text
+artifact version can be restored into draft or approved state by revision id.
+`export readiness` checks the same profile deliverables without writing a
+package. `export package` builds a directory containing copied deliverables,
+`export_manifest.json`, and `PUBLISH_CHECKLIST.md`. The `text` profile requires
+the final script and quality artifacts. The `youtube` profile additionally
+requires video, metadata, and subtitles. Mock video runs now generate
+`subtitles.srt` with a `subtitles.json` sidecar so package readiness can detect
+stale subtitle files. YouTube packages document the current manual thumbnail
+step when no thumbnail is attached. Use `artifact thumbnail <topic> --file
+<relative-image-path>` to convert an operator-provided image into the
+first-class `thumbnail_path` artifact (`thumbnail.jpg` plus `thumbnail.json`);
+YouTube export packages then copy it to `youtube/thumbnail.jpg` and update the
+handoff checklist.
+
+Execution:
+
+- `run <topic> [--mock] [--product text|etsy|video|all] [--dry-run]`
+- `run <topic> [--resume-from <step|auto>] [--from-step <step>] [--until-step <step>]`
+- `run --cluster <cluster> [--mock] [--product text|etsy|video|all]`
+- `queue add <topic>`
+- `queue list`
+- `queue run [--mock] [--product text|etsy|video|all]`
+- `queue clear`
+
+Maintenance:
+
+- `clean <topic> --step <step>`
+- `clean <topic> --all`
+- `update <topic> --step <step> [--mock] [--product text|etsy|video|all]`
+- `update-file <topic> --file <artifact> [--mock] [--product text|etsy|video|all]`
+- `lock <topic> --step <step>`
+- `unlock <topic> --step <step>`
+- `lock <topic> --artifact <artifact>`
+- `unlock <topic> --artifact <artifact>`
+- `locks <topic>`
 
 ## Pipeline Flow
 
-Pipeline execution follows a strict, deterministic order.
-Each step is executed sequentially and recorded in the pipeline result.
+The default product is `text`. Its step order is:
 
-### Execution Order
-
-1. `validate_topic`  
-   Verifies that the topic input structure is complete and valid.
-
-2. `fact_check`  
-   Parses and validates factual statements from the topic context.
-
+1. `validate_topic`
+2. `fact_check`
 3. `generate_outline`
-   Builds a structured outline from topic context and validated facts.
-
 4. `generate_scenes`
-   Converts the outline into a structured scene plan.
-
 5. `generate_scene_scripts`
-   Generates narration for each planned scene.
+6. `assemble_script`
+7. `validate_script`
+8. `fact_check_script`
 
-6. `assemble_script` / `validate_script` / `fact_check_script`
-   Assembles and validates the final text artifact and checks its claims against
-   the offline topic evidence.
+Product extensions:
 
-7. Product-specific steps
+- `etsy` adds `generate_markdown` and `generate_pdf`.
+- `video` adds mock-only `tts_generate`, `generate_images`,
+  `generate_video`, `generate_subtitles`, `generate_shorts`, and
+  `generate_metadata`.
+- `all` runs both the video and Etsy product extensions.
 
-   - `text` stops after the validated and offline-checked script artifacts.
-   - `etsy` adds Markdown and PDF outputs.
-   - `video` adds mock-only audio, images, video, shorts, and metadata.
-   - `all` runs both document and video product steps.
+The pipeline loads typed config from dataclass defaults, `core/config/app.yaml`,
+optional `core/config/app.local.yaml`, and `data/<topic>/config.yaml`.
 
-`text` is the default product and the only boundary that can use the configured
-local HTTP text provider without entering mock-only asset steps.
+`--mock` always uses the deterministic mock provider. A non-mock text run is a
+REAL run and requires `script.generation.provider: local_http`. REAL `video` and
+`all` runs are rejected during readiness checks while real media adapters remain
+unimplemented.
 
-8. `tts_generate` (`video` / `all` only)
-   Converts the generated script into audio narration.
+Partial runs are inclusive. `--from-step generate_outline --until-step
+assemble_script` runs `generate_outline`, `generate_scenes`,
+`generate_scene_scripts`, and `assemble_script`, using the same step registry as
+normal execution and `run --plan`.
 
-9. `generate_images` (`video` / `all` only)
-   Generates one image per script segment.
+## Runtime State
 
-10. Remaining product steps
-    Video runs video/shorts/metadata steps; Etsy runs Markdown/PDF steps.
+User/runtime files are intentionally separate from source code:
 
-Text generation supports mock and configured local HTTP providers. TTS, image,
-video, and shorts generation are mock-only in the current MVP and fail clearly
-in real mode instead of returning incomplete artifacts.
-
-Pipeline mode and provider selection are strict. `--mock` always selects the
-deterministic mock provider. A run without `--mock` is `REAL` and requires
-`script.generation.provider: local_http`; `provider: mock` is rejected during
-preflight before any topic status or output is written. Products `video` and
-`all` are also rejected during real-mode preflight while their asset adapters
-remain mock-only. The selected provider is persisted as `text_provider` in
-`pipeline_result.json`.
-
-`script.generation` is the only supported text-provider configuration section.
-The obsolete top-level `text` section is rejected with a migration error, as are
-other unknown top-level generation config sections.
-
-The only config loader is
-`core/application/config/generation_config_loader.py`. It merges typed defaults,
-`core/config/app.yaml`, optional `core/config/app.local.yaml`, and finally
-`data/<topic>/config.yaml`. The obsolete repository-root `config.yaml` is not a
-supported config source.
-
-The test suite exercises the complete `REAL` text pipeline through an ephemeral
-loopback HTTP server, including request envelopes and persisted raw responses.
-This verifies the local HTTP adapter contract without calling an external model;
-it does not measure model quality or prove a configured external endpoint is
-available.
-
----
-
-### Step Behavior
-
-Each pipeline step:
-
-- Can succeed or fail independently
-- Produces structured artifacts (files, metadata)
-- Reports execution time and status
-- Is recorded in the pipeline result
-
-A failure in one step does not necessarily stop the entire pipeline
-(depending on `fail_fast` configuration).
-Without a CLI override, `pipeline.fail_fast` from the effective config is used.
-`--fail-fast` forces stop-on-error and `--no-fail-fast` allows independent later
-steps to continue when their own requirements are available.
-Both modes persist the partial `pipeline_result.json`; a failed run leaves the
-topic in `error`, never silently in `processing`.
-
----
-
-## Getting Started
-
-### Requirements
-
-- Python **3.11+**
-- Git
-- Windows / Linux / macOS
-- (Recommended) Terminal or PowerShell
-- (Recommended) PyCharm
-
-### Clone the Repository
-
-This is the easiest way to get the project running when reviewing the code.
-
-#### PyCharm
-
-- Open the IDE
-- On the Welcome screen (or via **File → New → Project from Version Control**), choose **Clone Repository**
-- Select **Repository URL**
-- Make sure **Version control** is set to `Git`
-- Paste the repository URL into the **URL** field
-
-```bash
-git clone https://github.com/RevEtern1ty/ToYouGen.git
-cd ToYouGen
+```text
+data/<topic>/          Topic input package
+data/<topic>/prompts/  Optional active prompt templates
+data/<topic>/prompts/revisions/
+                       Revision snapshots for active prompt templates
+data/<topic>/editable_artifacts/
+                       Optional draft/approved editable artifact state
+data/<topic>/editable_artifacts/<artifact_key>/revisions/
+                       Revision snapshots for editable text artifacts
+output/<topic>/        Generated artifacts and run results
+output/.jobs/          Persistent UI command job records and captured logs
+output/.ui_inputs/     Controlled browser-editor input files for CLI imports
+backups/ or chosen dir  Optional topic package backups
+exports/ or chosen dir  Optional publish/export package directories
+topics.yaml            Topic registry
+data/queue.yaml        Queue file
+output/<topic>/.locks.json
 ```
 
-### Create Virtual Environment
+Common text outputs:
 
-- Windows (PowerShell)
-```bash
-python -m venv .venv
-.venv\Scripts\activate
+- `facts.yaml`
+- `outline.json`
+- `scenes.json`
+- `scene_scripts.json`
+- `script.txt`
+- `script_validation.json`
+- `claims.json`
+- `script_fact_report.json`
+- `text_generation/`
+- `pipeline_result.json`
 
-```
+Etsy outputs:
 
-- Linux / macOS
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
+- `script.md`
+- `script.pdf`
+- `script.pdf.json`
 
-### Install Dependencies
+Mock video/media outputs:
 
-```bash
-pip install -r requirements.txt
-```
+- `audio.mp3`
+- `audio.json`
+- `images/`
+- `images/image.json`
+- `video.mp4`
+- `video.json`
+- `subtitles.srt`
+- `subtitles.json`
+- `shorts/`
+- `shorts/shorts.json`
+- `metadata.json`
 
-Verify the interpreter, required distributions, and PDF namespace:
+## UI
 
-```bash
-python -m cli.main doctor
-```
+The browser UI is a local standard-library HTTP server. It does not call pipeline
+functions directly; it builds validated CLI subprocess commands.
 
-If `doctor` reports legacy `fpdf`, do not install it alongside `fpdf2`. In an
-otherwise healthy environment, remove and restore the shared namespace with:
-
-```bash
-python -m pip uninstall --yes fpdf
-python -m pip install --force-reinstall "fpdf2>=2.8.6" "Pillow>=10.0"
-```
-
-If the virtual environment points to a Python installation that was moved or
-removed, create a new venv with an available Python and reinstall
-`requirements.txt`; a venv is not portable across interpreter installations.
-
-On Windows, verify the project virtual environment before running the CLI or UI:
+Run:
 
 ```powershell
-.\.venv\Scripts\python.exe -c "import yaml; print('yaml ok')"
-.\.venv\Scripts\python.exe -m cli.main doctor
-.\.venv\Scripts\python.exe -m cli.main list
-.\.venv\Scripts\python.exe -m ui.app
-```
----
-
-## CLI Usage
-
-The project is operated via a command-line interface (CLI).
-All commands are executed from the project root inside the virtual environment.
-
-### Initialize a Topic
-
-Creates a new topic input structure in `data/<topic_id>/` and registers it in the global `topics.yaml`.
-The package is staged before publication; failed file or registry writes roll
-back without replacing an existing topic. Registry updates use atomic file
-replacement.
-
-**What it creates**
-- `data/<topic_id>/topic.yaml`
-- `data/<topic_id>/config.yaml`
-- `data/<topic_id>/context.txt`
-- Updates `topics.yaml` with the topic metadata (title, status, optional niche)
-
-#### Basic example
-
-- Create a new topic with default settings:
-```bash
-python -m cli.main init demo_topic --title "Demo Topic"
+python -m ui.app --host 127.0.0.1 --port 8765
 ```
 
-- Create a topic with explicit status draft/approved/ready
-```bash
-python -m cli.main init human_readable --title "Human Readable Title" --status approved
-```
+Current browser UI scope:
 
-- Create a topic with explicit status
-```bash
-python -m cli.main init chernobyl --title "Chernobyl Nuclear Disaster" --status approved --niche history
-```
+- Load and select topics.
+- Create topics.
+- Run list/status/health/config commands.
+- Show artifact tree, current artifact inventory, stale artifacts, and quality
+  reports through the State tab.
+- Import editable artifact drafts from relative files, approve drafts, compare
+  approved content to legacy output, publish approved content, show revision
+  history, and restore a selected revision through the State tab.
+- Save editable artifact draft text and prompt template text directly from
+  browser textareas; the backend stores controlled runtime inputs under
+  `output/.ui_inputs/` and calls the same CLI import commands. Prompt templates
+  can also be imported from or exported to workspace-relative files.
+- Validate active prompt templates, compare them against the built-in prompt
+  builders, and manage active template files through the State tab.
+- Export, back up, import, and restore topic packages through the Topic tab.
+- Check publish readiness and build publish/export package directories through
+  the Topic tab. The Topic tab summary lists required/optional deliverables,
+  missing required reasons, publish handoff tasks, and the YouTube thumbnail
+  policy. It can also attach a thumbnail image before checking readiness.
+- View and validate effective topic config through the State tab.
+- Set a known config leaf key through the State tab without manually editing
+  YAML.
+- Show the downstream regeneration plan after publishing an approved artifact,
+  then plan and run that rebuild through the State tab using safe mock
+  execution.
+- Record each UI command as a persistent job with captured stdout/stderr and a
+  `job_id` in the logs panel.
+- Inspect recorded jobs from the Jobs tab with list, status, logs, follow logs,
+  cancel, and retry actions. Terminal jobs can be retried from the Jobs tab
+  after confirmation; destructive delete/clean commands are not replayed.
+- Run maintenance actions from the Maint tab: show locks, lock/unlock steps or
+  artifacts, clean outputs, and run mock update/update-file workflows.
+- Manage the topic queue from the Maint tab and run queued topics in mock mode.
+- Run environment doctor and inspect the active topic from the Topic tab.
+- Run dry-run, mock run, and auto-resume mock run, optionally bounded by From
+  step and Until step selectors loaded from the backend contract.
+- Delete a topic through the explicit safe delete command.
+- Show command output, return code, duration, stdout, and stderr.
 
-- Re-initialize an existing topic (overwrite files + overwrite registry entry)
-```bash
-python -m cli.main init demo_topic --title "Demo Topic" --status draft --overwrite
-```
-
----
-
-### List Available Topics
-
-Displays all topics registered in topics.yaml with their current status.
-Topics are registered explicitly via init_topic and stored in topics.yaml.
-
-```bash
-python -m cli.main list
-```
-Example output:
-
-Available topics:
-- test_topic   [approved] Test Topic
-- napoleon     [draft   ] Napoleon Bonaparte
-
-What this does:
-
-- Reads topics.yaml
-- Shows which topics exist
-- Shows which topics are ready to run
-- Does not itself change topic lifecycle state
-
----
-
-### Set Topic Lifecycle Status
-
-REAL initial runs require `approved` or `ready`. REAL resume/update operations
-also accept `error` and `done`. Mock runs and dry runs do not require an
-editorial lifecycle status.
-
-```bash
-python -m cli.main set-status demo_topic approved
-```
-
-The REAL run records the registry value as `topic_status_at_start` in
-`pipeline_result.json` before changing the live status to `processing`.
-
----
-
-### Run the Pipeline
-
-The default product is the Text Factory boundary. New topics use a mock provider
-configuration, so local deterministic runs must explicitly pass `--mock`:
-
-Topic ids are validated before any filesystem access and may contain only
-letters, digits, underscore, and hyphen. Required input files must be regular,
-non-empty files with valid YAML metadata/configuration.
-
-```bash
-python -m cli.main run napoleon --mock
-```
-
-Select another product explicitly when needed:
-
-```bash
-python -m cli.main run chernobyl --mock --product etsy
-```
-
-- Stops pipeline execution on the first failure
-```bash
-python -m cli.main run demo_topic --mock --fail-fast
-```
-
-- Continue eligible later steps after a controlled failure
-```bash
-python -m cli.main run demo_topic --mock --no-fail-fast
-```
-
-- Validate a configured `local_http` real text run without executing steps
-```bash
-python -m cli.main run real_topic --product text --dry-run
-```
-
-What happens:
-
-- Validates topic input files
-- Processes the topic through all pipeline steps
-- Writes all results into output/<topic_name>/
-- Saves a full execution report as pipeline_result.json
-
-Queue execution removes a topic from `data/queue.yaml` only after a successful,
-non-empty pipeline run. Failed, rejected, and topic-locked runs remain queued.
-
----
-
-### Run in Mock Mode
-
-```bash
-python -m cli.main run test_topic --mock
-```
-
-Why this exists:
-
-- Fast local development
-- No API keys required
-- Safe testing of pipeline logic
-
----
-
-## Pipeline Output
-
-After pipeline execution, all results are stored in:
-
-```text
-output/<topic_name>/
-```
-This directory represents a single, fully reproducible pipeline run.
-
-### Typical output structure
-
-```text
-output/<topic_name>/
-|-- facts.yaml
-|-- outline.json
-|-- scenes.json
-|-- scene_scripts.json
-|-- script.txt
-|-- script_validation.json
-|-- claims.json
-|-- script_fact_report.json
-|-- text_generation/
-`-- pipeline_result.json
-```
-
-Etsy mock runs additionally produce `script.md`, `script.pdf`, and
-`script.pdf.json`. Video mock runs add audio, images, video, shorts, and
-metadata artifacts, including integrity sidecars such as `audio.json`,
-`images/image.json`, `video.json`, and `shorts/shorts.json`.
----
-
-### File descriptions
-
-- **facts.yaml**  
-  Structured list of validated facts extracted from the topic context.
-
-- **script.txt**  
-  Generated narration script (plain text).
-
-- **outline.json**, **scenes.json**, **scene_scripts.json**
-  Selected structured Text Factory documents.
-
-- **script_validation.json**, **claims.json**, **script_fact_report.json**
-  Script quality and offline fact-check artifacts.
-
-- **text_generation/**
-  Prompts, candidates, selected documents, and raw provider responses.
-
-- **script.md**, **script.pdf**, **script.pdf.json**
-  Optional Etsy product outputs plus PDF integrity metadata.
-
-- **audio.mp3**, **audio.json**, **images/**, **video.mp4**, **video.json**, **shorts/**
-  Optional mock-only video product outputs in the current MVP. Collections
-  include manifests such as `images/image.json` and `shorts/shorts.json`.
-
-- **metadata.json**
-  Optional video publishing metadata generated from the current script and video.
-
-- **pipeline_result.json**  
-  Full execution report containing step statuses, durations, errors, and artifacts.
-
----
-
-### Mock Mode
-
-Mock mode is intended for local development and testing.
-
-- No external APIs are called
-- No API keys are required
-- Outputs are generated as placeholders
-- Execution is fast and deterministic
-
----
+The UI is a local admin surface, not yet a full product UI. Keep it bound to
+`127.0.0.1`; POST command requests with a browser `Origin` header are rejected
+when the origin does not match the request host.
 
 ## Testing
 
-Testing in ToYouGen focuses on **core domain logic, CLI behavior, and local
-provider contracts**. It never calls a production external API.
-The goal is to ensure that the system behaves **predictably, deterministically, and safely** as it evolves.
+Run the full test suite:
 
-The project deliberately avoids over-engineered testing frameworks and instead emphasizes
-**clear, readable, and maintainable tests**.
-
----
-
-### What Is Covered
-
-Automated tests cover the most critical parts of the system:
-
-#### Topic Registry
-- Registering new topics
-- Updating topic status
-- Preventing accidental overwrites
-- Determining whether a topic is runnable based on its lifecycle state
-
-#### Topic Initialization
-- Creating topic directory structure
-- Generating required input files
-- Registering topics in the global registry
-- Validating overwrite behavior
-
-#### CLI Behavior
-- `--list` command output
-- Correct handling of `SystemExit`
-- Argument parsing behavior
-- Separation between CLI layer and core logic
-
-#### Pipeline Decision Logic
-- Whether a topic is allowed to run
-- Status-based execution rules
-- Controlled failure behavior
-
-#### Running Tests
-- Run the full test suite with:
-```bash 
+```powershell
 pytest
 ```
 
-- Run the Text Factory mock smoke workflow from PowerShell:
+Run the text smoke workflow:
+
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke.ps1
 ```
 
-The smoke workflow recreates the `smoke_test` topic. Pass `-Topic <id>` to use
-a different disposable topic id.
+The smoke script recreates a disposable topic, activates a disposable outline
+prompt template, verifies that the rendered prompt affects the next mock
+generation, creates a portable topic backup package, imports/approves/restores/
+publishes an edited final-script artifact, previews and runs downstream
+regeneration, builds text and YouTube export packages with manifests and publish
+checklists, and checks artifact/quality state commands. It writes runtime state
+under `data/`, `output/`, and `topics.yaml`,
+writes smoke backups under `output/.smoke_backups/`, writes smoke exports under
+`output/.smoke_exports/`, and checks the job ledger CLI with `job list`. Do not
+run it against important local runtime data without choosing a disposable topic
+id.
 
----
+## Architecture Notes
 
-## Future Plans
+The main implementation map is in:
 
-Planned improvements include:
+- `docs/PROJECT_MAP.md`
+- `docs/RUNTIME_STATE.md`
+- `docs/CODE_DECISIONS.md`
 
-- Real API integrations (LLM, TTS, Image generation)
-- Configurable pipeline execution per topic
-- Topic lifecycle management (draft → approved → done)
-- Better CLI UX and commands
-- Optional web or UI interface
-- CI-friendly execution and reporting
-- Commercial-grade production readiness
+Read `docs/CODE_DECISIONS.md` first when you want to understand which files own
+which behavior and why the current design choices were made.
 
+## Development Roadmap
 
+Next productization work should focus on:
 
-
-
-
-
-
-
-
+1. Add in-browser rich text/JSON editors, stale dependency reasons, and richer
+   regeneration scopes.
+2. Add prompt template versioning, diff history, import/export bundles, and a
+   browser prompt editor on top of the active-template generation hook.
+3. Make approved editable artifacts the direct source for downstream steps,
+   reducing reliance on legacy publish mirrors.
+4. Rebuild the browser UI around the user workflow: topic, outline, scenes,
+   scripts, final script, quality, export.
+5. Extend the job ledger into a full background job UI with server-sent log
+   streaming and richer recovery after server restart.
+6. Add UI controls for topic package export/import/restore once the local
+   workflow needs non-terminal backup management.
+7. Add real media adapters only after the text/editing workflow is stable.

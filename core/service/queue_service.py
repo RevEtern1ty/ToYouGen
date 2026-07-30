@@ -1,5 +1,3 @@
-import yaml
-
 from core.application.topic.validation import validate_topic_id
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.atomic import atomic_write_text
@@ -15,6 +13,11 @@ def load_queue() -> list[str]:
     if not QUEUE_FILE.exists():
         return []
     try:
+        import yaml
+    except ImportError:
+        return validate_queue_data(_load_simple_queue(QUEUE_FILE))
+
+    try:
         data = yaml.safe_load(QUEUE_FILE.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, yaml.YAMLError) as exc:
         raise ValidationError(f"Invalid queue state: {exc}") from exc
@@ -23,7 +26,38 @@ def load_queue() -> list[str]:
 
 def save_queue(queue: list[str]) -> None:
     queue = validate_queue_data(queue)
+    try:
+        import yaml
+    except ImportError:
+        atomic_write_text(QUEUE_FILE, _dump_simple_queue(queue))
+        return
+
     atomic_write_text(QUEUE_FILE, yaml.safe_dump(queue, allow_unicode=True))
+
+
+def _load_simple_queue(path) -> list[str]:
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError) as exc:
+        raise ValidationError(f"Invalid queue state: {exc}") from exc
+
+    queue: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if stripped == "[]":
+            continue
+        if not stripped.startswith("- "):
+            raise ValidationError("Invalid queue state: expected '- <topic>' lines")
+        queue.append(stripped[2:].strip())
+    return queue
+
+
+def _dump_simple_queue(queue: list[str]) -> str:
+    if not queue:
+        return "[]\n"
+    return "".join(f"- {topic}\n" for topic in queue)
 
 
 def validate_queue_data(data: object) -> list[str]:

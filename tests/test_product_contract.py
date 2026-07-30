@@ -44,6 +44,7 @@ def test_video_tts_declares_audio_and_metadata_outputs():
 
     assert "audio_path" in artifact_keys
     assert "audio_meta_path" in artifact_keys
+    assert "subtitles_path" in artifact_keys
 
 
 def test_video_generation_requires_complete_audio_pair():
@@ -54,6 +55,13 @@ def test_video_generation_requires_complete_audio_pair():
         "audio_meta_path",
         "images_dir",
     ]
+
+
+def test_video_subtitles_depend_on_final_script_and_video():
+    steps = {step.name: step for step in build_pipeline_steps("video")}
+
+    assert steps["generate_subtitles"].requires == ["script_path", "video_path"]
+    assert steps["generate_subtitles"].depends_on == ["generate_video"]
 
 
 def test_etsy_documents_require_validated_script():
@@ -137,6 +145,7 @@ def test_cluster_run_propagates_selected_product_and_mode(monkeypatch):
                 "fail_fast": None,
                 "dry_run": False,
                 "resume_from": None,
+                "until_step": None,
             },
         )
     ]

@@ -10,6 +10,7 @@ import core.production.products.etsy.generate_pdf as generate_pdf
 from core.production.products.etsy.generate_markdown import build_markdown
 import core.production.products.video.generate_metadata as generate_metadata
 import core.production.products.video.generate_shorts as generate_shorts
+import core.production.products.video.generate_subtitles as generate_subtitles
 import core.production.products.video.generate_video as generate_video
 from core.domain.config.generation_config import GenerationConfig
 from core.pipeline.artifacts import (
@@ -19,6 +20,7 @@ from core.pipeline.artifacts import (
     METADATA_PATH,
     PDF_PATH,
     SHORTS_DIR,
+    SUBTITLES_PATH,
     VIDEO_PATH,
 )
 from core.pipeline.artifacts.artifact_discovery import discover_artifacts
@@ -48,6 +50,16 @@ def test_missing_asset_inputs_raise_controlled_validation_errors(tmp_path, monke
 
     with pytest.raises(ValidationError, match="video_path artifact missing"):
         generate_metadata.run(
+            "demo",
+            artifacts={"script_path": "script.txt"},
+            mock=True,
+        )
+
+    with pytest.raises(ValidationError, match="script_path artifact missing"):
+        generate_subtitles.run("demo", artifacts={}, mock=True)
+
+    with pytest.raises(ValidationError, match="video_path artifact missing"):
+        generate_subtitles.run(
             "demo",
             artifacts={"script_path": "script.txt"},
             mock=True,
@@ -109,6 +121,14 @@ def test_mock_asset_chain_produces_discoverable_artifacts(tmp_path, monkeypatch)
         mock=True,
     )
     generate_shorts.run("demo", {"video_path": video["video_path"]}, mock=True)
+    generate_subtitles.run(
+        "demo",
+        {
+            "script_path": str(script_path),
+            "video_path": video["video_path"],
+        },
+        mock=True,
+    )
 
     artifacts = discover_artifacts(topic_dir)
     assert AUDIO_PATH in artifacts
@@ -116,6 +136,7 @@ def test_mock_asset_chain_produces_discoverable_artifacts(tmp_path, monkeypatch)
     assert IMAGES_DIR in artifacts
     assert VIDEO_PATH in artifacts
     assert SHORTS_DIR in artifacts
+    assert SUBTITLES_PATH in artifacts
 
 
 def test_audio_metadata_is_bound_to_script_and_audio_bytes(tmp_path, monkeypatch):
@@ -227,6 +248,88 @@ def test_video_metadata_is_bound_to_script_and_video_bytes(tmp_path, monkeypatch
     video_path.write_bytes(b"X" + video_path.read_bytes()[1:])
 
     assert METADATA_PATH not in discover_artifacts(topic_dir)
+
+
+def test_subtitles_are_bound_to_script_video_and_srt_bytes(tmp_path, monkeypatch):
+    output_root = _patch_output_root(tmp_path, monkeypatch)
+    topic_dir = output_root / "demo"
+    topic_dir.mkdir(parents=True)
+    script_path = topic_dir / "script.txt"
+    script_path.write_text(
+        "Scene one has enough stable narration.\nScene two continues it.",
+        encoding="utf-8",
+    )
+    audio = tts_generate.run("demo", {"script_path": str(script_path)}, mock=True)
+    images = generate_images.run(
+        "demo",
+        {"script_path": str(script_path)},
+        mock=True,
+    )
+    video = generate_video.run(
+        "demo",
+        {"audio_path": audio["audio_path"], "images_dir": images["images_dir"]},
+        mock=True,
+    )
+
+    result = generate_subtitles.run(
+        "demo",
+        {
+            "script_path": str(script_path),
+            "video_path": video["video_path"],
+        },
+        mock=True,
+    )
+    subtitles_path = Path(result["subtitles_path"])
+    metadata = json.loads(
+        Path(result["subtitles_meta_path"]).read_text(encoding="utf-8")
+    )
+
+    assert metadata["cue_count"] == 2
+    assert "00:00:00,000 --> 00:00:04,000" in subtitles_path.read_text(
+        encoding="utf-8"
+    )
+    assert SUBTITLES_PATH in discover_artifacts(topic_dir)
+
+    script_path.write_text(
+        "Scene one has enough stable narration.",
+        encoding="utf-8",
+    )
+    assert SUBTITLES_PATH not in discover_artifacts(topic_dir)
+
+    script_path.write_text(
+        "Scene one has enough stable narration.\nScene two continues it.",
+        encoding="utf-8",
+    )
+    generate_subtitles.run(
+        "demo",
+        {
+            "script_path": str(script_path),
+            "video_path": video["video_path"],
+        },
+        mock=True,
+    )
+    Path(video["video_path"]).write_bytes(b"X" + Path(video["video_path"]).read_bytes()[1:])
+    assert SUBTITLES_PATH not in discover_artifacts(topic_dir)
+
+    video = generate_video.run(
+        "demo",
+        {"audio_path": audio["audio_path"], "images_dir": images["images_dir"]},
+        mock=True,
+    )
+    generate_subtitles.run(
+        "demo",
+        {
+            "script_path": str(script_path),
+            "video_path": video["video_path"],
+        },
+        mock=True,
+    )
+    subtitles_path.write_text(
+        subtitles_path.read_text(encoding="utf-8").replace("Scene two", "Changed"),
+        encoding="utf-8",
+        newline="\n",
+    )
+    assert SUBTITLES_PATH not in discover_artifacts(topic_dir)
 
 
 def test_video_metadata_rejects_incomplete_video_pair_before_writing(
@@ -812,6 +915,7 @@ def _patch_output_root(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setattr(tts_generate, "OUTPUT_DIR", output_root)
     monkeypatch.setattr(generate_images, "OUTPUT_DIR", output_root)
     monkeypatch.setattr(generate_video, "OUTPUT_DIR", output_root)
+    monkeypatch.setattr(generate_subtitles, "OUTPUT_DIR", output_root)
     monkeypatch.setattr(generate_shorts, "OUTPUT_DIR", output_root)
     monkeypatch.setattr(generate_metadata, "OUTPUT_DIR", output_root)
     monkeypatch.setattr(generate_markdown, "OUTPUT_DIR", output_root)

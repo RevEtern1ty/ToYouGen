@@ -24,6 +24,8 @@ IMAGES_DIR = "images_dir"
 VIDEO_PATH = "video_path"
 SHORTS_DIR = "shorts_dir"
 METADATA_PATH = "metadata_path"
+SUBTITLES_PATH = "subtitles_path"
+THUMBNAIL_PATH = "thumbnail_path"
 
 
 EXPECTED_ARTIFACTS = [
@@ -39,6 +41,7 @@ EXPECTED_ARTIFACTS = [
     AUDIO_META_PATH,
     IMAGES_DIR,
     VIDEO_PATH,
+    SUBTITLES_PATH,
 ]
 
 
@@ -59,6 +62,8 @@ ALL_ARTIFACT_KEYS = [
     VIDEO_PATH,
     SHORTS_DIR,
     METADATA_PATH,
+    SUBTITLES_PATH,
+    THUMBNAIL_PATH,
 ]
 
 
@@ -66,7 +71,7 @@ ALL_ARTIFACT_KEYS = [
 class ArtifactSpec:
     key: str
     path: str
-    producer: str
+    producer: str | None
     kind: str = "file"
     patterns: tuple[str, ...] = ()
 
@@ -92,6 +97,8 @@ ARTIFACT_SPECS = [
         patterns=("*.png", "*.jpg", "*.jpeg", "*.webp"),
     ),
     ArtifactSpec(VIDEO_PATH, "video.mp4", "generate_video"),
+    ArtifactSpec(SUBTITLES_PATH, "subtitles.srt", "generate_subtitles"),
+    ArtifactSpec(THUMBNAIL_PATH, "thumbnail.jpg", None),
     ArtifactSpec(
         SHORTS_DIR,
         "shorts",
@@ -107,6 +114,7 @@ ARTIFACTS_BY_PATH = {spec.path: spec for spec in ARTIFACT_SPECS}
 ARTIFACT_TO_STEP = {
     spec.path: spec.producer
     for spec in ARTIFACT_SPECS
+    if spec.producer is not None
 }
 
 STEP_ARTIFACT_TARGETS = {
@@ -135,6 +143,7 @@ STEP_ARTIFACT_TARGETS = {
     "tts_generate": ["audio.mp3", "audio.json"],
     "generate_images": ["images"],
     "generate_video": ["video.mp4", "video.json"],
+    "generate_subtitles": ["subtitles.srt", "subtitles.json"],
     "generate_shorts": ["shorts"],
     "generate_metadata": ["metadata.json"],
     "generate_markdown": ["script.md"],

@@ -15,6 +15,8 @@ from core.pipeline.artifacts.artifacts import (
     VIDEO_PATH,
     SHORTS_DIR,
     METADATA_PATH,
+    SUBTITLES_PATH,
+    THUMBNAIL_PATH,
     EXPECTED_ARTIFACTS,
     ALL_ARTIFACT_KEYS,
     ArtifactSpec,
@@ -25,9 +27,6 @@ from core.pipeline.artifacts.artifacts import (
     STEP_ARTIFACT_TARGETS,
     artifact_path,
     get_artifact_spec,)
-from core.pipeline.artifacts.validation import (
-    is_complete_artifact,
-    validate_artifact,)
 
 __all__ = [
     "FACTS_PATH",
@@ -46,6 +45,8 @@ __all__ = [
     "VIDEO_PATH",
     "SHORTS_DIR",
     "METADATA_PATH",
+    "SUBTITLES_PATH",
+    "THUMBNAIL_PATH",
     "EXPECTED_ARTIFACTS",
     "ALL_ARTIFACT_KEYS",
     "ArtifactSpec",
@@ -58,3 +59,11 @@ __all__ = [
     "get_artifact_spec",
     "is_complete_artifact",
     "validate_artifact",]
+
+
+def __getattr__(name: str):
+    if name in {"is_complete_artifact", "validate_artifact"}:
+        from core.pipeline.artifacts import validation
+
+        return getattr(validation, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

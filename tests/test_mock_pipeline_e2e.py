@@ -19,6 +19,7 @@ import core.production.content.validate_script as validate_script
 import core.production.content.validate_topic as validate_topic
 import core.production.products.video.generate_metadata as generate_metadata
 import core.production.products.video.generate_shorts as generate_shorts
+import core.production.products.video.generate_subtitles as generate_subtitles
 import core.production.products.video.generate_video as generate_video
 import core.production.products.etsy.generate_markdown as generate_markdown
 import core.production.products.etsy.generate_pdf as generate_pdf
@@ -27,6 +28,7 @@ from core.pipeline.artifacts import (
     MARKDOWN_PATH,
     PDF_PATH,
     SHORTS_DIR,
+    SUBTITLES_PATH,
 )
 from core.pipeline.artifacts.artifact_discovery import discover_artifacts
 from core.production.content.script_integrity import calculate_script_sha256
@@ -112,6 +114,7 @@ def test_full_video_pipeline_succeeds_in_isolated_mock_mode(tmp_path, monkeypatc
         "tts_generate",
         "generate_images",
         "generate_video",
+        "generate_subtitles",
         "generate_shorts",
         "generate_metadata",
     ]
@@ -122,6 +125,7 @@ def test_full_video_pipeline_succeeds_in_isolated_mock_mode(tmp_path, monkeypatc
     discovered = discover_artifacts(topic_output)
     assert set(EXPECTED_ARTIFACTS).issubset(discovered)
     assert SHORTS_DIR in discovered
+    assert SUBTITLES_PATH in discovered
 
     facts = yaml.safe_load((topic_output / "facts.yaml").read_text(encoding="utf-8"))
     assert facts[0]["verification_scope"] == "local_context_only"
@@ -272,6 +276,7 @@ def _patch_runtime_roots(data_root: Path, output_root: Path, monkeypatch) -> Non
     monkeypatch.setattr(tts_generate, "OUTPUT_DIR", output_root)
     monkeypatch.setattr(generate_images, "OUTPUT_DIR", output_root)
     monkeypatch.setattr(generate_video, "OUTPUT_DIR", output_root)
+    monkeypatch.setattr(generate_subtitles, "OUTPUT_DIR", output_root)
     monkeypatch.setattr(generate_shorts, "OUTPUT_DIR", output_root)
     monkeypatch.setattr(generate_metadata, "OUTPUT_DIR", output_root)
     monkeypatch.setattr(generate_markdown, "OUTPUT_DIR", output_root)

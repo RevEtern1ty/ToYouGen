@@ -20,6 +20,7 @@ def test_video_pipeline_uses_text_factory_steps():
         "tts_generate",
         "generate_images",
         "generate_video",
+        "generate_subtitles",
         "generate_shorts",
         "generate_metadata",
     ]

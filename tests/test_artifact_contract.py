@@ -8,6 +8,8 @@ from core.pipeline.artifacts import (
     METADATA_PATH,
     PDF_PATH,
     STEP_ARTIFACT_TARGETS,
+    SUBTITLES_PATH,
+    THUMBNAIL_PATH,
     get_artifact_spec,
 )
 from core.pipeline.artifacts.artifact_discovery import discover_artifacts
@@ -39,8 +41,15 @@ def test_etsy_artifacts_match_producer_output_names():
 
 def test_video_metadata_key_has_single_canonical_owner():
     assert get_artifact_spec(METADATA_PATH).producer == "generate_metadata"
+    assert get_artifact_spec(SUBTITLES_PATH).producer == "generate_subtitles"
+    assert get_artifact_spec(THUMBNAIL_PATH).producer is None
     assert STEP_ARTIFACT_TARGETS["generate_metadata"] == ["metadata.json"]
     assert STEP_ARTIFACT_TARGETS["generate_video"] == ["video.mp4", "video.json"]
+    assert STEP_ARTIFACT_TARGETS["generate_subtitles"] == [
+        "subtitles.srt",
+        "subtitles.json",
+    ]
+    assert "thumbnail.jpg" not in ARTIFACT_TO_STEP
 
 
 def test_discovery_uses_contract_for_etsy_outputs(tmp_path):

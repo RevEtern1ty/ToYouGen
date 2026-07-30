@@ -71,18 +71,32 @@
             <p class="helper-text" id="activeTopicHint">Choose and confirm an active topic first.</p>
           </div>
 
+          <div class="field-group command-product-field">
+            <label for="productSelect">Product</label>
+            <select id="productSelect">
+              <option value="">Loading products...</option>
+            </select>
+          </div>
+
           <div class="tab-list" role="tablist" aria-label="Command sections">
             <button class="tab-button is-active" id="runTab" type="button" role="tab" aria-selected="true" aria-controls="runTabPanel" data-tab-target="runTabPanel">Run</button>
+            <button class="tab-button" id="stateTab" type="button" role="tab" aria-selected="false" aria-controls="stateTabPanel" data-tab-target="stateTabPanel">State</button>
             <button class="tab-button" id="topicTab" type="button" role="tab" aria-selected="false" aria-controls="topicTabPanel" data-tab-target="topicTabPanel">Topic</button>
+            <button class="tab-button" id="jobsTab" type="button" role="tab" aria-selected="false" aria-controls="jobsTabPanel" data-tab-target="jobsTabPanel">Jobs</button>
+            <button class="tab-button" id="maintenanceTab" type="button" role="tab" aria-selected="false" aria-controls="maintenanceTabPanel" data-tab-target="maintenanceTabPanel">Maint</button>
             <button class="tab-button" id="deleteTab" type="button" role="tab" aria-selected="false" aria-controls="deleteTabPanel" data-tab-target="deleteTabPanel">Delete</button>
           </div>
 
           <section class="tab-panel" id="runTabPanel" role="tabpanel" aria-labelledby="runTab">
-            <div class="field-group">
-              <label for="productSelect">Product</label>
-              <select id="productSelect">
-                <option value="">Loading products...</option>
-              </select>
+            <div class="compact-grid">
+              <div class="field-group">
+                <label for="runFromStepSelect">From step</label>
+                <select id="runFromStepSelect"></select>
+              </div>
+              <div class="field-group">
+                <label for="runUntilStepSelect">Until step</label>
+                <select id="runUntilStepSelect"></select>
+              </div>
             </div>
 
             <p class="warning">Real/prod mode is disabled.</p>
@@ -94,14 +108,247 @@
             </div>
           </section>
 
+          <section class="tab-panel" id="stateTabPanel" role="tabpanel" aria-labelledby="stateTab" hidden>
+            <div class="compact-grid state-regeneration-controls">
+              <div class="field-group">
+                <label for="regenerateArtifactSelect">Artifact</label>
+                <select id="regenerateArtifactSelect">
+                  <option value="">Loading artifacts...</option>
+                </select>
+              </div>
+              <div class="actions inline-actions">
+                <button class="command-button requires-active-topic" type="button" data-state-action="regenerate_plan">Plan Downstream</button>
+                <button class="command-button requires-active-topic" type="button" data-state-action="regenerate_run">Run Downstream</button>
+              </div>
+            </div>
+            <div class="compact-grid state-revision-controls">
+              <div class="field-group">
+                <label for="revisionSelect">Revision</label>
+                <select id="revisionSelect">
+                  <option value="">Load history first</option>
+                </select>
+              </div>
+              <div class="actions inline-actions">
+                <button class="command-button requires-active-topic" type="button" data-state-action="artifact_history">History</button>
+                <button class="command-button requires-active-topic" type="button" data-state-action="artifact_restore_draft">Restore Draft</button>
+                <button class="command-button requires-active-topic" type="button" data-state-action="artifact_restore_approved">Restore Approved</button>
+              </div>
+            </div>
+            <div class="compact-grid state-editable-controls">
+              <div class="field-group">
+                <label for="editableSourceInput">Source file</label>
+                <input id="editableSourceInput" type="text" placeholder="data/demo/editable_sources/script.txt" autocomplete="off">
+              </div>
+              <div class="actions inline-actions">
+                <button class="command-button requires-active-topic" type="button" data-state-action="artifact_import_draft">Import Draft</button>
+                <button class="command-button requires-active-topic" type="button" data-state-action="artifact_approve">Approve</button>
+                <button class="command-button requires-active-topic" type="button" data-state-action="artifact_diff_approved">Diff Approved</button>
+                <button class="command-button requires-active-topic" type="button" data-state-action="artifact_publish_approved">Publish Approved</button>
+              </div>
+            </div>
+            <div class="editor-stack">
+              <div class="field-group">
+                <label for="editableArtifactEditor">Artifact draft text</label>
+                <textarea id="editableArtifactEditor" rows="7" spellcheck="false" placeholder="Paste script text or structured JSON for the selected artifact"></textarea>
+              </div>
+              <div class="actions inline-actions">
+                <button class="command-button requires-active-topic" type="button" data-state-action="artifact_save_draft_text">Save Draft Text</button>
+              </div>
+            </div>
+            <div class="compact-grid state-prompt-controls">
+              <div class="field-group">
+                <label for="promptPurposeSelect">Prompt</label>
+                <select id="promptPurposeSelect">
+                  <option value="">Loading prompts...</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="promptRevisionSelect">Prompt revision</label>
+                <select id="promptRevisionSelect">
+                  <option value="">Load prompt history first</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="promptFileInput">Prompt file</label>
+                <input id="promptFileInput" type="text" placeholder="data/demo/prompts/outline.txt" autocomplete="off">
+              </div>
+              <div class="actions inline-actions">
+                <button class="command-button requires-active-topic" type="button" data-state-action="prompt_validate">Prompt Validate</button>
+                <button class="command-button requires-active-topic" type="button" data-state-action="prompt_diff">Prompt Diff</button>
+                <button class="command-button requires-active-topic" type="button" data-state-action="prompt_history">Prompt History</button>
+                <button class="command-button requires-active-topic" type="button" data-state-action="prompt_import_file">Import Prompt File</button>
+                <button class="command-button requires-active-topic" type="button" data-state-action="prompt_export">Export Prompt</button>
+                <button class="command-button requires-active-topic" type="button" data-state-action="prompt_restore">Restore Prompt</button>
+              </div>
+            </div>
+            <div class="editor-stack">
+              <div class="field-group">
+                <label for="promptTemplateEditor">Prompt template text</label>
+                <textarea id="promptTemplateEditor" rows="7" spellcheck="false" placeholder="Use variables such as {topic}, {context_text}, {facts_text}, {outline_json}, {scene_json}"></textarea>
+              </div>
+              <div class="actions inline-actions">
+                <button class="command-button requires-active-topic" type="button" data-state-action="prompt_save_text">Save Prompt</button>
+              </div>
+            </div>
+            <div class="compact-grid state-config-controls">
+              <div class="field-group">
+                <label for="configKeyInput">Config key</label>
+                <input id="configKeyInput" type="text" placeholder="pipeline.fail_fast" autocomplete="off">
+              </div>
+              <div class="field-group">
+                <label for="configValueInput">Value</label>
+                <input id="configValueInput" type="text" placeholder="false" autocomplete="off">
+              </div>
+            </div>
+            <div class="actions button-row" aria-label="State actions">
+              <button class="command-button requires-active-topic" type="button" data-state-action="artifact_current">Artifacts</button>
+              <button class="command-button requires-active-topic" type="button" data-state-action="artifact_stale">Stale</button>
+              <button class="command-button requires-active-topic" type="button" data-state-action="config_get">Get Config</button>
+              <button class="command-button requires-active-topic" type="button" data-state-action="config_validate">Validate Config</button>
+              <button class="command-button requires-active-topic" type="button" data-state-action="config_set">Set Config</button>
+              <button class="command-button requires-active-topic" type="button" data-state-action="quality_report">Quality</button>
+              <button class="command-button requires-active-topic" type="button" data-state-action="quality_strict">Strict Quality</button>
+              <button class="command-button" type="button" data-state-action="artifact_tree">Artifact Tree</button>
+            </div>
+            <pre class="state-summary" id="stateSummary">No state report loaded.</pre>
+          </section>
+
           <section class="tab-panel" id="topicTabPanel" role="tabpanel" aria-labelledby="topicTab" hidden>
+            <div class="compact-grid export-package-controls">
+              <div class="field-group">
+                <label for="exportPackageDirInput">Publish package dir</label>
+                <input id="exportPackageDirInput" type="text" placeholder="output/exports/topic" autocomplete="off">
+              </div>
+              <div class="field-group">
+                <label for="exportPackageProfileSelect">Publish profile</label>
+                <select id="exportPackageProfileSelect">
+                  <option value="">Loading profiles...</option>
+                </select>
+              </div>
+              <label class="checkbox-row" for="exportPackageAllowMissingCheckbox">
+                <input id="exportPackageAllowMissingCheckbox" type="checkbox">
+                Allow missing
+              </label>
+              <label class="checkbox-row" for="exportPackageOverwriteCheckbox">
+                <input id="exportPackageOverwriteCheckbox" type="checkbox">
+                Overwrite
+              </label>
+              <div class="field-group">
+                <label for="thumbnailSourceInput">Thumbnail source</label>
+                <input id="thumbnailSourceInput" type="text" placeholder="data/demo/thumbnail.png" autocomplete="off">
+              </div>
+            </div>
+            <div class="actions button-row" aria-label="Publish package actions">
+              <button class="command-button requires-active-topic" type="button" data-state-action="thumbnail_attach">Attach Thumbnail</button>
+              <button class="command-button requires-active-topic" type="button" data-export-package-action="readiness">Check Publish Readiness</button>
+              <button class="command-button requires-active-topic" type="button" data-export-package-action="package">Build Publish Package</button>
+            </div>
+            <div class="compact-grid topic-package-controls">
+              <div class="field-group">
+                <label for="packagePathInput">Package file</label>
+                <input id="packagePathInput" type="text" placeholder="output/.topic_packages/topic.zip" autocomplete="off">
+              </div>
+              <div class="field-group">
+                <label for="packageDirInput">Backup dir</label>
+                <input id="packageDirInput" type="text" placeholder="output/.topic_backups" autocomplete="off">
+              </div>
+              <div class="field-group">
+                <label for="packageTargetTopicInput">Target topic</label>
+                <input id="packageTargetTopicInput" type="text" placeholder="optional_new_topic" autocomplete="off">
+              </div>
+              <label class="checkbox-row">
+                <input id="packageIncludeOutputCheckbox" type="checkbox">
+                Include output
+              </label>
+            </div>
+            <div class="actions button-row" aria-label="Topic package actions">
+              <button class="command-button requires-active-topic" type="button" data-package-action="export">Export Topic Package</button>
+              <button class="command-button requires-active-topic" type="button" data-package-action="backup">Backup Topic Package</button>
+              <button class="command-button" type="button" data-package-action="import">Import Topic Package</button>
+              <button class="command-button danger-button" type="button" data-package-action="restore">Restore Topic Package</button>
+            </div>
             <div class="actions button-row" aria-label="Topic actions">
               <button class="command-button" type="button" data-topic-action="list">List Topics</button>
+              <button class="command-button" type="button" data-diagnostic-action="doctor">Doctor</button>
               <button class="command-button requires-active-topic" type="button" data-topic-action="status">Status</button>
               <button class="command-button requires-active-topic" type="button" data-topic-action="health">Health</button>
+              <button class="command-button requires-active-topic" type="button" data-diagnostic-action="inspect">Inspect</button>
               <button class="command-button requires-active-topic" type="button" data-topic-action="config">Config</button>
               <button class="command-button danger-button requires-active-topic" type="button" data-topic-action="delete">Delete Active Topic</button>
             </div>
+            <pre class="state-summary topic-summary" id="topicSummary">No publish/package report loaded.</pre>
+          </section>
+
+          <section class="tab-panel" id="jobsTabPanel" role="tabpanel" aria-labelledby="jobsTab" hidden>
+            <div class="compact-grid job-controls">
+              <div class="field-group">
+                <label for="jobIdInput">Job id</label>
+                <input id="jobIdInput" type="text" placeholder="job-20260712101010-abcdef123456" autocomplete="off">
+              </div>
+              <div class="field-group">
+                <label for="jobLimitInput">Limit</label>
+                <input id="jobLimitInput" type="text" placeholder="20" autocomplete="off">
+              </div>
+              <div class="field-group">
+                <label for="jobStreamSelect">Stream</label>
+                <select id="jobStreamSelect">
+                  <option value="all">all</option>
+                  <option value="stdout">stdout</option>
+                  <option value="stderr">stderr</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="jobTailInput">Tail</label>
+                <input id="jobTailInput" type="text" placeholder="80" autocomplete="off">
+              </div>
+              <label class="checkbox-row" for="jobFollowLogsCheckbox">
+                <input id="jobFollowLogsCheckbox" type="checkbox">
+                Follow logs
+              </label>
+            </div>
+            <div class="actions button-row" aria-label="Job actions">
+              <button class="command-button" type="button" data-job-action="list">List Jobs</button>
+              <button class="command-button" type="button" data-job-action="status">Job Status</button>
+              <button class="command-button" type="button" data-job-action="logs">Job Logs</button>
+              <button class="command-button" type="button" data-job-action="retry">Retry Job</button>
+              <button class="command-button danger-button" type="button" data-job-action="cancel">Cancel Job</button>
+            </div>
+            <pre class="state-summary" id="jobSummary">No job report loaded.</pre>
+          </section>
+
+          <section class="tab-panel" id="maintenanceTabPanel" role="tabpanel" aria-labelledby="maintenanceTab" hidden>
+            <div class="compact-grid maintenance-controls">
+              <div class="field-group">
+                <label for="maintenanceStepSelect">Step</label>
+                <select id="maintenanceStepSelect">
+                  <option value="">Loading steps...</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="maintenanceArtifactSelect">Artifact</label>
+                <select id="maintenanceArtifactSelect">
+                  <option value="">Loading artifacts...</option>
+                </select>
+              </div>
+            </div>
+            <div class="actions button-row" aria-label="Queue actions">
+              <button class="command-button requires-active-topic" type="button" data-queue-action="add">Queue Active</button>
+              <button class="command-button" type="button" data-queue-action="list">Queue List</button>
+              <button class="command-button" type="button" data-queue-action="run">Queue Run Mock</button>
+              <button class="command-button danger-button" type="button" data-queue-action="clear">Queue Clear</button>
+            </div>
+            <div class="actions button-row" aria-label="Maintenance actions">
+              <button class="command-button requires-active-topic" type="button" data-maintenance-action="locks">Show Locks</button>
+              <button class="command-button requires-active-topic" type="button" data-maintenance-action="lock_step">Lock Step</button>
+              <button class="command-button requires-active-topic" type="button" data-maintenance-action="unlock_step">Unlock Step</button>
+              <button class="command-button requires-active-topic" type="button" data-maintenance-action="lock_artifact">Lock Artifact</button>
+              <button class="command-button requires-active-topic" type="button" data-maintenance-action="unlock_artifact">Unlock Artifact</button>
+              <button class="command-button requires-active-topic" type="button" data-maintenance-action="update_step">Update Step Mock</button>
+              <button class="command-button requires-active-topic" type="button" data-maintenance-action="update_file">Update Artifact Mock</button>
+              <button class="command-button danger-button requires-active-topic" type="button" data-maintenance-action="clean_step">Clean Step</button>
+              <button class="command-button danger-button requires-active-topic" type="button" data-maintenance-action="clean_all">Clean All Output</button>
+            </div>
+            <pre class="state-summary" id="maintenanceSummary">No maintenance command run.</pre>
           </section>
 
           <section class="tab-panel" id="deleteTabPanel" role="tabpanel" aria-labelledby="deleteTab" hidden>

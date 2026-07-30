@@ -38,6 +38,7 @@ from core.production.content.text_generation.validators import (
     validate_scene_scripts_against_plan,
     validate_scenes_against_outline,
 )
+from core.service.prompt_template_service import render_prompt_template
 from exceptions.generation import GenerationError
 from exceptions.validation import ValidationError
 
@@ -66,10 +67,20 @@ class StructuredTextGenerationService:
         context_text: str,
         facts_text: str,
     ) -> dict:
-        prompt = build_outline_prompt(
+        fallback_prompt = build_outline_prompt(
             topic=topic,
             context_text=context_text,
             facts_text=facts_text,
+            config=self.config,
+        )
+        prompt = render_prompt_template(
+            topic,
+            "outline",
+            fallback_prompt=fallback_prompt,
+            variables={
+                "context_text": context_text,
+                "facts_text": facts_text,
+            },
             config=self.config,
         )
         save_prompt(topic, "outline", prompt)
@@ -109,11 +120,22 @@ class StructuredTextGenerationService:
         context_text: str,
         facts_text: str,
     ) -> dict:
-        prompt = build_scene_plan_prompt(
+        fallback_prompt = build_scene_plan_prompt(
             topic=topic,
             outline_json=outline_json,
             context_text=context_text,
             facts_text=facts_text,
+            config=self.config,
+        )
+        prompt = render_prompt_template(
+            topic,
+            "scene_plan",
+            fallback_prompt=fallback_prompt,
+            variables={
+                "outline_json": outline_json,
+                "context_text": context_text,
+                "facts_text": facts_text,
+            },
             config=self.config,
         )
         save_prompt(topic, "scene_plan", prompt)
@@ -206,11 +228,22 @@ class StructuredTextGenerationService:
         scene_scripts = []
         for scene in scenes.scenes:
             scene_json = scene.to_dict()
-            prompt = build_scene_script_prompt(
+            fallback_prompt = build_scene_script_prompt(
                 topic=topic,
                 scene=scene_json,
                 outline_json=outline_json,
                 facts_text=facts_text,
+                config=self.config,
+            )
+            prompt = render_prompt_template(
+                topic,
+                "scene_script",
+                fallback_prompt=fallback_prompt,
+                variables={
+                    "scene_json": scene_json,
+                    "outline_json": outline_json,
+                    "facts_text": facts_text,
+                },
                 config=self.config,
             )
             save_prompt(topic, f"scene_script_{scene.id}", prompt)
