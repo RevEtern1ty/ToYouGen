@@ -6,15 +6,14 @@ def temp_topics_file(tmp_path, monkeypatch):
     topics.write_text("", encoding="utf-8")
 
     monkeypatch.setattr(
-        "core.topic_registry.TOPICS_FILE",
+        "core.infrastructure.storage.topic_registry.TOPICS_FILE",
         topics)
 
     return topics
 
 @pytest.fixture
 def temp_data_dir(tmp_path, monkeypatch):
-    monkeypatch.setattr("cli.init_topic.DATA_DIR", tmp_path)
-    monkeypatch.setattr("core.paths.DATA_DIR", tmp_path)
+    monkeypatch.setattr("core.application.topic.topic_initializer.DATA_DIR", tmp_path)
 
     return tmp_path
 

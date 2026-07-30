@@ -1,0 +1,291 @@
+from dataclasses import dataclass, field, fields
+from enum import Enum
+
+from core.domain.config.url_validation import require_http_endpoint
+
+
+SUPPORTED_CONFIG_SECTIONS = frozenset(
+    {
+        "script",
+        "tts",
+        "images",
+        "video",
+        "shorts",
+        "metadata",
+        "pipeline",
+    }
+)
+
+
+class SceneMode(str, Enum):
+    AUTO = "auto"
+    FIXED = "fixed"
+
+@dataclass
+class ScriptGenerationConfig:
+    provider: str = "mock"
+    endpoint: str = "http://localhost:11434/api/generate"
+    model: str = "llama3.1:8b"
+    timeout_sec: float = 30
+    temperature: float = 0.7
+
+    def validate(self) -> None:
+        _require_text(self.provider, "script.generation.provider")
+        if self.provider not in {"mock", "local_http"}:
+            raise ValueError("script.generation.provider must be one of: mock, local_http")
+        require_http_endpoint(self.endpoint, "script.generation.endpoint")
+        _require_text(self.model, "script.generation.model")
+        _require_number(self.timeout_sec, "script.generation.timeout_sec")
+        _require_number(
+            self.temperature,
+            "script.generation.temperature",
+            allow_zero=True,
+        )
+        if not 0 <= self.temperature <= 2:
+            raise ValueError("script.generation.temperature must be between 0 and 2")
+
+    @classmethod
+    def from_dict(cls, data: dict | None) -> "ScriptGenerationConfig":
+        data = _require_mapping(data, "script.generation")
+        _reject_unknown_fields(data, cls, "script.generation")
+        return cls(
+            provider=data.get("provider", "mock"),
+            endpoint=data.get("endpoint", "http://localhost:11434/api/generate"),
+            model=data.get("model", "llama3.1:8b"),
+            timeout_sec=data.get("timeout_sec", 30),
+            temperature=data.get("temperature", 0.7),
+        )
+
+
+@dataclass
+class ScriptConfig:
+    scene_mode: str = "auto"
+    fixed_scene_count: int | None = None
+    max_scenes: int = 50
+    generation: ScriptGenerationConfig = field(default_factory=ScriptGenerationConfig)
+
+    def validate(self) -> None:
+        if isinstance(self.generation, dict):
+            self.generation = ScriptGenerationConfig.from_dict(self.generation)
+
+        _require_text(self.scene_mode, "script.scene_mode")
+        if self.scene_mode not in {"auto", "fixed"}:
+            raise ValueError("script.scene_mode must be 'auto' or 'fixed'")
+
+        if self.fixed_scene_count is not None:
+            _require_int(self.fixed_scene_count, "script.fixed_scene_count")
+
+        if self.scene_mode == "fixed":
+            if self.fixed_scene_count is None:
+                raise ValueError("script.fixed_scene_count is required when scene_mode='fixed'")
+            if self.fixed_scene_count <= 0:
+                raise ValueError("script.fixed_scene_count must be > 0")
+
+        _require_int(self.max_scenes, "script.max_scenes")
+        if (
+            self.scene_mode == "fixed"
+            and self.fixed_scene_count is not None
+            and self.fixed_scene_count > self.max_scenes
+        ):
+            raise ValueError(
+                "script.fixed_scene_count must be <= script.max_scenes"
+            )
+
+        self.generation.validate()
+
+    @classmethod
+    def from_dict(cls, data: dict | None) -> "ScriptConfig":
+        data = _require_mapping(data, "script")
+        _reject_unknown_fields(data, cls, "script")
+        return cls(
+            scene_mode=data.get("scene_mode", "auto"),
+            fixed_scene_count=data.get("fixed_scene_count"),
+            max_scenes=data.get("max_scenes", 50),
+            generation=ScriptGenerationConfig.from_dict(data.get("generation")),
+        )
+
+
+@dataclass
+class TTSConfig:
+    enabled: bool = True
+    workers: int = 2
+    voice: str = "default"
+    speed: float = 1.0
+
+    def validate(self) -> None:
+        _require_bool(self.enabled, "tts.enabled")
+        _require_int(self.workers, "tts.workers")
+        _require_text(self.voice, "tts.voice")
+        _require_number(self.speed, "tts.speed")
+
+
+@dataclass
+class ImagesConfig:
+    enabled: bool = True
+    images_per_scene: int = 2
+    workers: int = 4
+    max_images: int = 300
+    width: int = 1280
+    height: int = 720
+
+    def validate(self) -> None:
+        _require_bool(self.enabled, "images.enabled")
+        _require_int(self.images_per_scene, "images.images_per_scene")
+        _require_int(self.workers, "images.workers")
+        _require_int(self.max_images, "images.max_images")
+        _require_int(self.width, "images.width")
+        _require_int(self.height, "images.height")
+
+
+@dataclass
+class VideoConfig:
+    enabled: bool = True
+    fps: int = 30
+    format: str = "mp4"
+    max_duration_sec: int = 600
+
+    def validate(self) -> None:
+        _require_bool(self.enabled, "video.enabled")
+        _require_int(self.fps, "video.fps")
+        _require_int(self.max_duration_sec, "video.max_duration_sec")
+        _require_text(self.format, "video.format")
+
+
+@dataclass
+class ShortsConfig:
+    enabled: bool = True
+    count: int = 3
+    duration_sec: int = 30
+
+    def validate(self) -> None:
+        _require_bool(self.enabled, "shorts.enabled")
+        _require_int(self.count, "shorts.count", allow_zero=True)
+        _require_int(self.duration_sec, "shorts.duration_sec")
+
+
+@dataclass
+class MetadataConfig:
+    enabled: bool = True
+
+    def validate(self) -> None:
+        _require_bool(self.enabled, "metadata.enabled")
+
+
+@dataclass
+class PipelineConfig:
+    show_progress: bool = True
+    retry_count: int = 3
+    step_timeout_sec: int = 120
+    fail_fast: bool = True
+
+    def validate(self) -> None:
+        _require_bool(self.show_progress, "pipeline.show_progress")
+        _require_int(self.retry_count, "pipeline.retry_count")
+        _require_int(self.step_timeout_sec, "pipeline.step_timeout_sec")
+        _require_bool(self.fail_fast, "pipeline.fail_fast")
+
+
+
+@dataclass
+class GenerationConfig:
+    script: ScriptConfig = field(default_factory=ScriptConfig)
+    tts: TTSConfig = field(default_factory=TTSConfig)
+    images: ImagesConfig = field(default_factory=ImagesConfig)
+    video: VideoConfig = field(default_factory=VideoConfig)
+    shorts: ShortsConfig = field(default_factory=ShortsConfig)
+    metadata: MetadataConfig = field(default_factory=MetadataConfig)
+    pipeline: PipelineConfig = field(default_factory=PipelineConfig)
+
+    def validate(self) -> None:
+        self.script.validate()
+        self.tts.validate()
+        self.images.validate()
+        self.video.validate()
+        self.shorts.validate()
+        self.metadata.validate()
+        self.pipeline.validate()
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "GenerationConfig":
+        if not isinstance(data, dict):
+            raise ValueError("Generation config must be a mapping")
+
+        if "text" in data:
+            raise ValueError(
+                "Legacy config section 'text' is not supported; "
+                "move text provider settings to 'script.generation'"
+            )
+
+        unknown_sections = sorted(set(data) - SUPPORTED_CONFIG_SECTIONS)
+        if unknown_sections:
+            raise ValueError(
+                "Unknown generation config sections: "
+                + ", ".join(unknown_sections)
+            )
+
+        config = cls(
+            script=ScriptConfig.from_dict(data.get("script", {})),
+            tts=_build_section(TTSConfig, data.get("tts", {}), "tts"),
+            images=_build_section(ImagesConfig, data.get("images", {}), "images"),
+            video=_build_section(VideoConfig, data.get("video", {}), "video"),
+            shorts=_build_section(ShortsConfig, data.get("shorts", {}), "shorts"),
+            metadata=_build_section(
+                MetadataConfig,
+                data.get("metadata", {}),
+                "metadata",
+            ),
+            pipeline=_build_section(
+                PipelineConfig,
+                data.get("pipeline", {}),
+                "pipeline",
+            ),
+        )
+        config.validate()
+        return config
+
+
+def _require_mapping(value: object, label: str) -> dict:
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError(f"{label} must be a mapping")
+    return value
+
+
+def _reject_unknown_fields(data: dict, config_type: type, label: str) -> None:
+    allowed = {item.name for item in fields(config_type)}
+    unknown = sorted(set(data) - allowed)
+    if unknown:
+        raise ValueError(f"Unknown {label} fields: {', '.join(unknown)}")
+
+
+def _build_section(config_type: type, value: object, label: str):
+    data = _require_mapping(value, label)
+    _reject_unknown_fields(data, config_type, label)
+    return config_type(**data)
+
+
+def _require_bool(value: object, label: str) -> None:
+    if not isinstance(value, bool):
+        raise ValueError(f"{label} must be a boolean")
+
+
+def _require_int(value: object, label: str, *, allow_zero: bool = False) -> None:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{label} must be an integer")
+    if value < 0 or (value == 0 and not allow_zero):
+        operator = ">= 0" if allow_zero else "> 0"
+        raise ValueError(f"{label} must be {operator}")
+
+
+def _require_number(value: object, label: str, *, allow_zero: bool = False) -> None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{label} must be a number")
+    if value < 0 or (value == 0 and not allow_zero):
+        operator = ">= 0" if allow_zero else "> 0"
+        raise ValueError(f"{label} must be {operator}")
+
+
+def _require_text(value: object, label: str) -> None:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{label} must be a non-empty string")
