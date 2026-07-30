@@ -7,11 +7,12 @@ from pathlib import Path
 from typing import Any
 
 from core.application.topic.validation import validate_topic_id
-from core.domain.artifacts.approval import ApprovalPointer, ApprovalTargetKind
+from core.domain.artifacts.approval import ApprovalPointer, ApprovalSource
 from core.domain.artifacts.revision import (
     ArtifactKind,
     ArtifactRef,
     ArtifactRevision,
+    ArtifactStatus,
     RevisionSource,
     calculate_content_sha256,
 )
@@ -69,7 +70,7 @@ class ArtifactMigrationService:
             topic_id,
             topic_root,
             result,
-            artifact_ref=ArtifactRef(ArtifactKind.SCENES),
+            artifact_ref=ArtifactRef(ArtifactKind.SCENE_PLAN),
             top_level_name="scenes.json",
             selected_name="scenes_selected.json",
         )
@@ -209,11 +210,12 @@ class ArtifactMigrationService:
 
         revision = ArtifactRevision(
             revision_id=revision_id,
+            topic_id=topic,
             artifact_ref=artifact_ref,
             source=RevisionSource.MIGRATED,
             created_at=_format_timestamp(self.clock()),
             content_sha256=calculate_content_sha256(content),
-            status="migrated",
+            status=ArtifactStatus.MIGRATED,
             metadata={"legacy_path": legacy_path},
             content=content,
         )
@@ -233,12 +235,20 @@ class ArtifactMigrationService:
             return
 
         approval = ApprovalPointer(
+            topic_id=topic,
             artifact_ref=artifact_ref,
-            approved_target_kind=ApprovalTargetKind.REVISION,
-            approved_target_id=revision_id,
+            approved_revision_id=revision_id,
+            approved_content_sha256=self.revision_store.load_revision(
+                topic,
+                artifact_ref,
+                revision_id,
+            ).content_sha256,
             approved_at=_format_timestamp(self.clock()),
-            approved_by="migration",
-            comment="Migrated from legacy selected artifact",
+            approval_source=ApprovalSource.MIGRATION,
+            metadata={
+                "approved_by": "migration",
+                "comment": "Migrated from legacy selected artifact",
+            },
         )
         self.approval_store.save_approval(topic, approval)
         result.created_approvals.append(revision_id)
