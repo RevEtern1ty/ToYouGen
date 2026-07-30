@@ -65,5 +65,11 @@ def test_approval_service_points_to_current_draft(tmp_path):
         draft_store,
     ).approve_current_draft("demo", ref)
 
-    assert approval.approved_target_kind == ApprovalTargetKind.DRAFT
-    assert approval.approved_target_id == DRAFT_CURRENT_ID
+    assert approval.approved_target_kind == ApprovalTargetKind.REVISION
+    assert approval.approved_target_id != DRAFT_CURRENT_ID
+    approved = revision_store.load_revision(
+        "demo",
+        ref,
+        approval.approved_revision_id,
+    )
+    assert approved.content == {"title": "Manual edit"}

@@ -27,7 +27,7 @@ def test_migration_creates_initial_revisions_and_approval_pointers(tmp_path):
 
     assert set(result.created_revisions) == {
         "rev_migrated_outline",
-        "rev_migrated_scenes",
+        "rev_migrated_scene_plan",
         "rev_migrated_scene_script_scene_001",
         "rev_migrated_final_script",
     }

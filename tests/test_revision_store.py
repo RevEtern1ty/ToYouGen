@@ -39,10 +39,10 @@ def test_revision_service_persists_immutable_revision(tmp_path):
         / "text_factory"
         / "artifacts"
         / "outline"
-        / "revisions"
-        / "rev_001"
-        / "artifact.json"
-    )
+            / "revisions"
+            / "rev_001"
+            / "revision.json"
+        )
     assert path.is_file()
     assert revision.content_sha256 == calculate_content_sha256(content)
     assert store.load_revision("demo", ref, "rev_001").content == content
