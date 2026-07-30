@@ -112,6 +112,70 @@ def test_default_text_pipeline_succeeds_at_mvp_boundary(tmp_path, monkeypatch):
     assert {revision.provider for revision in revisions} == {"mock"}
     assert all(revision.model for revision in revisions)
 
+    prompt_generated_revisions = [
+        revision
+        for revision in revisions
+        if revision.artifact_ref.kind != ArtifactKind.FINAL_SCRIPT
+    ]
+    assert all(
+        revision.prompt_revision_id
+        for revision in prompt_generated_revisions
+    )
+    assert {
+        revision.prompt_revision_id
+        for revision in prompt_generated_revisions
+    } == {
+        "default_outline_v1",
+        "default_scene_plan_v1",
+        "default_scene_script_v1",
+    }
+    rendered_records = [
+        json.loads(path.read_text(encoding="utf-8"))
+        for path in (
+            output_root
+            / "demo"
+            / "text_factory"
+            / "prompts"
+            / "rendered"
+            / generation_run_id
+        ).glob("*/*/rendered_prompt.json")
+    ]
+    assert len(rendered_records) == len(scenes) + 2
+    assert {
+        rendered["prompt_revision_id"]
+        for rendered in rendered_records
+    } == {
+        "default_outline_v1",
+        "default_scene_plan_v1",
+        "default_scene_script_v1",
+    }
+    assert {
+        rendered["generation_run_id"]
+        for rendered in rendered_records
+    } == {generation_run_id}
+    assert {rendered["provider"] for rendered in rendered_records} == {
+        "mock"
+    }
+    assert all(rendered["model"] for rendered in rendered_records)
+    for rendered in rendered_records:
+        render_dir = (
+            output_root
+            / "demo"
+            / "text_factory"
+            / "prompts"
+            / "rendered"
+            / generation_run_id
+            / rendered["stage"]
+            / rendered["rendered_prompt_id"]
+        )
+        assert (render_dir / "combined.txt").read_text(
+            encoding="utf-8"
+        ) == (
+            rendered["system_text"].rstrip()
+            + "\n\n"
+            + rendered["user_text"].rstrip()
+        )
+
     outline_revision = revision_store.list_revisions(
         "demo",
         ArtifactRef(ArtifactKind.OUTLINE),
