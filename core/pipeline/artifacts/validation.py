@@ -350,18 +350,24 @@ def _validate_scene_scripts_artifact(path: Path) -> None:
 
 
 def _validate_selected_outline(path: Path) -> None:
+    if path.name == "outline_selected.json":
+        return
     selected_path = _selected_path(path, "outline_selected.json")
     _validate_outline_artifact(selected_path)
     _require_matching_json(path, selected_path, "outline")
 
 
 def _validate_selected_scenes(path: Path) -> None:
+    if path.name == "scenes_selected.json":
+        return
     selected_path = _selected_path(path, "scenes_selected.json")
     _validate_scenes_artifact(selected_path)
     _require_matching_json(path, selected_path, "scenes")
 
 
 def _validate_selected_scene_scripts(path: Path) -> None:
+    if path.name == "scene_scripts_selected.json":
+        return
     selected_path = _selected_path(path, "scene_scripts_selected.json")
     _validate_scene_scripts_artifact(selected_path)
     _require_matching_json(path, selected_path, "scene scripts")

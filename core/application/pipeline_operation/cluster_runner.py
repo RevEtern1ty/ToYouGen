@@ -36,6 +36,7 @@ def run_cluster(
     fail_fast: bool | None = None,
     dry_run: bool = False,
     resume_from: str | None = None,
+    until_step: str | None = None,
 ) -> ClusterRunResult:
     topics = list_topics()
     cluster_topics = sorted(
@@ -60,6 +61,7 @@ def run_cluster(
                 fail_fast=fail_fast,
                 dry_run=dry_run,
                 resume_from=resume_from,
+                until_step=until_step,
             )
         except StepTimeout as exc:
             results.append(

@@ -5,6 +5,12 @@ import pytest
 import core.production.content.generate_outline as generate_outline
 import core.production.content.generate_scenes as generate_scenes
 import core.production.content.text_generation.artifact_store as artifact_store
+from core.application.artifacts.approval_service import ApprovalService
+from core.application.artifacts.revision_service import ArtifactRevisionService
+from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
+from core.infrastructure.storage.approval_store import ApprovalStore
+from core.infrastructure.storage.draft_store import DraftStore
+from core.infrastructure.storage.revision_store import RevisionStore
 from core.pipeline.artifacts import OUTLINE_PATH, SCENES_PATH, SCENE_SCRIPTS_PATH
 from core.pipeline.artifacts.validation import validate_artifact
 from exceptions.validation import ValidationError
@@ -66,6 +72,21 @@ def test_generate_scenes_reads_selected_outline(tmp_path, monkeypatch):
     selected_outline = _outline()
     selected_outline["title"] = "Selected title"
     artifact_store.save_selected_outline("demo", selected_outline)
+    revisions = RevisionStore(output_root)
+    outline_revision = ArtifactRevisionService(revisions).create_revision(
+        "demo",
+        ArtifactRef(ArtifactKind.OUTLINE),
+        selected_outline,
+    )
+    ApprovalService(
+        ApprovalStore(output_root),
+        revisions,
+        DraftStore(output_root),
+    ).approve_revision(
+        "demo",
+        ArtifactRef(ArtifactKind.OUTLINE),
+        outline_revision.revision_id,
+    )
     top_level_outline = _outline()
     top_level_outline["title"] = "Stale mirror title"
     outline_path = output_root / "demo" / "outline.json"
@@ -95,10 +116,10 @@ def test_generate_scenes_reads_selected_outline(tmp_path, monkeypatch):
     )
 
     assert captured["outline"]["title"] == "Selected title"
-    assert json.loads(
-        (output_root / "demo" / "scenes.json").read_text(encoding="utf-8")
-    ) == artifact_store.load_selected_scene_plan("demo")
-    assert result["scenes_path"] == str(output_root / "demo" / "scenes.json")
+    assert captured["outline"]["title"] != "Stale mirror title"
+    assert result["scenes_path"] == str(
+        output_root / "demo" / "text_generation" / "scenes_selected.json"
+    )
 
 
 def _write_json(path, payload):

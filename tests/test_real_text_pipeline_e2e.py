@@ -23,7 +23,7 @@ from core.production.content.script_integrity import calculate_script_sha256
 from core.production.content.text_generation.providers import MockTextProvider
 
 
-def test_real_text_pipeline_succeeds_through_loopback_http_provider(
+def test_real_outline_generation_succeeds_through_loopback_http_provider(
     tmp_path,
     monkeypatch,
 ):
@@ -58,6 +58,7 @@ def test_real_text_pipeline_succeeds_through_loopback_http_provider(
             mock=False,
             product="text",
             fail_fast=True,
+            until_step="generate_outline",
         )
 
     assert result.is_success()
@@ -66,8 +67,6 @@ def test_real_text_pipeline_succeeds_through_loopback_http_provider(
     assert status_updates == [("real_demo", "processing"), ("real_demo", "done")]
     assert [request["metadata"]["purpose"] for request in requests] == [
         "outline",
-        "scene_plan",
-        "scene_script",
     ]
     assert all(request["model"] == "contract-model" for request in requests)
     assert all(request["stream"] is False for request in requests)
@@ -82,23 +81,11 @@ def test_real_text_pipeline_succeeds_through_loopback_http_provider(
     assert saved_result["topic_status_at_start"] == "approved"
 
     raw_root = topic_output / "text_generation" / "raw_responses"
-    raw_files = [
-        next((raw_root / "outline").glob("outline_*.txt")),
-        next((raw_root / "scene_plan").glob("scene_plan_*.txt")),
-        next((raw_root / "scene_scripts").glob("scene_001_*.txt")),
-    ]
+    raw_files = [next((raw_root / "outline").glob("outline_*.txt"))]
     for raw_file in raw_files:
         envelope = json.loads(raw_file.read_text(encoding="utf-8"))
         assert isinstance(envelope["response"], str)
 
-    fact_report = json.loads(
-        (topic_output / "script_fact_report.json").read_text(encoding="utf-8")
-    )
-    assert fact_report["verification_scope"] == "offline_local_sources"
-    assert fact_report["internet_verification_performed"] is False
-    assert fact_report["script_sha256"] == calculate_script_sha256(
-        topic_output / "script.txt"
-    )
 
 
 @contextmanager

@@ -18,8 +18,8 @@ from core.domain.artifacts.revision import (
 )
 from core.infrastructure.storage.approval_store import ApprovalStore
 from core.infrastructure.storage.atomic import (
+    atomic_write_bytes,
     atomic_write_json,
-    atomic_write_text,
 )
 from core.infrastructure.storage.draft_store import DraftStore
 from core.infrastructure.storage.paths import DATA_DIR, OUTPUT_DIR, ensure_within_root
@@ -171,7 +171,7 @@ class QualityActionService:
             quality_root / f"{_sha256_text(text)[:24]}.txt",
             quality_root,
         )
-        atomic_write_text(script_path, text)
+        atomic_write_bytes(script_path, text.encode("utf-8"))
 
         content_sha256 = calculate_content_sha256(content)
         script_sha256 = _sha256_text(text)
