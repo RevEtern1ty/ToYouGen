@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+import hashlib
+import json
+
+from core.domain.prompts.template import PromptStage
+from core.infrastructure.storage.paths import OUTPUT_DIR
 from core.production.content.text_generation.artifact_store import (
     save_outline_candidate,
     save_prompt,
@@ -53,11 +58,17 @@ class StructuredTextGenerationService:
         mock: bool = False,
         config: object | None = None,
         provider: TextGenerationProvider | None = None,
+        output_dir=None,
     ) -> None:
         self.mock = mock
         self.config = config
         self.mock_engine = MockStructuredTextGenerationEngine()
         self.provider = provider or self._create_provider()
+        self.output_dir = output_dir or OUTPUT_DIR
+        from core.infrastructure.storage.prompt_store import PromptTemplateStore
+
+        self.prompt_store = PromptTemplateStore(self.output_dir)
+        self.last_prompt_traces: dict[str, dict] = {}
 
     def generate_outline(
         self,
@@ -66,11 +77,23 @@ class StructuredTextGenerationService:
         context_text: str,
         facts_text: str,
     ) -> dict:
-        prompt = build_outline_prompt(
+        default_prompt = build_outline_prompt(
             topic=topic,
             context_text=context_text,
             facts_text=facts_text,
             config=self.config,
+        )
+        prompt = self._resolve_prompt(
+            topic,
+            PromptStage.OUTLINE,
+            {
+                "topic": topic,
+                "context_text": context_text,
+                "facts_text": facts_text,
+                "config": _config_mapping(self.config),
+            },
+            default_prompt,
+            trace_key="outline",
         )
         save_prompt(topic, "outline", prompt)
 
@@ -109,12 +132,25 @@ class StructuredTextGenerationService:
         context_text: str,
         facts_text: str,
     ) -> dict:
-        prompt = build_scene_plan_prompt(
+        default_prompt = build_scene_plan_prompt(
             topic=topic,
             outline_json=outline_json,
             context_text=context_text,
             facts_text=facts_text,
             config=self.config,
+        )
+        prompt = self._resolve_prompt(
+            topic,
+            PromptStage.SCENES,
+            {
+                "topic": topic,
+                "outline": outline_json,
+                "context_text": context_text,
+                "facts_text": facts_text,
+                "config": _config_mapping(self.config),
+            },
+            default_prompt,
+            trace_key="scene_plan",
         )
         save_prompt(topic, "scene_plan", prompt)
 
@@ -206,12 +242,26 @@ class StructuredTextGenerationService:
         scene_scripts = []
         for scene in scenes.scenes:
             scene_json = scene.to_dict()
-            prompt = build_scene_script_prompt(
+            default_prompt = build_scene_script_prompt(
                 topic=topic,
                 scene=scene_json,
                 outline_json=outline_json,
                 facts_text=facts_text,
                 config=self.config,
+            )
+            trace_key = f"scene_script:{scene.id}"
+            prompt = self._resolve_prompt(
+                topic,
+                PromptStage.SCENE_SCRIPT,
+                {
+                    "topic": topic,
+                    "outline": outline_json,
+                    "scene": scene_json,
+                    "facts_text": facts_text,
+                    "config": _config_mapping(self.config),
+                },
+                default_prompt,
+                trace_key=trace_key,
             )
             save_prompt(topic, f"scene_script_{scene.id}", prompt)
 
@@ -256,6 +306,50 @@ class StructuredTextGenerationService:
         data = document.to_dict()
         save_selected_scene_scripts(topic, data)
         return data
+
+    def prompt_trace(self, key: str) -> dict:
+        return dict(self.last_prompt_traces.get(key, {}))
+
+    def _resolve_prompt(
+        self,
+        topic: str,
+        stage: PromptStage,
+        variables: dict,
+        default_prompt: str,
+        *,
+        trace_key: str,
+    ) -> str:
+        pointer = self.prompt_store.current_pointer_path(topic, stage)
+        if pointer.is_file():
+            from core.application.prompts.prompt_render_service import PromptRenderService
+
+            rendered = PromptRenderService(self.prompt_store).render(
+                topic,
+                stage,
+                variables,
+            )
+            prompt = rendered.combined_text
+            trace = {
+                "prompt_revision_id": rendered.template_revision_id,
+                "render_id": rendered.render_id,
+                "prompt_source": "active_template",
+            }
+        else:
+            prompt = default_prompt
+            trace = {
+                "prompt_revision_id": None,
+                "render_id": None,
+                "prompt_source": "built_in_default",
+            }
+        trace.update(
+            {
+                "provider": _provider_name(self.provider),
+                "model": getattr(self.provider, "model", None),
+                "configuration_sha256": _configuration_sha256(self.config),
+            }
+        )
+        self.last_prompt_traces[trace_key] = trace
+        return prompt
 
     def _generate(
         self,
@@ -347,3 +441,40 @@ def _validate_scene_plan_contract(
 ) -> None:
     validate_outline(outline, expected_topic=expected_topic)
     validate_scenes_against_outline(scenes, outline)
+
+
+def _provider_name(provider: TextGenerationProvider) -> str:
+    name = provider.__class__.__name__
+    return {
+        "MockTextProvider": "mock",
+        "LocalHttpTextProvider": "local_http",
+    }.get(name, name)
+
+
+def _configuration_sha256(config: object | None) -> str:
+    payload = json.dumps(
+        _config_mapping(config),
+        ensure_ascii=False,
+        sort_keys=True,
+        default=str,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _config_mapping(config: object | None):
+    if config is None:
+        return {}
+    if isinstance(config, dict):
+        return config
+    if hasattr(config, "model_dump"):
+        return config.model_dump(mode="json")
+    if hasattr(config, "dict"):
+        return config.dict()
+    if hasattr(config, "__dict__"):
+        return {
+            key: value
+            for key, value in vars(config).items()
+            if not key.startswith("_")
+        }
+    return {"value": str(config)}

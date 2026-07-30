@@ -24,16 +24,23 @@ class GeneratedArtifactRecorder:
         content: Any,
         *,
         legacy_path: str,
+        prompt_revision_id: str | None = None,
+        generation_run_id: str | None = None,
         provider: str | None = None,
         model: str | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> ArtifactRevision:
+        revision_metadata = {"legacy_path": legacy_path}
+        revision_metadata.update(metadata or {})
         return self.revision_service.create_revision(
             topic,
             artifact_ref,
             content,
             source=RevisionSource.GENERATED,
+            prompt_revision_id=prompt_revision_id,
+            generation_run_id=generation_run_id,
             provider=provider,
             model=model,
             status="generated",
-            metadata={"legacy_path": legacy_path},
+            metadata=revision_metadata,
         )

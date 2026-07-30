@@ -36,6 +36,7 @@ class PromptRenderService:
             raise TypeError("variables must be a mapping")
 
         template = self.store.load_current_revision(topic, stage)
+        _validate_variable_types(template.variables_schema, variables)
         rendered_system = _render_text(template.system_template, variables)
         rendered_user = _render_text(template.user_template, variables)
         combined_text = _combine_prompt(rendered_system, rendered_user)
@@ -70,6 +71,36 @@ def _resolve_variable(name: str, variables: Mapping[str, Any]) -> Any:
             raise ValidationError(f"Missing prompt variable: {name}")
         current = current[part]
     return current
+
+
+def _validate_variable_types(
+    schema: Mapping[str, Any],
+    variables: Mapping[str, Any],
+) -> None:
+    for name, rule in schema.items():
+        if not isinstance(rule, Mapping):
+            continue
+        required = bool(rule.get("required", False))
+        if name not in variables:
+            if required:
+                raise ValidationError(f"Missing required prompt variable: {name}")
+            continue
+        expected = rule.get("type")
+        expected_type = {
+            "string": str,
+            "object": Mapping,
+            "array": (list, tuple),
+            "number": (int, float),
+            "integer": int,
+            "boolean": bool,
+        }.get(expected)
+        if expected_type is not None and not isinstance(
+            variables[name],
+            expected_type,
+        ):
+            raise ValidationError(
+                f"Prompt variable {name} must have type {expected}"
+            )
 
 
 def _combine_prompt(system_text: str, user_text: str) -> str:

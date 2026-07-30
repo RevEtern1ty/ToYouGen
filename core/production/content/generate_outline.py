@@ -43,11 +43,20 @@ def run(
     )
 
     outline = load_selected_outline(topic)
+    trace = getattr(service, "prompt_trace", lambda _key: {})("outline")
     revision = GeneratedArtifactRecorder(OUTPUT_DIR).record_generated(
         topic,
         ArtifactRef(ArtifactKind.OUTLINE),
         outline,
         legacy_path="text_generation/outline_selected.json",
+        prompt_revision_id=trace.get("prompt_revision_id"),
+        provider=trace.get("provider"),
+        model=trace.get("model"),
+        metadata={
+            "render_id": trace.get("render_id"),
+            "prompt_source": trace.get("prompt_source"),
+            "configuration_sha256": trace.get("configuration_sha256"),
+        },
     )
     outline_path = get_text_generation_dir(topic) / "outline_selected.json"
     log(f"[TEXT] Outline generated | Path={outline_path}")

@@ -55,11 +55,20 @@ def run(
     )
 
     scenes = load_selected_scene_plan(topic)
+    trace = getattr(service, "prompt_trace", lambda _key: {})("scene_plan")
     revision = GeneratedArtifactRecorder(OUTPUT_DIR).record_generated(
         topic,
         ArtifactRef(ArtifactKind.SCENES),
         scenes,
         legacy_path="text_generation/scenes_selected.json",
+        prompt_revision_id=trace.get("prompt_revision_id"),
+        provider=trace.get("provider"),
+        model=trace.get("model"),
+        metadata={
+            "render_id": trace.get("render_id"),
+            "prompt_source": trace.get("prompt_source"),
+            "configuration_sha256": trace.get("configuration_sha256"),
+        },
     )
     scenes_path = get_text_generation_dir(topic) / "scenes_selected.json"
     log(f"[TEXT] Scenes generated | Path={scenes_path}")

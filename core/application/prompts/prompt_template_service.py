@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime, timezone
+from difflib import unified_diff
+import re
 from typing import Any
 from uuid import uuid4
 
@@ -34,6 +36,7 @@ class PromptTemplateService:
         user_template: str,
         variables_schema: dict[str, Any] | None = None,
         metadata: dict[str, Any] | None = None,
+        activate: bool = True,
     ) -> PromptTemplateRevision:
         created_at = _format_timestamp(self.clock())
         revision = PromptTemplateRevision(
@@ -51,11 +54,22 @@ class PromptTemplateService:
             metadata=metadata or {},
         )
         self.store.save_revision(topic, revision)
+        if activate:
+            self.activate_template(topic, revision.stage, revision.revision_id)
+        return revision
+
+    def activate_template(
+        self,
+        topic: str,
+        stage: PromptStage,
+        revision_id: str,
+    ) -> PromptTemplateRevision:
+        revision = self.store.load_revision(topic, stage, revision_id)
         self.store.save_current_pointer(
             topic,
             revision.stage,
             revision.revision_id,
-            updated_at=created_at,
+            updated_at=_format_timestamp(self.clock()),
         )
         return revision
 
@@ -79,14 +93,70 @@ class PromptTemplateService:
         stage: PromptStage,
         revision_id: str,
     ) -> PromptTemplateRevision:
-        revision = self.store.load_revision(topic, stage, revision_id)
-        self.store.save_current_pointer(
-            topic,
-            stage,
-            revision_id,
-            updated_at=_format_timestamp(self.clock()),
+        return self.activate_template(topic, stage, revision_id)
+
+    def validate_template(
+        self,
+        topic: str,
+        stage: PromptStage,
+        revision_id: str | None = None,
+    ) -> dict[str, Any]:
+        revision = (
+            self.store.load_revision(topic, stage, revision_id)
+            if revision_id
+            else self.get_current_template(topic, stage)
         )
-        return revision
+        variables = sorted(
+            set(_template_variables(revision.system_template))
+            | set(_template_variables(revision.user_template))
+        )
+        declared = sorted(revision.variables_schema)
+        undeclared = sorted(set(variables) - set(declared))
+        unused = sorted(set(declared) - set(variables))
+        return {
+            "valid": not undeclared,
+            "revision_id": revision.revision_id,
+            "stage": revision.stage.value,
+            "variables": variables,
+            "undeclared_variables": undeclared,
+            "unused_variables": unused,
+        }
+
+    def diff_templates(
+        self,
+        topic: str,
+        stage: PromptStage,
+        from_revision_id: str,
+        to_revision_id: str,
+    ) -> dict[str, Any]:
+        before = self.store.load_revision(topic, stage, from_revision_id)
+        after = self.store.load_revision(topic, stage, to_revision_id)
+        before_text = _combined_template(before)
+        after_text = _combined_template(after)
+        return {
+            "stage": PromptStage(stage).value,
+            "from_revision_id": before.revision_id,
+            "to_revision_id": after.revision_id,
+            "changed": before.content_sha256 != after.content_sha256,
+            "diff": "".join(
+                unified_diff(
+                    before_text.splitlines(keepends=True),
+                    after_text.splitlines(keepends=True),
+                    fromfile=before.revision_id,
+                    tofile=after.revision_id,
+                )
+            ),
+        }
+
+    def reset_template(self, topic: str, stage: PromptStage) -> dict[str, Any]:
+        pointer = self.store.current_pointer_path(topic, stage)
+        if pointer.exists():
+            pointer.unlink()
+        return {
+            "topic": topic,
+            "stage": PromptStage(stage).value,
+            "active_source": "built_in_default",
+        }
 
 
 def _utc_now() -> datetime:
@@ -103,3 +173,17 @@ def _format_timestamp(value: datetime) -> str:
 def _new_prompt_revision_id(created_at: str) -> str:
     timestamp = created_at.replace("-", "").replace(":", "").replace("+", "")
     return f"pr_{timestamp}_{uuid4().hex[:8]}"
+
+
+_VARIABLE_RE = re.compile(r"{{\s*([A-Za-z_][A-Za-z0-9_.-]*)\s*}}")
+
+
+def _template_variables(template: str) -> list[str]:
+    return [match.group(1).split(".", 1)[0] for match in _VARIABLE_RE.finditer(template)]
+
+
+def _combined_template(revision: PromptTemplateRevision) -> str:
+    return (
+        f"[SYSTEM]\n{revision.system_template.rstrip()}\n\n"
+        f"[USER]\n{revision.user_template.rstrip()}\n"
+    )

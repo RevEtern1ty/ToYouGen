@@ -69,11 +69,22 @@ def run(
     for scene in scene_scripts.get("scenes", []):
         scene_id = str(scene.get("id") or "").strip()
         if scene_id:
+            trace = getattr(service, "prompt_trace", lambda _key: {})(
+                f"scene_script:{scene_id}"
+            )
             recorder.record_generated(
                 topic,
                 ArtifactRef(ArtifactKind.SCENE_SCRIPT, item_id=scene_id),
                 scene,
                 legacy_path=f"text_generation/scene_scripts_selected.json:{scene_id}",
+                prompt_revision_id=trace.get("prompt_revision_id"),
+                provider=trace.get("provider"),
+                model=trace.get("model"),
+                metadata={
+                    "render_id": trace.get("render_id"),
+                    "prompt_source": trace.get("prompt_source"),
+                    "configuration_sha256": trace.get("configuration_sha256"),
+                },
             )
     log(f"[TEXT] Scene scripts generated | Path={scene_scripts_path}")
 
