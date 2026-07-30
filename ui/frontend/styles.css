@@ -67,6 +67,9 @@ h3 { font-size: 15px; }
 .project-controls select { min-width: 220px; flex: 1; }
 .new-project { grid-column: 1 / -1; color: var(--muted); }
 .new-project summary, .advanced-band > summary { cursor: pointer; font-weight: 650; color: var(--ink); }
+.report-details { margin-top: 14px; }
+.report-details > summary { cursor: pointer; font-weight: 650; color: var(--muted); }
+.report-details[open] > summary { margin-bottom: 10px; }
 .inline-form { margin-top: 12px; padding: 14px; background: var(--surface-soft); }
 
 .workflow-nav {

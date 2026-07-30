@@ -377,6 +377,8 @@ def test_frontend_uses_editor_service_routes():
     assert "/regenerate" in source
     assert "Regenerate is available for scenes and scene_script." in source
     assert "artifact_ref: { kind: artifactKindSelect.value" in source
+    assert '<details class="report-details">' in html
+    assert '<summary>Report details</summary>' in html
 
 
 class _FakeHandler:
