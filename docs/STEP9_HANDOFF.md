@@ -354,7 +354,7 @@ python -m compileall -q core ui
 Result:
 
 ```text
-462 passed in 22.43s
+462 passed in 22.51s
 ```
 
 The targeted browser/export and UI contract set also passed:
@@ -385,12 +385,13 @@ roots no longer exist and the registry content was restored.
 The local registry still contains pre-existing `text_mvp` and `123` entries
 whose project data directories are absent in this worktree. The final UI marks
 these entries with `Project data directory is missing.`, disables Open, and
-leaves exact-confirm Delete available. They were not removed because they are
-user/runtime state outside the disposable test scope.
+leaves exact-confirm Delete available. An incomplete remembered project is not
+auto-opened; its stale localStorage selection is cleared. The entries were not
+removed because they are user/runtime state outside the disposable test scope.
 
 ## Commit History
 
-The Step 9 implementation commits before this handoff document, in order, are:
+The Step 9 commits covered by this handoff, in order, are:
 
 ```text
 e799373 feat(workspace): add direct project and prompt services
@@ -404,6 +405,8 @@ dfd07d7 test(mvp): cover complete browser export workflow
 f2e4c57 fix(export): expose audio readiness details
 3afe4bc fix(export): bind readiness to approved artifacts
 cad9705 fix(ui): flag incomplete registry projects
+82a17cf docs(mvp): add Step 9 implementation handoff
+686a556 fix(ui): skip incomplete remembered projects
 ```
 
 ## Files Changed
@@ -462,7 +465,7 @@ The next product increment should consume this branch as a stable browser and
 export foundation rather than rebuilding its services. The most useful next
 work is a controlled release-integration pass:
 
-1. review the eleven Step 9 implementation commits;
+1. review the Step 9 commits;
 2. run the full suite from a clean checkout;
 3. perform one real-provider text workflow with non-secret local configuration;
 4. inspect the resulting package in DaVinci Resolve;
