@@ -90,7 +90,7 @@ def test_desktop_doctor_command_matches_cli_contract():
     assert desktop_commands.environment_doctor().args[-1] == "doctor"
 
 
-def test_frontend_does_not_embed_delete_step_contract():
+def test_frontend_is_a_typed_workspace_not_a_cli_command_form():
     source = Path("ui/frontend/app.js").read_text(encoding="utf-8")
     html = Path("ui/frontend/index.html").read_text(encoding="utf-8")
 
@@ -98,7 +98,8 @@ def test_frontend_does_not_embed_delete_step_contract():
     assert "const deleteSteps = [" not in source
     assert '<option value="video">' not in html
     assert '<option value="etsy">' not in html
-    assert 'action: "delete_explicit"' in source
-    assert 'target: "topic"' in source
-    assert "yes: true" in source
-    assert "Validate Config is not available" not in source
+    assert "/api/command" not in source
+    assert "subprocess" not in source
+    assert 'topicPath(state.topicId, "/outline/draft")' in source
+    assert 'topicPath(state.topicId, "/final-script/draft")' in source
+    assert "project-dialog" in html
