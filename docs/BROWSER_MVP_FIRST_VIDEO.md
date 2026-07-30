@@ -183,10 +183,11 @@ Readiness has three aggregate states:
 - `READY`: all checks pass.
 
 The two required checks are an approved final script and absence of recognized
-placeholder markers. Validation, fact-check, audio, per-scene visual coverage,
-timed subtitles, title, description, tags, thumbnail, and local sources are
-reported separately. Quality reports only pass when they match the currently
-approved final-script revision and are not stale.
+placeholder markers. Validation, fact-check, audio attachment, audio
+readability, known audio duration, per-scene visual coverage, timed subtitles,
+title, description, tags, thumbnail, and local sources are reported separately.
+Quality reports only pass when they match the currently approved final-script
+revision and are not stale.
 
 An export can still be created with warnings so an editor can receive a useful
 package before every production asset exists. The manifest preserves the exact

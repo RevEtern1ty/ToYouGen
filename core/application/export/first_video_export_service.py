@@ -590,6 +590,11 @@ def _readiness_checks(
     validation = workspace["validation_summary"]
     fact = workspace["fact_check_summary"]
     assets = listing["assets"]
+    audio_assets = [
+        asset
+        for asset in assets
+        if asset["kind"] in {"scene_audio", "final_voiceover"}
+    ]
     scenes = workspace["scenes"]["scenes"]
     visuals = {
         asset.get("scene_id")
@@ -618,10 +623,20 @@ def _readiness_checks(
             "audio.attached",
             "Audio",
             "Voiceover or scene audio attached",
-            any(
-                asset["kind"] in {"scene_audio", "final_voiceover"}
-                for asset in assets
-            ),
+            bool(audio_assets),
+        ),
+        _check(
+            "audio.readable",
+            "Audio",
+            "Attached audio is readable",
+            bool(audio_assets)
+            and all(asset.get("readable") is True for asset in audio_assets),
+        ),
+        _check(
+            "audio.duration",
+            "Audio",
+            "Audio duration is available",
+            any(_positive_duration(asset) for asset in audio_assets),
         ),
         _check(
             "visuals.coverage",
@@ -668,6 +683,18 @@ def _readiness_checks(
         ),
     ]
     return checks
+
+
+def _positive_duration(asset: dict[str, Any]) -> bool:
+    media = asset.get("media")
+    if not isinstance(media, dict):
+        return False
+    duration = media.get("duration_sec")
+    return (
+        not isinstance(duration, bool)
+        and isinstance(duration, (int, float))
+        and duration > 0
+    )
 
 
 def _check(

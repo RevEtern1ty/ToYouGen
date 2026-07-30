@@ -510,6 +510,11 @@ def test_complete_browser_backend_first_video_workflow(
     assert status == 200
     assert readiness["status"] in {"READY", "READY_WITH_WARNINGS"}
     assert not readiness["missing_required"]
+    readiness_by_key = {
+        check["key"]: check["status"] for check in readiness["checks"]
+    }
+    assert readiness_by_key["audio.readable"] == "READY"
+    assert readiness_by_key["audio.duration"] == "READY"
 
     status, exported = _http_json(
         base_url,

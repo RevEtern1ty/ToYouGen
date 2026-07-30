@@ -763,6 +763,10 @@ export function renderExport(data, sceneList) {
 
 function renderAsset(asset, topicId) {
   const image = ["scene_image", "thumbnail"].includes(asset.kind);
+  const duration = Number(asset.media?.duration_sec);
+  const mediaStatus = Number.isFinite(duration) && duration > 0
+    ? `Readable / ${formatDuration(duration)}`
+    : asset.readable ? "Readable" : "Unreadable";
   return `
     <div class="asset-item">
       <div class="asset-preview">
@@ -772,6 +776,7 @@ function renderAsset(asset, topicId) {
         <strong>${escapeHtml(asset.original_name)}</strong>
         <div class="muted">${escapeHtml(asset.kind)}${asset.scene_id ? ` / ${escapeHtml(asset.scene_id)}` : ""}</div>
         <div class="timestamp">${formatBytes(asset.size_bytes)} / ${shortHash(asset.content_sha256)}</div>
+        <div class="timestamp">${escapeHtml(mediaStatus)}</div>
       </div>
       <button class="icon-button compact" type="button" data-action="delete-asset" data-asset-id="${escapeHtml(asset.asset_id)}" title="Delete asset">&times;</button>
     </div>`;
