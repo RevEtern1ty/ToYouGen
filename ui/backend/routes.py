@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse
@@ -28,10 +29,20 @@ STATIC_FILES = {
     "/frontend/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/frontend/app.js": ("app.js", "application/javascript; charset=utf-8"),
 }
+_WORKSPACE_API: WorkspaceApi | None = None
+_WORKSPACE_API_LOCK = threading.Lock()
+
+
+def get_default_workspace_api() -> WorkspaceApi:
+    global _WORKSPACE_API
+    with _WORKSPACE_API_LOCK:
+        if _WORKSPACE_API is None:
+            _WORKSPACE_API = WorkspaceApi()
+        return _WORKSPACE_API
 
 
 class UIHandler(BaseHTTPRequestHandler):
-    workspace_api_factory = WorkspaceApi
+    workspace_api_factory = staticmethod(get_default_workspace_api)
 
     def do_GET(self) -> None:
         path = urlparse(self.path).path

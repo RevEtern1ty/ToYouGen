@@ -11,6 +11,7 @@ from core.application.workspace import (
     ArtifactCompareService,
     TopicWorkspaceService,
 )
+from core.application.jobs import GenerationJobApplication
 from core.application.workspace.artifact_editor import artifact_ref_from_api
 from core.application.workspace.dtos import (
     ApprovalRequest,
@@ -49,6 +50,17 @@ def _route(method: str, pattern: str, action: str) -> _Route:
 
 
 ROUTES = (
+    _route("GET", r"/api/jobs", "jobs"),
+    _route(
+        "GET",
+        r"/api/jobs/(?P<job_id>[^/]+)",
+        "job",
+    ),
+    _route(
+        "POST",
+        r"/api/jobs/(?P<job_id>[^/]+)/cancel",
+        "job_cancel",
+    ),
     _route("GET", r"/api/topics/(?P<topic_id>[^/]+)/workspace", "workspace"),
     _route("GET", r"/api/topics/(?P<topic_id>[^/]+)/outline", "outline"),
     _route(
@@ -149,6 +161,38 @@ ROUTES = (
         r"(?P<kind>[^/]+)/(?P<artifact_id>[^/]+)/compare",
         "artifact_compare",
     ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/regenerate/outline",
+        "regenerate_outline",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/regenerate/scenes/"
+        r"(?P<scene_id>[^/]+)",
+        "regenerate_scene",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/regenerate/scene-scripts/"
+        r"(?P<scene_id>[^/]+)",
+        "regenerate_scene_script",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/assemble",
+        "assemble_job",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/validate",
+        "validate_job",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/fact-check",
+        "fact_check_job",
+    ),
 )
 
 
@@ -157,6 +201,7 @@ class WorkspaceApi:
         self,
         workspace_service: TopicWorkspaceService | None = None,
         compare_service: ArtifactCompareService | None = None,
+        job_application: GenerationJobApplication | None = None,
     ) -> None:
         self.workspace = workspace_service or TopicWorkspaceService()
         self.outlines = self.workspace.outline_editor
@@ -165,6 +210,10 @@ class WorkspaceApi:
         self.final_scripts = self.workspace.final_script_editor
         self.compare_service = compare_service or ArtifactCompareService(
             editor=self.workspace.editor
+        )
+        self.jobs = job_application or GenerationJobApplication(
+            data_dir=self.workspace.data_dir,
+            output_dir=self.workspace.output_dir,
         )
 
     def dispatch(
@@ -219,6 +268,26 @@ class WorkspaceApi:
         query: dict[str, list[str]],
         body_loader: Callable[[], dict[str, Any]],
     ) -> tuple[dict[str, Any], int]:
+        if action == "jobs":
+            _reject_unknown_query_fields(query, {"topic_id"})
+            topic_id = _optional_query_value(query, "topic_id")
+            return {
+                "jobs": [
+                    job.to_dict()
+                    for job in self.jobs.job_service.list_jobs(
+                        topic_id=topic_id
+                    )
+                ]
+            }, 200
+        if action == "job":
+            return self.jobs.job_service.get_job(
+                params["job_id"]
+            ).to_dict(), 200
+        if action == "job_cancel":
+            return self.jobs.job_service.request_cancellation(
+                params["job_id"]
+            ).to_dict(), 200
+
         topic_id = params["topic_id"]
         if action == "workspace":
             return self.workspace.get_workspace(topic_id).to_dict(), 200
@@ -450,6 +519,73 @@ class WorkspaceApi:
                 _single_query_value(query, "right_revision_id"),
             )
             return result.to_dict(), 200
+        if action == "regenerate_outline":
+            options = _generation_options(body_loader())
+            job = self.jobs.submit_regenerate_outline(
+                topic_id,
+                **options,
+            )
+            return job.to_dict(), 202
+        if action == "regenerate_scene":
+            options = _generation_options(body_loader())
+            job = self.jobs.submit_regenerate_scene(
+                topic_id,
+                params["scene_id"],
+                **options,
+            )
+            return job.to_dict(), 202
+        if action == "regenerate_scene_script":
+            options = _generation_options(body_loader())
+            job = self.jobs.submit_regenerate_scene_script(
+                topic_id,
+                params["scene_id"],
+                **options,
+            )
+            return job.to_dict(), 202
+        if action == "assemble_job":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"max_attempts"},
+                "assembly request",
+            )
+            job = self.jobs.submit_assembly(
+                topic_id,
+                max_attempts=_default_integer(
+                    data,
+                    "max_attempts",
+                    1,
+                    minimum=1,
+                    maximum=10,
+                ),
+            )
+            return job.to_dict(), 202
+        if action in {"validate_job", "fact_check_job"}:
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"artifact_kind", "artifact_id", "revision_id"},
+                "quality action request",
+            )
+            artifact_ref = artifact_ref_from_api(
+                _required_string(data, "artifact_kind"),
+                _required_string(data, "artifact_id"),
+            )
+            revision_id = _required_string(data, "revision_id")
+            job = (
+                self.jobs.submit_validation(
+                    topic_id,
+                    artifact_ref,
+                    revision_id,
+                )
+                if action == "validate_job"
+                else self.jobs.submit_fact_check(
+                    topic_id,
+                    artifact_ref,
+                    revision_id,
+                )
+            )
+            return job.to_dict(), 202
         raise ApiError("INTERNAL_ERROR", "Unknown API action", 500)
 
 
@@ -675,5 +811,81 @@ def _single_query_value(
     if values is None or len(values) != 1 or not values[0]:
         raise ValidationError(
             f"{field} must be provided exactly once"
+        )
+    return values[0]
+
+
+def _generation_options(data: dict[str, Any]) -> dict[str, Any]:
+    _reject_unknown_fields(
+        data,
+        {"prompt_revision_id", "mock", "max_attempts"},
+        "regeneration request",
+    )
+    return {
+        "prompt_revision_id": _optional_string(
+            data,
+            "prompt_revision_id",
+        ),
+        "mock": _default_bool(data, "mock", False),
+        "max_attempts": _default_integer(
+            data,
+            "max_attempts",
+            1,
+            minimum=1,
+            maximum=10,
+        ),
+    }
+
+
+def _default_bool(
+    data: Mapping[str, Any],
+    field: str,
+    default: bool,
+) -> bool:
+    value = data.get(field, default)
+    if not isinstance(value, bool):
+        raise ValidationError(f"{field} must be a boolean")
+    return value
+
+
+def _default_integer(
+    data: Mapping[str, Any],
+    field: str,
+    default: int,
+    *,
+    minimum: int,
+    maximum: int,
+) -> int:
+    value = data.get(field, default)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValidationError(f"{field} must be an integer")
+    if not minimum <= value <= maximum:
+        raise ValidationError(
+            f"{field} must be between {minimum} and {maximum}"
+        )
+    return value
+
+
+def _reject_unknown_query_fields(
+    query: Mapping[str, list[str]],
+    allowed: set[str],
+) -> None:
+    unknown = sorted(set(query) - allowed)
+    if unknown:
+        raise ValidationError(
+            f"unknown query parameters: {', '.join(unknown)}"
+        )
+
+
+def _optional_query_value(
+    query: Mapping[str, list[str]],
+    field: str,
+) -> str | None:
+    values = query.get(field)
+    if values is None:
+        return None
+    if len(values) != 1 or not values[0]:
+        raise ValidationError(
+            f"{field} must be provided at most once"
         )
     return values[0]

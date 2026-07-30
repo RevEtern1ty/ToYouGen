@@ -246,6 +246,64 @@ def build_parser() -> argparse.ArgumentParser:
     prompt_reset.add_argument("topic")
     _add_prompt_stage(prompt_reset)
 
+    regenerate_parser = sub.add_parser(
+        "regenerate",
+        help="Regenerate one versioned text artifact",
+    )
+    regenerate_sub = regenerate_parser.add_subparsers(
+        dest="regenerate_kind",
+        required=True,
+    )
+    regenerate_outline = regenerate_sub.add_parser("outline")
+    regenerate_outline.add_argument("topic")
+    _add_regeneration_options(regenerate_outline)
+    regenerate_scene = regenerate_sub.add_parser("scene")
+    regenerate_scene.add_argument("topic")
+    regenerate_scene.add_argument("--scene", required=True)
+    _add_regeneration_options(regenerate_scene)
+    regenerate_script = regenerate_sub.add_parser("scene-script")
+    regenerate_script.add_argument("topic")
+    regenerate_script.add_argument("--scene", required=True)
+    _add_regeneration_options(regenerate_script)
+
+    assemble_parser = sub.add_parser(
+        "assemble",
+        help="Assemble a new final-script revision",
+    )
+    assemble_parser.add_argument("topic")
+    assemble_parser.add_argument(
+        "--max-attempts",
+        type=_positive_int,
+        default=1,
+    )
+
+    validate_artifact_parser = sub.add_parser(
+        "validate-artifact",
+        help="Validate an exact artifact revision",
+    )
+    _add_quality_artifact_options(validate_artifact_parser)
+
+    fact_check_artifact_parser = sub.add_parser(
+        "fact-check-artifact",
+        help="Fact-check an exact artifact revision",
+    )
+    _add_quality_artifact_options(fact_check_artifact_parser)
+
+    jobs_parser = sub.add_parser(
+        "jobs",
+        help="Inspect or cancel persistent generation jobs",
+    )
+    jobs_sub = jobs_parser.add_subparsers(
+        dest="jobs_cmd",
+        required=True,
+    )
+    jobs_list = jobs_sub.add_parser("list")
+    jobs_list.add_argument("--topic")
+    jobs_status = jobs_sub.add_parser("status")
+    jobs_status.add_argument("job_id")
+    jobs_cancel = jobs_sub.add_parser("cancel")
+    jobs_cancel.add_argument("job_id")
+
     # INIT
     init_parser = sub.add_parser("init", help="Create new topic")
     init_parser.add_argument("topic")
@@ -301,3 +359,39 @@ def _add_prompt_scope(parser: argparse.ArgumentParser) -> None:
         choices=["topic", "global"],
         default="topic",
     )
+
+
+def _add_regeneration_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--prompt-revision")
+    parser.add_argument("--mock", action="store_true")
+    parser.add_argument(
+        "--max-attempts",
+        type=_positive_int,
+        default=1,
+    )
+
+
+def _positive_int(value: str) -> int:
+    parsed = int(value)
+    if parsed < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return parsed
+
+
+def _add_quality_artifact_options(
+    parser: argparse.ArgumentParser,
+) -> None:
+    parser.add_argument("topic")
+    parser.add_argument(
+        "--artifact-kind",
+        required=True,
+        choices=[
+            "outline",
+            "scene_plan",
+            "scene",
+            "scene_script",
+            "final_script",
+        ],
+    )
+    parser.add_argument("--artifact-id", required=True)
+    parser.add_argument("--revision", required=True)

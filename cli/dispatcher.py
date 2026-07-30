@@ -8,6 +8,15 @@ from cli.commands.list_commands import cmd_list
 from cli.commands.lock_commands import handle_lock, handle_locks, handle_unlock
 from cli.commands.queue_commands import handle_queue
 from cli.commands.prompt_commands import handle_prompt
+from cli.commands.regenerate_commands import (
+    handle_assemble,
+    handle_regenerate,
+)
+from cli.commands.quality_commands import (
+    handle_fact_check_artifact,
+    handle_validate_artifact,
+)
+from cli.commands.job_commands import handle_jobs
 from cli.commands.run_commands import handle_run
 from cli.commands.status_commands import cmd_status
 from cli.commands.topic_commands import handle_init, handle_set_status
@@ -70,6 +79,21 @@ def handle_command(args) -> int:
 
     if args.command == "prompt":
         return handle_prompt(args)
+
+    if args.command == "regenerate":
+        return handle_regenerate(args)
+
+    if args.command == "assemble":
+        return handle_assemble(args)
+
+    if args.command == "validate-artifact":
+        return handle_validate_artifact(args)
+
+    if args.command == "fact-check-artifact":
+        return handle_fact_check_artifact(args)
+
+    if args.command == "jobs":
+        return handle_jobs(args)
 
     if args.command == "run":
         return handle_run(args)
