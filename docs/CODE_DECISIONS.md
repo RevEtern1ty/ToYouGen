@@ -111,7 +111,14 @@ whether reports remain current.
 cancel request, timestamps, return code, and terminal status.
 
 **Why:** browser refresh and app restart must not erase operational history.
-Startup reconciliation marks abandoned running processes interrupted/lost.
+Startup reconciliation marks abandoned queued or running processes interrupted.
+
+**Contract:** a job moves through `queued`, `running`, and one of `succeeded`,
+`failed`, `timed_out`, `cancelled`, or `interrupted`; cancellation first records
+`cancel_requested`. Each ledger entry stores request/start/completion times,
+operation and target, current stage, retry count, structured error, result
+revision IDs, and stdout/stderr references. Older persisted `lost` entries are
+read as `interrupted`.
 
 **Owner:** `core/service/job_service.py` and the UI job runner.
 
@@ -178,4 +185,3 @@ alone cannot prove.
 
 **Owner:** `tests/`, with the mandatory flow in
 `tests/test_text_factory_mvp_e2e.py`.
-

@@ -30,7 +30,13 @@ def _wait_for_terminal_job(job_id: str):
     for _ in range(100):
         job = get_job(job_id)
         assert job is not None
-        if job.status in {"succeeded", "failed", "cancelled", "timed_out", "lost"}:
+        if job.status in {
+            "succeeded",
+            "failed",
+            "cancelled",
+            "timed_out",
+            "interrupted",
+        }:
             return job
         time.sleep(0.05)
     raise AssertionError(f"job did not finish: {job_id}")

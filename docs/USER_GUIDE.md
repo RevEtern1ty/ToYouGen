@@ -58,7 +58,7 @@ match the selected target. Quality never publishes `script.txt`.
 
 The Jobs view shows status, progress, logs, return code, cancellation request,
 and retry lineage. Browser refresh does not erase records. A process that was
-running when the app stopped is marked interrupted/lost on startup rather than
+running when the app stopped is marked interrupted on startup rather than
 reported as still running.
 
 ## Export
@@ -73,4 +73,3 @@ source revisions, current quality, and missing assets.
 Back up `data`, `output/<topic>/text_factory`, and `exports` before destructive
 maintenance. Revision, draft, approval, prompt, provenance, and job documents
 are ordinary local files and can be inspected without a database.
-

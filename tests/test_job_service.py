@@ -41,6 +41,38 @@ def test_job_service_records_finished_job(tmp_path, monkeypatch):
     assert listing["jobs"][0]["id"] == job["id"]
 
 
+def test_job_record_exposes_persistent_lifecycle_contract(tmp_path, monkeypatch):
+    monkeypatch.setattr(job_service, "JOBS_DIR", tmp_path / "jobs")
+
+    job = job_service.start_job(
+        ["python", "-m", "cli.main", "run", "demo", "--mock"],
+        cwd=str(tmp_path),
+        python_executable="python",
+        used_venv=False,
+        topic="demo",
+        target="outline",
+    )
+
+    assert job["status"] == "queued"
+    assert job["requested_at"] == job["created_at"]
+    assert job["started_at"] is None
+    assert job["target"] == "outline"
+    assert job["retry_count"] == 0
+    assert job["current_stage"] == "queued"
+    assert job["result_revisions"] == []
+    assert job["error"] is None
+    assert job["log_reference"] == {
+        "stdout": "stdout.txt",
+        "stderr": "stderr.txt",
+    }
+
+    running = job_service.attach_job_pid(job["id"], 123)
+
+    assert running["status"] == "running"
+    assert running["started_at"]
+    assert running["current_stage"] == "running"
+
+
 def test_job_progress_and_streamed_logs_persist_across_service_reads(
     tmp_path,
     monkeypatch,
@@ -67,7 +99,10 @@ def test_job_progress_and_streamed_logs_persist_across_service_reads(
     assert "scene 1 complete" in job_service.job_logs(job["id"])["stdout"]
 
 
-def test_restart_reconciliation_marks_dead_running_job_lost(tmp_path, monkeypatch):
+def test_restart_reconciliation_marks_dead_running_job_interrupted(
+    tmp_path,
+    monkeypatch,
+):
     monkeypatch.setattr(job_service, "JOBS_DIR", tmp_path / "jobs")
     monkeypatch.setattr(job_service, "pid_is_running", lambda _pid: False)
     job = job_service.start_job(
@@ -80,8 +115,45 @@ def test_restart_reconciliation_marks_dead_running_job_lost(tmp_path, monkeypatc
 
     interrupted = job_service.mark_interrupted_jobs()
 
-    assert interrupted[0]["status"] == "lost"
-    assert job_service.job_status(job["id"])["status"] == "lost"
+    assert interrupted[0]["status"] == "interrupted"
+    assert interrupted[0]["error"]["type"] == "process_interrupted"
+    assert job_service.job_status(job["id"])["status"] == "interrupted"
+
+
+def test_restart_reconciliation_marks_unstarted_job_interrupted(
+    tmp_path,
+    monkeypatch,
+):
+    monkeypatch.setattr(job_service, "JOBS_DIR", tmp_path / "jobs")
+    job = job_service.start_job(
+        ["python", "-m", "cli.main", "doctor"],
+        cwd=str(tmp_path),
+        python_executable="python",
+        used_venv=False,
+    )
+
+    interrupted = job_service.mark_interrupted_jobs()
+
+    assert interrupted[0]["id"] == job["id"]
+    assert interrupted[0]["status"] == "interrupted"
+    assert interrupted[0]["completed_at"]
+
+
+def test_legacy_lost_status_is_reported_as_interrupted(tmp_path, monkeypatch):
+    monkeypatch.setattr(job_service, "JOBS_DIR", tmp_path / "jobs")
+    job = job_service.start_job(
+        ["python", "-m", "cli.main", "doctor"],
+        cwd=str(tmp_path),
+        python_executable="python",
+        used_venv=False,
+    )
+    record = job_service.read_job_record(job["id"])
+    record["status"] = "lost"
+    job_service.write_job_record(record)
+
+    loaded = job_service.job_status(job["id"])
+
+    assert loaded["status"] == "interrupted"
 
 
 def test_job_cancel_for_terminal_job_is_non_destructive(tmp_path, monkeypatch):
@@ -126,6 +198,27 @@ def test_cancel_requested_job_becomes_cancelled_when_pid_exits(tmp_path, monkeyp
     assert refreshed["status"] == "cancelled"
 
 
+def test_cancel_request_is_persisted_before_process_termination(tmp_path, monkeypatch):
+    monkeypatch.setattr(job_service, "JOBS_DIR", tmp_path / "jobs")
+    job = job_service.start_job(
+        ["python", "-m", "cli.main", "run", "demo", "--mock"],
+        cwd=str(tmp_path),
+        python_executable="python",
+        used_venv=False,
+    )
+    job_service.attach_job_pid(job["id"], 123)
+
+    def assert_cancel_persisted(_pid):
+        persisted = job_service.read_job_record(job["id"])
+        assert persisted["status"] == "cancel_requested"
+        assert persisted["cancel_requested_at"]
+        return True
+
+    monkeypatch.setattr(job_service, "terminate_pid", assert_cancel_persisted)
+
+    job_service.cancel_job(job["id"])
+
+
 def test_retry_job_runs_terminal_read_only_command_as_new_job(tmp_path, monkeypatch):
     monkeypatch.setattr(job_service, "JOBS_DIR", tmp_path / "jobs")
     monkeypatch.setattr(job_service, "BASE_DIR", tmp_path)
@@ -152,8 +245,42 @@ def test_retry_job_runs_terminal_read_only_command_as_new_job(tmp_path, monkeypa
     assert report["retried_job"]["status"] == "succeeded"
     assert report["retried_job"]["retry_of"] == job["id"]
     assert report["retried_job"]["attempt"] == 2
+    assert report["retried_job"]["retry_count"] == 1
     assert report["stdout"] == "retried\n"
     assert job_service.job_logs(report["retried_job"]["id"])["stdout"] == "retried\n"
+
+
+def test_failed_job_records_structured_error_and_result_revisions(
+    tmp_path,
+    monkeypatch,
+):
+    monkeypatch.setattr(job_service, "JOBS_DIR", tmp_path / "jobs")
+    job = job_service.start_job(
+        ["python", "-m", "cli.main", "run", "demo", "--mock"],
+        cwd=str(tmp_path),
+        python_executable="python",
+        used_venv=False,
+        topic="demo",
+    )
+
+    failed = job_service.finish_job(
+        job["id"],
+        returncode=3,
+        stdout="",
+        stderr="Provider unavailable\ntrace details",
+        duration_sec=0.1,
+        result_revisions=["rev-partial"],
+    )
+
+    assert failed["status"] == "failed"
+    assert failed["completed_at"]
+    assert failed["current_stage"] == "failed"
+    assert failed["result_revisions"] == ["rev-partial"]
+    assert failed["error"] == {
+        "type": "process_exit",
+        "message": "Provider unavailable",
+        "returncode": 3,
+    }
 
 
 def test_retry_job_requires_confirmation_for_mutating_commands(tmp_path, monkeypatch):

@@ -156,8 +156,8 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 .checkbox-row { display: inline-flex; align-items: center; gap: 7px; font-weight: 500; }
 .checkbox-row input { width: 16px; min-height: 16px; }
 .status.succeeded { color: var(--green); }
-.status.failed, .status.cancelled, .status.timeout, .status.timed_out, .status.lost { color: var(--red); }
-.status.running, .status.cancel_requested { color: var(--gold); }
+.status.failed, .status.cancelled, .status.timeout, .status.timed_out, .status.interrupted { color: var(--red); }
+.status.queued, .status.running, .status.cancel_requested { color: var(--gold); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 [hidden] { display: none !important; }
 
