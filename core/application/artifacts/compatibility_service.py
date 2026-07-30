@@ -64,6 +64,8 @@ class ArtifactCompatibilityService:
         self,
         topic: str,
         base_document: dict[str, Any] | None = None,
+        *,
+        allow_stale_approval: bool = False,
     ) -> dict[str, Any]:
         document = (
             _copy_document(base_document)
@@ -84,7 +86,7 @@ class ArtifactCompatibilityService:
                 topic,
                 ArtifactRef(ArtifactKind.SCENE_SCRIPT, scene_id),
                 allow_legacy_fallback=True,
-                allow_stale_approval=True,
+                allow_stale_approval=allow_stale_approval,
             )
             if not isinstance(resolved.content, dict):
                 raise ValidationError(
@@ -99,7 +101,11 @@ class ArtifactCompatibilityService:
         topic: str,
         base_document: dict[str, Any] | None = None,
     ) -> Path:
-        document = self.active_scene_scripts_document(topic, base_document)
+        document = self.active_scene_scripts_document(
+            topic,
+            base_document,
+            allow_stale_approval=True,
+        )
         topic_root = self._topic_root(topic)
         paths = (
             topic_root / "text_generation" / "scene_scripts_selected.json",

@@ -114,6 +114,48 @@ class ArtifactMigrationService:
         )
         if selected_path.exists():
             self._approve_revision_if_missing(topic, result, artifact_ref, revision_id)
+        if artifact_ref.kind == ArtifactKind.SCENE_PLAN:
+            self._migrate_individual_scenes(
+                topic,
+                result,
+                content,
+                approve=selected_path.exists(),
+            )
+
+    def _migrate_individual_scenes(
+        self,
+        topic: str,
+        result: ArtifactMigrationResult,
+        content: dict[str, Any],
+        *,
+        approve: bool,
+    ) -> None:
+        scenes = content.get("scenes")
+        if not isinstance(scenes, list):
+            raise ValidationError("scenes.json must contain a scenes list")
+        for scene in scenes:
+            if not isinstance(scene, dict):
+                raise ValidationError("scenes.json scenes must be objects")
+            scene_id = str(scene.get("id") or "").strip()
+            if not scene_id:
+                raise ValidationError("scene is missing id")
+            artifact_ref = ArtifactRef(ArtifactKind.SCENE, item_id=scene_id)
+            revision_id = _migration_revision_id(artifact_ref)
+            self._create_revision_if_missing(
+                topic,
+                result,
+                artifact_ref,
+                revision_id,
+                scene,
+                legacy_path=f"scenes.json:{scene_id}",
+            )
+            if approve:
+                self._approve_revision_if_missing(
+                    topic,
+                    result,
+                    artifact_ref,
+                    revision_id,
+                )
 
     def _migrate_scene_scripts(
         self,

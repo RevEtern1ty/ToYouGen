@@ -11,6 +11,7 @@ from core.application.artifacts.compatibility_service import (
 from core.application.artifacts.generated_revision_service import (
     GeneratedArtifactRecorder,
 )
+from core.application.topic.validation import validate_topic_id
 from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import DATA_DIR, OUTPUT_DIR
@@ -176,5 +177,4 @@ def _config_value(config: object | None, *path: str) -> str | None:
 
 
 def _validate_topic(topic: str) -> None:
-    if not topic or not topic.strip():
-        raise ValidationError("Topic name is empty")
+    validate_topic_id(topic)

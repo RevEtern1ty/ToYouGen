@@ -74,10 +74,19 @@ class RevisionStore:
         if not root.is_dir():
             raise ValidationError(f"Revision root is not a directory: {root}")
 
-        revisions = [
-            self.load_revision(topic, artifact_ref, path.parent.name)
-            for path in sorted(root.glob(f"*/{REVISION_FILE_NAME}"))
-        ]
+        revisions: list[ArtifactRevision] = []
+        for revision_dir in sorted(root.iterdir()):
+            if not revision_dir.is_dir() or revision_dir.name.startswith("."):
+                continue
+            path = revision_dir / REVISION_FILE_NAME
+            if not path.is_file():
+                raise ArtifactIntegrityError(
+                    f"revision directory is missing {REVISION_FILE_NAME}: "
+                    f"{revision_dir}"
+                )
+            revisions.append(
+                self.load_revision(topic, artifact_ref, revision_dir.name)
+            )
         return sorted(
             revisions,
             key=lambda revision: (revision.created_at, revision.revision_id),

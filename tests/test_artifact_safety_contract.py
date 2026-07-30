@@ -95,6 +95,17 @@ def test_revision_store_rejects_content_hash_mismatch(tmp_path):
         store.load_revision("demo", ref, revision.revision_id)
 
 
+def test_revision_listing_rejects_incomplete_revision_directory(tmp_path):
+    output_dir = tmp_path / "output"
+    store = RevisionStore(output_dir)
+    ref = ArtifactRef(ArtifactKind.OUTLINE)
+    incomplete = store.revisions_root("demo", ref) / "rev_incomplete"
+    incomplete.mkdir(parents=True)
+
+    with pytest.raises(ArtifactIntegrityError, match="missing revision.json"):
+        store.list_revisions("demo", ref)
+
+
 def test_failed_revision_write_leaves_no_partial_record(tmp_path, monkeypatch):
     output_dir = tmp_path / "output"
     store = RevisionStore(output_dir)
@@ -133,6 +144,19 @@ def test_approval_rejects_missing_revision(tmp_path):
 def test_artifact_ref_rejects_unsafe_item_ids(item_id):
     with pytest.raises(ValueError, match="storage-safe"):
         ArtifactRef(ArtifactKind.SCENE, item_id)
+
+
+@pytest.mark.parametrize("topic", ["../demo", "demo/topic", "demo topic"])
+def test_generation_rejects_unsafe_topic_before_writing(tmp_path, monkeypatch, topic):
+    import core.production.content.generate_outline as generate_outline
+
+    monkeypatch.setattr(generate_outline, "OUTPUT_DIR", tmp_path / "output")
+    monkeypatch.setattr(generate_outline, "DATA_DIR", tmp_path / "data")
+
+    with pytest.raises(ValidationError, match="Invalid topic name"):
+        generate_outline.run(topic, mock=True)
+
+    assert not (tmp_path / "output").exists()
 
 
 def _stored_revision(tmp_path):
