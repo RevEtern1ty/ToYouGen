@@ -168,6 +168,77 @@ def build_scene_plan_prompt(
     return "\n".join(sections)
 
 
+def build_scene_regeneration_prompt(
+    *,
+    topic: str,
+    outline_json: dict,
+    scenes_json: dict,
+    scene: dict,
+    facts_text: str,
+    config: object | None = None,
+) -> str:
+    profile = _generation_profile(config)
+    images_per_scene = get_config_value(config, "script.scenes.images_per_scene", 2)
+
+    sections = [
+        "You are revising one planned documentary video scene.",
+        "",
+        f"Topic: {_clean_text(topic) or 'unknown'}",
+        _profile_block(profile),
+        "",
+        "Outline JSON:",
+        _json_block(outline_json),
+        "",
+        "Current full scene plan JSON:",
+        _json_block(scenes_json),
+        "",
+        "Target scene JSON:",
+        _json_block(scene),
+        "",
+        "Local source statements and notes (not independently verified):",
+        _source_text(facts_text, "No local source statements provided."),
+        "",
+        "Task:",
+        "- Regenerate only the target scene plan.",
+        "- Keep the scene id, section_id, and order exactly the same as the target scene.",
+        "- Improve the title, narration_goal, visual_summary, mood, duration, and fact_claim_ids where useful.",
+        "- Keep narration empty for this planning step.",
+        "- Use the outline, current scene plan, and local source statements as the factual boundary.",
+        "- Do not invent unsupported facts, dates, sources, quotations, or statistics.",
+        "- If a claim is uncertain, phrase the narration goal carefully.",
+        "- Include fact_claim_ids only when ids are present in the provided facts.",
+        "",
+        "Output requirements:",
+        "- Return JSON only.",
+        "- Return one scene object, not the full scene plan.",
+        "- Do not include markdown fences, markdown tables, comments, or extra prose.",
+        "- Do not include AI disclaimers.",
+        "- Do not include placeholders such as TODO, FIXME, [INSERT], or [TODO].",
+        "- Do not include fake sources.",
+        "- Set status to planned.",
+        "",
+        "JSON schema:",
+        _json_block(
+            {
+                "id": scene.get("id", "scene_001"),
+                "section_id": scene.get("section_id", "section_001"),
+                "order": scene.get("order", 1),
+                "title": "string",
+                "narration_goal": "string",
+                "narration": "",
+                "duration_sec_estimate": scene.get("duration_sec_estimate", 45),
+                "visual_summary": "string",
+                "mood": "string",
+                "image_count": scene.get("image_count", images_per_scene),
+                "fact_claim_ids": [],
+                "status": "planned",
+            }
+        ),
+    ]
+
+    return "\n".join(sections)
+
+
 def build_scene_script_prompt(
     *,
     topic: str,
