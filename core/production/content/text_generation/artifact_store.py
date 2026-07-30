@@ -20,28 +20,47 @@ SCENE_SCRIPTS_SELECTED_FILE_NAME = "scene_scripts_selected.json"
 _SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 
 
-def get_text_generation_dir(topic: str) -> Path:
-    return _topic_root(topic)
+def get_text_generation_dir(
+    topic: str,
+    output_dir: Path | None = None,
+) -> Path:
+    return _topic_root(topic, output_dir)
 
 
-def get_outline_candidates_dir(topic: str) -> Path:
-    return _topic_root(topic) / OUTLINE_CANDIDATES_DIR_NAME
+def get_outline_candidates_dir(
+    topic: str,
+    output_dir: Path | None = None,
+) -> Path:
+    return _topic_root(topic, output_dir) / OUTLINE_CANDIDATES_DIR_NAME
 
 
-def get_scene_plan_candidates_dir(topic: str) -> Path:
-    return _topic_root(topic) / SCENE_PLAN_CANDIDATES_DIR_NAME
+def get_scene_plan_candidates_dir(
+    topic: str,
+    output_dir: Path | None = None,
+) -> Path:
+    return _topic_root(topic, output_dir) / SCENE_PLAN_CANDIDATES_DIR_NAME
 
 
-def get_scene_script_candidates_dir(topic: str) -> Path:
-    return _topic_root(topic) / SCENE_SCRIPT_CANDIDATES_DIR_NAME
+def get_scene_script_candidates_dir(
+    topic: str,
+    output_dir: Path | None = None,
+) -> Path:
+    return _topic_root(topic, output_dir) / SCENE_SCRIPT_CANDIDATES_DIR_NAME
 
 
-def get_prompts_dir(topic: str) -> Path:
-    return _topic_root(topic) / PROMPTS_DIR_NAME
+def get_prompts_dir(
+    topic: str,
+    output_dir: Path | None = None,
+) -> Path:
+    return _topic_root(topic, output_dir) / PROMPTS_DIR_NAME
 
 
-def get_raw_responses_dir(topic: str, group: str | None = None) -> Path:
-    root = _topic_root(topic) / RAW_RESPONSES_DIR_NAME
+def get_raw_responses_dir(
+    topic: str,
+    group: str | None = None,
+    output_dir: Path | None = None,
+) -> Path:
+    root = _topic_root(topic, output_dir) / RAW_RESPONSES_DIR_NAME
     if group is None:
         return root
     _validate_filename_part(group, "group")
@@ -65,45 +84,78 @@ def next_candidate_path(directory: Path, prefix: str, suffix: str = ".json") -> 
     return candidate_path
 
 
-def save_outline_candidate(topic: str, data: dict) -> Path:
-    directory = get_outline_candidates_dir(topic)
+def save_outline_candidate(
+    topic: str,
+    data: dict,
+    output_dir: Path | None = None,
+) -> Path:
+    directory = get_outline_candidates_dir(topic, output_dir)
     path = next_candidate_path(directory, "outline_")
-    return _write_json_within_topic(topic, path, data)
+    return _write_json_within_topic(topic, path, data, output_dir)
 
 
-def save_selected_outline(topic: str, data: dict) -> Path:
-    path = get_text_generation_dir(topic) / OUTLINE_SELECTED_FILE_NAME
-    return _write_json_within_topic(topic, path, data)
+def save_selected_outline(
+    topic: str,
+    data: dict,
+    output_dir: Path | None = None,
+) -> Path:
+    path = get_text_generation_dir(topic, output_dir) / OUTLINE_SELECTED_FILE_NAME
+    return _write_json_within_topic(topic, path, data, output_dir)
 
 
-def save_scene_plan_candidate(topic: str, data: dict) -> Path:
-    directory = get_scene_plan_candidates_dir(topic)
+def save_scene_plan_candidate(
+    topic: str,
+    data: dict,
+    output_dir: Path | None = None,
+) -> Path:
+    directory = get_scene_plan_candidates_dir(topic, output_dir)
     path = next_candidate_path(directory, "scenes_")
-    return _write_json_within_topic(topic, path, data)
+    return _write_json_within_topic(topic, path, data, output_dir)
 
 
-def save_selected_scene_plan(topic: str, data: dict) -> Path:
-    path = get_text_generation_dir(topic) / SCENES_SELECTED_FILE_NAME
-    return _write_json_within_topic(topic, path, data)
+def save_selected_scene_plan(
+    topic: str,
+    data: dict,
+    output_dir: Path | None = None,
+) -> Path:
+    path = get_text_generation_dir(topic, output_dir) / SCENES_SELECTED_FILE_NAME
+    return _write_json_within_topic(topic, path, data, output_dir)
 
 
-def save_scene_script_candidate(topic: str, scene_id: str, data: dict) -> Path:
+def save_scene_script_candidate(
+    topic: str,
+    scene_id: str,
+    data: dict,
+    output_dir: Path | None = None,
+) -> Path:
     _validate_filename_part(scene_id, "scene_id")
-    directory = get_scene_script_candidates_dir(topic)
+    directory = get_scene_script_candidates_dir(topic, output_dir)
     path = next_candidate_path(directory, f"{scene_id}_v")
-    return _write_json_within_topic(topic, path, data)
+    return _write_json_within_topic(topic, path, data, output_dir)
 
 
-def save_selected_scene_scripts(topic: str, data: dict) -> Path:
-    path = get_text_generation_dir(topic) / SCENE_SCRIPTS_SELECTED_FILE_NAME
-    return _write_json_within_topic(topic, path, data)
+def save_selected_scene_scripts(
+    topic: str,
+    data: dict,
+    output_dir: Path | None = None,
+) -> Path:
+    path = (
+        get_text_generation_dir(topic, output_dir)
+        / SCENE_SCRIPTS_SELECTED_FILE_NAME
+    )
+    return _write_json_within_topic(topic, path, data, output_dir)
 
 
-def save_prompt(topic: str, name: str, prompt_text: str) -> Path:
+def save_prompt(
+    topic: str,
+    name: str,
+    prompt_text: str,
+    output_dir: Path | None = None,
+) -> Path:
     _validate_filename_part(name, "name")
-    directory = get_prompts_dir(topic)
+    directory = get_prompts_dir(topic, output_dir)
     path = next_candidate_path(directory, f"{name}_", suffix=".txt")
-    return _write_text_within_topic(topic, path, prompt_text)
+    return _write_text_within_topic(topic, path, prompt_text, output_dir)
 
 
 def save_raw_response(
@@ -112,15 +164,21 @@ def save_raw_response(
     response_text: str,
     *,
     prefix: str | None = None,
+    output_dir: Path | None = None,
 ) -> Path:
     _validate_filename_part(group, "group")
     if not isinstance(response_text, str):
         raise ValueError("response_text must be a string")
 
     candidate_prefix = prefix or f"{group}_"
-    directory = get_raw_responses_dir(topic, group)
+    directory = get_raw_responses_dir(topic, group, output_dir)
     path = next_candidate_path(directory, candidate_prefix, suffix=".txt")
-    return _write_text_within_topic(topic, path, response_text)
+    return _write_text_within_topic(
+        topic,
+        path,
+        response_text,
+        output_dir,
+    )
 
 
 def load_selected_outline(topic: str) -> dict:
@@ -138,19 +196,30 @@ def load_selected_scene_scripts(topic: str) -> dict:
     return _read_json_within_topic(topic, path)
 
 
-def _topic_root(topic: str) -> Path:
+def _topic_root(topic: str, output_dir: Path | None = None) -> Path:
     _validate_topic(topic)
-    root = OUTPUT_DIR / topic / TEXT_GENERATION_DIR_NAME
-    return _ensure_within(root, OUTPUT_DIR / topic)
+    output_root = Path(output_dir) if output_dir is not None else OUTPUT_DIR
+    root = output_root / topic / TEXT_GENERATION_DIR_NAME
+    return _ensure_within(root, output_root / topic)
 
 
-def _write_json_within_topic(topic: str, path: Path, data: dict) -> Path:
-    safe_path = _ensure_within(path, _topic_root(topic))
+def _write_json_within_topic(
+    topic: str,
+    path: Path,
+    data: dict,
+    output_dir: Path | None = None,
+) -> Path:
+    safe_path = _ensure_within(path, _topic_root(topic, output_dir))
     return write_json(safe_path, data)
 
 
-def _write_text_within_topic(topic: str, path: Path, text: str) -> Path:
-    safe_path = _ensure_within(path, _topic_root(topic))
+def _write_text_within_topic(
+    topic: str,
+    path: Path,
+    text: str,
+    output_dir: Path | None = None,
+) -> Path:
+    safe_path = _ensure_within(path, _topic_root(topic, output_dir))
     return write_text(safe_path, text)
 
 

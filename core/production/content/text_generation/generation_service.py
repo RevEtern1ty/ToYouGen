@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 from uuid import uuid4
 
@@ -32,6 +33,7 @@ from core.production.content.text_generation.mock_engine import (
 )
 from core.production.content.text_generation.models import (
     OutlineDocument,
+    ScenePlan,
     SceneScript,
     SceneScriptsDocument,
     ScenesDocument,
@@ -68,9 +70,19 @@ class StructuredTextGenerationService:
         output_dir: Path | None = None,
         generation_run_id: str | None = None,
         prompt_render_service: PromptRenderService | None = None,
+        prompt_revision_ids: Mapping[
+            PromptStage | str,
+            str,
+        ]
+        | None = None,
     ) -> None:
         self.mock = mock
         self.config = config
+        self.output_dir = (
+            Path(output_dir)
+            if output_dir is not None
+            else artifact_store.OUTPUT_DIR
+        )
         self.mock_engine = MockStructuredTextGenerationEngine()
         self.provider = provider or self._create_provider()
         self.generation_run_id = generation_run_id or f"run_{uuid4().hex}"
@@ -84,6 +96,12 @@ class StructuredTextGenerationService:
                 )
             )
         )
+        self.prompt_revision_ids = {
+            PromptStage(stage): revision_id
+            for stage, revision_id in dict(
+                prompt_revision_ids or {}
+            ).items()
+        }
         self.last_rendered_prompt: RenderedPrompt | None = None
         self.rendered_prompts: list[RenderedPrompt] = []
 
@@ -93,6 +111,7 @@ class StructuredTextGenerationService:
         topic: str,
         context_text: str,
         facts_text: str,
+        persist_selected: bool = True,
     ) -> dict:
         prompt = self._render_prompt(
             topic=topic,
@@ -104,7 +123,7 @@ class StructuredTextGenerationService:
                 config=self.config,
             ),
         )
-        save_prompt(topic, "outline", prompt)
+        save_prompt(topic, "outline", prompt, self.output_dir)
 
         raw_response = self._generate(
             prompt,
@@ -129,8 +148,9 @@ class StructuredTextGenerationService:
         )
 
         data = outline.to_dict()
-        save_outline_candidate(topic, data)
-        save_selected_outline(topic, data)
+        save_outline_candidate(topic, data, self.output_dir)
+        if persist_selected:
+            save_selected_outline(topic, data, self.output_dir)
         return data
 
     def generate_scene_plan(
@@ -140,6 +160,7 @@ class StructuredTextGenerationService:
         outline_json: dict,
         context_text: str,
         facts_text: str,
+        persist_selected: bool = True,
     ) -> dict:
         prompt = self._render_prompt(
             topic=topic,
@@ -152,7 +173,7 @@ class StructuredTextGenerationService:
                 config=self.config,
             ),
         )
-        save_prompt(topic, "scene_plan", prompt)
+        save_prompt(topic, "scene_plan", prompt, self.output_dir)
 
         raw_response = self._generate(
             prompt,
@@ -208,8 +229,9 @@ class StructuredTextGenerationService:
         )
 
         data = scenes.to_dict()
-        save_scene_plan_candidate(topic, data)
-        save_selected_scene_plan(topic, data)
+        save_scene_plan_candidate(topic, data, self.output_dir)
+        if persist_selected:
+            save_selected_scene_plan(topic, data, self.output_dir)
         return data
 
     def generate_scene_scripts(
@@ -219,6 +241,7 @@ class StructuredTextGenerationService:
         outline_json: dict,
         scenes_json: dict,
         facts_text: str,
+        persist_selected: bool = True,
     ) -> dict:
         outline = _build_document_from_data(
             outline_json,
@@ -241,51 +264,12 @@ class StructuredTextGenerationService:
 
         scene_scripts = []
         for scene in scenes.scenes:
-            scene_json = scene.to_dict()
-            prompt = self._render_prompt(
+            scene_script = self._generate_scene_script(
                 topic=topic,
-                stage=PromptStage.SCENE_SCRIPT,
-                variables=build_scene_script_prompt_variables(
-                    topic=topic,
-                    scene=scene_json,
-                    outline_json=outline_json,
-                    facts_text=facts_text,
-                    config=self.config,
-                ),
-                metadata={"scene_id": scene.id},
+                outline_json=outline_json,
+                scene=scene,
+                facts_text=facts_text,
             )
-            save_prompt(topic, f"scene_script_{scene.id}", prompt)
-
-            raw_response = self._generate(
-                prompt,
-                topic=topic,
-                purpose="scene_script",
-                raw_response_group="scene_scripts",
-                raw_response_prefix=f"{scene.id}_",
-                mock_response_factory=lambda scene_json=scene_json: self.mock_engine.generate_scene_script(
-                    topic=topic,
-                    scene=scene_json,
-                    outline_json=outline_json,
-                    facts_text=facts_text,
-                    config=self.config,
-                ),
-            )
-            scene_script_data = _parse_object(
-                raw_response,
-                f"scene script {scene.id}",
-            )
-            narration = str(scene_script_data.get("narration") or "").strip()
-            scene_script_data["word_count"] = len(narration.split())
-            scene_script = _build_document_from_data(
-                scene_script_data,
-                f"scene script {scene.id}",
-                SceneScript.from_dict,
-            )
-            _validate_generated(
-                f"scene script {scene.id}",
-                lambda: validate_scene_script_against_plan(scene_script, scene),
-            )
-            save_scene_script_candidate(topic, scene.id, scene_script.to_dict())
             scene_scripts.append(scene_script)
 
         document = SceneScriptsDocument(topic=topic, scenes=scene_scripts)
@@ -295,8 +279,119 @@ class StructuredTextGenerationService:
         )
 
         data = document.to_dict()
-        save_selected_scene_scripts(topic, data)
+        if persist_selected:
+            save_selected_scene_scripts(topic, data, self.output_dir)
         return data
+
+    def generate_scene_script(
+        self,
+        *,
+        topic: str,
+        outline_json: dict,
+        scene_json: dict,
+        facts_text: str,
+    ) -> dict:
+        outline = _build_document_from_data(
+            outline_json,
+            "outline input",
+            OutlineDocument.from_dict,
+        )
+        _validate_generated(
+            "outline input",
+            lambda: validate_outline(
+                outline,
+                expected_topic=topic,
+            ),
+        )
+        scene = _build_document_from_data(
+            scene_json,
+            "scene input",
+            ScenePlan.from_dict,
+        )
+        if scene.section_id not in {
+            section.id for section in outline.sections
+        }:
+            raise GenerationError(
+                "Generated scene script input references "
+                f"unknown outline section: {scene.section_id}"
+            )
+        return self._generate_scene_script(
+            topic=topic,
+            outline_json=outline_json,
+            scene=scene,
+            facts_text=facts_text,
+        ).to_dict()
+
+    def _generate_scene_script(
+        self,
+        *,
+        topic: str,
+        outline_json: dict,
+        scene: ScenePlan,
+        facts_text: str,
+    ) -> SceneScript:
+        scene_json = scene.to_dict()
+        prompt = self._render_prompt(
+            topic=topic,
+            stage=PromptStage.SCENE_SCRIPT,
+            variables=build_scene_script_prompt_variables(
+                topic=topic,
+                scene=scene_json,
+                outline_json=outline_json,
+                facts_text=facts_text,
+                config=self.config,
+            ),
+            metadata={"scene_id": scene.id},
+        )
+        save_prompt(
+            topic,
+            f"scene_script_{scene.id}",
+            prompt,
+            self.output_dir,
+        )
+        raw_response = self._generate(
+            prompt,
+            topic=topic,
+            purpose="scene_script",
+            raw_response_group="scene_scripts",
+            raw_response_prefix=f"{scene.id}_",
+            mock_response_factory=(
+                lambda: self.mock_engine.generate_scene_script(
+                    topic=topic,
+                    scene=scene_json,
+                    outline_json=outline_json,
+                    facts_text=facts_text,
+                    config=self.config,
+                )
+            ),
+        )
+        scene_script_data = _parse_object(
+            raw_response,
+            f"scene script {scene.id}",
+        )
+        narration = str(
+            scene_script_data.get("narration") or ""
+        ).strip()
+        scene_script_data["word_count"] = len(narration.split())
+        scene_script = _build_document_from_data(
+            scene_script_data,
+            f"scene script {scene.id}",
+            SceneScript.from_dict,
+        )
+        _validate_generated(
+            f"scene script {scene.id}",
+            lambda: validate_scene_script_against_plan(
+                scene_script,
+                scene,
+            ),
+        )
+        save_scene_script_candidate(
+            topic,
+            scene.id,
+            scene_script.to_dict(),
+            self.output_dir,
+        )
+        return scene_script
 
     def get_prompt_revision_id(
         self,
@@ -319,15 +414,36 @@ class StructuredTextGenerationService:
         variables: dict,
         metadata: dict | None = None,
     ) -> str:
-        rendered = self.prompt_render_service.render_for_generation(
-            topic,
-            stage,
-            variables,
-            generation_run_id=self.generation_run_id,
-            provider=self.provider_name,
-            model=self.model,
-            metadata=metadata,
-        )
+        prompt_revision_id = self.prompt_revision_ids.get(stage)
+        if prompt_revision_id is None:
+            rendered = self.prompt_render_service.render_for_generation(
+                topic,
+                stage,
+                variables,
+                generation_run_id=self.generation_run_id,
+                provider=self.provider_name,
+                model=self.model,
+                metadata=metadata,
+            )
+        else:
+            revision = (
+                self.prompt_render_service.template_service
+                .get_template_revision(
+                    stage,
+                    prompt_revision_id,
+                    topic_id=topic,
+                )
+            )
+            rendered = self.prompt_render_service.render_revision(
+                revision,
+                topic_id=topic,
+                variables=variables,
+                generation_run_id=self.generation_run_id,
+                provider=self.provider_name,
+                model=self.model,
+                metadata=metadata,
+            )
+            self.prompt_render_service.persist_rendered_prompt(rendered)
         self.last_rendered_prompt = rendered
         self.rendered_prompts.append(rendered)
         return rendered.combined_text
@@ -360,6 +476,7 @@ class StructuredTextGenerationService:
                     raw_response_group,
                     provider_raw_response,
                     prefix=raw_response_prefix,
+                    output_dir=self.output_dir,
                 )
             raise GenerationError(f"Structured text provider failed: {exc}") from exc
 
@@ -374,6 +491,7 @@ class StructuredTextGenerationService:
             raw_response_group,
             persisted_response,
             prefix=raw_response_prefix,
+            output_dir=self.output_dir,
         )
         return response
 
