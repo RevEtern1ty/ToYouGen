@@ -74,6 +74,9 @@ pipeline, and infrastructure modules without being the low-level pipeline engine
 - `config/` loads the effective `GenerationConfig`.
 - `common/` contains shared operational helpers such as retry, timeout, and
   progress.
+- `artifacts/` owns immutable revisions, compare-and-swap drafts, explicit
+  approval pointers, history/restore operations, legacy resolution, and
+  compatibility materialization. See `docs/ARTIFACT_REVISIONS.md`.
 
 ### `core/infrastructure/`
 
@@ -99,13 +102,16 @@ execution:
 - `script_parser.py` extracts scenes from script files.
 - `config/generation_config.py` defines the typed generation config dataclasses
   and validation rules.
+- `artifacts/` defines schema-versioned text revision, draft, approval,
+  provenance, identity, source, status, and integrity contracts.
 
 ### `core/production/`
 
 This folder contains concrete pipeline step implementations.
 
 - `content/` validates topic input, creates `facts.yaml`, and generates
-  `script.txt`.
+  versioned outline, scene plan, scene, scene script, and final script records.
+  Legacy JSON and `script.txt` files remain compatibility mirrors.
 - `assets/` creates audio and images.
 - `products/video/` creates video, shorts, and metadata outputs.
 - `products/etsy/` creates Markdown and PDF outputs.
