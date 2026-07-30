@@ -1,0 +1,818 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import shutil
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+from core.application.assets import ManualAssetService
+from core.application.projects import ProjectService
+from core.application.workspace.topic_workspace_service import (
+    TopicWorkspaceService,
+)
+from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
+from core.domain.prompts import PromptStage
+from core.infrastructure.storage.atomic import atomic_publish_directory
+from core.infrastructure.storage.paths import (
+    BASE_DIR,
+    DATA_DIR,
+    OUTPUT_DIR,
+    ensure_within_root,
+)
+from core.infrastructure.storage.quality_report_store import QualityReportStore
+from exceptions.validation import ValidationError
+
+
+_EXPORT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+_PLACEHOLDER_RE = re.compile(
+    r"\{\{[^}]+\}\}|\[(?:TODO|PLACEHOLDER)\]",
+    re.IGNORECASE,
+)
+
+
+class FirstVideoExportService:
+    def __init__(
+        self,
+        *,
+        data_dir: Path | None = None,
+        output_dir: Path | None = None,
+        exports_dir: Path | None = None,
+        workspace_service: TopicWorkspaceService | None = None,
+        project_service: ProjectService | None = None,
+        asset_service: ManualAssetService | None = None,
+    ) -> None:
+        self.data_dir = Path(data_dir) if data_dir is not None else DATA_DIR
+        self.output_dir = (
+            Path(output_dir) if output_dir is not None else OUTPUT_DIR
+        )
+        self.exports_dir = (
+            Path(exports_dir) if exports_dir is not None else BASE_DIR / "exports"
+        )
+        if workspace_service is None:
+            raise ValueError("workspace_service is required")
+        self.workspace = workspace_service
+        self.projects = project_service or ProjectService(
+            data_dir=self.data_dir,
+            output_dir=self.output_dir,
+            workspace_service=self.workspace,
+        )
+        self.assets = asset_service or ManualAssetService(
+            data_dir=self.data_dir,
+            output_dir=self.output_dir,
+            workspace_service=self.workspace,
+        )
+        self.reports = QualityReportStore(self.output_dir)
+
+    def readiness(self, topic_id: str) -> dict[str, Any]:
+        workspace = self.workspace.get_workspace(topic_id).to_dict()
+        assets = self.assets.list_assets(topic_id)
+        checks = _readiness_checks(workspace, assets)
+        required_failures = [
+            check
+            for check in checks
+            if check["required"] and check["status"] == "MISSING"
+        ]
+        warnings = [
+            check for check in checks if check["status"] == "WARNING"
+        ]
+        status = (
+            "NOT_READY"
+            if required_failures
+            else ("READY_WITH_WARNINGS" if warnings else "READY")
+        )
+        return {
+            "topic_id": topic_id,
+            "status": status,
+            "checks": checks,
+            "missing_required": [
+                check["key"] for check in required_failures
+            ],
+            "warnings": [check["key"] for check in warnings],
+        }
+
+    def create_export(
+        self,
+        topic_id: str,
+        *,
+        export_id: str | None = None,
+    ) -> dict[str, Any]:
+        workspace = self.workspace.get_workspace(topic_id).to_dict()
+        if workspace["final_script"]["final_script"] is None:
+            raise ValidationError(
+                "a final script is required before export"
+            )
+        export_id = export_id or _new_export_id()
+        if not _EXPORT_ID_RE.fullmatch(export_id):
+            raise ValidationError("export_id is not storage-safe")
+        topic_root = ensure_within_root(
+            self.exports_dir / topic_id,
+            self.exports_dir,
+        )
+        export_root = ensure_within_root(
+            topic_root / export_id,
+            topic_root,
+        )
+        if export_root.exists():
+            raise ValidationError(f"export already exists: {export_id}")
+        readiness = self.readiness(topic_id)
+        assets = self.assets.list_assets(topic_id)
+        atomic_publish_directory(
+            export_root,
+            lambda staging: self._build(
+                staging,
+                topic_id,
+                export_id,
+                workspace,
+                assets,
+                readiness,
+            ),
+            replace_existing=False,
+        )
+        return self.get_export(topic_id, export_id)
+
+    def list_exports(self, topic_id: str) -> dict[str, Any]:
+        topic_root = ensure_within_root(
+            self.exports_dir / topic_id,
+            self.exports_dir,
+        )
+        exports: list[dict[str, Any]] = []
+        if topic_root.is_dir():
+            for path in sorted(topic_root.iterdir(), reverse=True):
+                manifest = path / "manifest.json"
+                if not path.is_dir() or not manifest.is_file():
+                    continue
+                value = _read_json(manifest)
+                exports.append(
+                    {
+                        "export_id": value.get("export_id"),
+                        "created_at": value.get("created_at"),
+                        "publish_readiness_status": value.get(
+                            "publish_readiness_status"
+                        ),
+                        "included_file_count": len(
+                            value.get("included_files", [])
+                        ),
+                    }
+                )
+        return {"topic_id": topic_id, "exports": exports}
+
+    def get_export(
+        self,
+        topic_id: str,
+        export_id: str,
+    ) -> dict[str, Any]:
+        if not _EXPORT_ID_RE.fullmatch(export_id):
+            raise ValidationError("export_id is not storage-safe")
+        topic_root = ensure_within_root(
+            self.exports_dir / topic_id,
+            self.exports_dir,
+        )
+        root = ensure_within_root(topic_root / export_id, topic_root)
+        manifest_path = root / "manifest.json"
+        if not manifest_path.is_file():
+            raise ValidationError(f"export not found: {export_id}")
+        manifest = _read_json(manifest_path)
+        return {
+            "topic_id": topic_id,
+            "export_id": export_id,
+            "path": str(root),
+            "manifest": manifest,
+        }
+
+    def _build(
+        self,
+        root: Path,
+        topic_id: str,
+        export_id: str,
+        workspace: dict[str, Any],
+        assets: dict[str, Any],
+        readiness: dict[str, Any],
+    ) -> None:
+        approved = self._approved_revisions(topic_id, workspace)
+        final_text = self._selected_final_text(topic_id, workspace)
+        scenes = self._selected_scenes(topic_id, workspace)
+        scripts = self._selected_scene_scripts(topic_id, workspace, scenes)
+        _write_text(root / "script" / "final_script.txt", final_text)
+        _write_text(
+            root / "script" / "final_script.md",
+            _script_markdown(workspace, final_text),
+        )
+        _write_json(root / "script" / "scenes.json", scenes)
+        for script in scripts:
+            scene_id = str(script["id"])
+            _write_text(
+                root / "script" / "scene_scripts" / f"{scene_id}.txt",
+                str(script.get("narration") or ""),
+            )
+            _write_json(
+                root / "script" / "scene_scripts" / f"{scene_id}.json",
+                script,
+            )
+        prompt_revisions = self._write_prompts(root, topic_id)
+        validation, fact_check = self._write_quality(
+            root,
+            topic_id,
+            approved.get("final_script"),
+        )
+        self._write_assets(root, topic_id, assets, scenes)
+        self._write_subtitles(root, topic_id, assets, scripts)
+        self._write_metadata(root, topic_id, workspace, assets)
+        _write_json(
+            root / "project" / "topic.json",
+            self.projects.topic_document(topic_id),
+        )
+        _write_json(
+            root / "project" / "effective_config.json",
+            self.projects.effective_config(topic_id),
+        )
+        _write_json(
+            root / "project" / "approved_revisions.json",
+            approved,
+        )
+        included_files = sorted(
+            path.relative_to(root).as_posix()
+            for path in root.rglob("*")
+            if path.is_file()
+        )
+        hashes = {
+            relative: _sha256_file(root / relative)
+            for relative in included_files
+        }
+        provider_metadata = self._provider_metadata(topic_id, approved)
+        manifest = {
+            "schema_version": 1,
+            "export_id": export_id,
+            "topic_id": topic_id,
+            "created_at": _timestamp(),
+            "approved_revision_ids": approved,
+            "content_hashes": hashes,
+            "prompt_revisions": prompt_revisions,
+            "provider_model_metadata": provider_metadata,
+            "included_files": included_files,
+            "missing_optional_assets": readiness["warnings"],
+            "validation_status": (
+                validation.get("status") if validation else "NOT_RUN"
+            ),
+            "fact_check_status": (
+                fact_check.get("status") if fact_check else "NOT_RUN"
+            ),
+            "publish_readiness_status": readiness["status"],
+            "readiness": readiness,
+        }
+        _write_json(root / "manifest.json", manifest)
+
+    def _approved_revisions(
+        self,
+        topic_id: str,
+        workspace: dict[str, Any],
+    ) -> dict[str, str]:
+        result: dict[str, str] = {}
+        for summary in workspace["artifact_summaries"]:
+            revision_id = summary["approved_revision_id"]
+            if revision_id:
+                key = summary["artifact_kind"]
+                if summary["artifact_id"] != summary["artifact_kind"]:
+                    key = f"{key}:{summary['artifact_id']}"
+                result[key] = revision_id
+        return result
+
+    def _selected_final_text(
+        self,
+        topic_id: str,
+        workspace: dict[str, Any],
+    ) -> str:
+        summary = workspace["final_script"]["summary"]
+        revision_id = summary["approved_revision_id"]
+        if revision_id:
+            revision = self.workspace.editor.revision_store.load_revision(
+                topic_id,
+                ArtifactRef(ArtifactKind.FINAL_SCRIPT),
+                revision_id,
+            )
+            if isinstance(revision.content, str):
+                return revision.content
+        value = workspace["final_script"]["final_script"]
+        if not isinstance(value, str):
+            raise ValidationError("final script content must be text")
+        return value
+
+    def _selected_scenes(
+        self,
+        topic_id: str,
+        workspace: dict[str, Any],
+    ) -> dict[str, Any]:
+        summary = workspace["scenes"]["scene_plan_summary"]
+        revision_id = summary["approved_revision_id"]
+        if revision_id:
+            revision = self.workspace.editor.revision_store.load_revision(
+                topic_id,
+                ArtifactRef(ArtifactKind.SCENE_PLAN),
+                revision_id,
+            )
+            if isinstance(revision.content, dict):
+                return dict(revision.content)
+        return {
+            "topic": topic_id,
+            "scenes": [
+                scene["scene"]
+                for scene in workspace["scenes"]["scenes"]
+                if scene["scene"] is not None
+            ],
+        }
+
+    def _selected_scene_scripts(
+        self,
+        topic_id: str,
+        workspace: dict[str, Any],
+        scenes: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        by_id = {
+            script["scene_id"]: script
+            for script in workspace["scene_scripts"]
+        }
+        result: list[dict[str, Any]] = []
+        for scene in scenes.get("scenes", []):
+            scene_id = str(scene.get("id") or "")
+            item = by_id.get(scene_id)
+            if item is None:
+                continue
+            revision_id = item["summary"]["approved_revision_id"]
+            if revision_id:
+                revision = self.workspace.editor.revision_store.load_revision(
+                    topic_id,
+                    ArtifactRef(ArtifactKind.SCENE_SCRIPT, scene_id),
+                    revision_id,
+                )
+                if isinstance(revision.content, dict):
+                    result.append(dict(revision.content))
+                    continue
+            if isinstance(item["scene_script"], dict):
+                result.append(dict(item["scene_script"]))
+        return result
+
+    def _write_prompts(self, root: Path, topic_id: str) -> dict[str, str]:
+        revisions: dict[str, str] = {}
+        payload: dict[str, Any] = {}
+        for stage in (
+            PromptStage.OUTLINE,
+            PromptStage.SCENE_PLAN,
+            PromptStage.SCENE_SCRIPT,
+        ):
+            prompt = self.workspace.prompt_service.get_active_template(
+                topic_id,
+                stage,
+            )
+            revisions[stage.value] = prompt.prompt_revision_id
+            payload[stage.value] = prompt.to_dict()
+        _write_json(
+            root / "prompts" / "active_prompt_revisions.json",
+            payload,
+        )
+        rendered_root = (
+            self.output_dir
+            / topic_id
+            / "text_factory"
+            / "prompts"
+            / "rendered"
+        )
+        destination = root / "prompts" / "rendered_prompts"
+        destination.mkdir(parents=True, exist_ok=True)
+        if rendered_root.is_dir():
+            shutil.copytree(rendered_root, destination, dirs_exist_ok=True)
+        return revisions
+
+    def _write_quality(
+        self,
+        root: Path,
+        topic_id: str,
+        final_revision_id: str | None,
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        artifact_ref = ArtifactRef(ArtifactKind.FINAL_SCRIPT)
+        validation = _latest_matching(
+            self.reports.list_validation(topic_id, artifact_ref),
+            final_revision_id,
+        )
+        fact_check = _latest_matching(
+            self.reports.list_fact_checks(topic_id, artifact_ref),
+            final_revision_id,
+        )
+        _write_json(
+            root / "quality" / "validation_report.json",
+            validation.to_dict() if validation else {"available": False},
+        )
+        _write_json(
+            root / "quality" / "fact_check_report.json",
+            fact_check.to_dict() if fact_check else {"available": False},
+        )
+        return (
+            validation.to_dict() if validation else None,
+            fact_check.to_dict() if fact_check else None,
+        )
+
+    def _write_assets(
+        self,
+        root: Path,
+        topic_id: str,
+        listing: dict[str, Any],
+        scenes: dict[str, Any],
+    ) -> None:
+        _write_text(
+            root / "audio" / "README.txt",
+            "Imported voiceover and scene audio for the editor.\n",
+        )
+        _write_text(
+            root / "visuals" / "README.txt",
+            "Imported scene visuals and thumbnail for the editor.\n",
+        )
+        scene_manifest = {
+            str(scene.get("id")): {"visuals": [], "audio": []}
+            for scene in scenes.get("scenes", [])
+            if isinstance(scene, dict) and scene.get("id")
+        }
+        for asset in listing["assets"]:
+            if asset["kind"] == "subtitle":
+                continue
+            source = self.assets.asset_path(topic_id, asset)
+            if asset["kind"] in {"scene_audio", "final_voiceover"}:
+                directory = root / "audio" / "imported"
+            else:
+                directory = root / "visuals" / "imported"
+            destination = directory / source.name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+            scene_id = asset.get("scene_id")
+            if scene_id in scene_manifest:
+                key = (
+                    "audio"
+                    if asset["kind"] == "scene_audio"
+                    else "visuals"
+                )
+                scene_manifest[scene_id][key].append(
+                    destination.relative_to(root).as_posix()
+                )
+        _write_json(
+            root / "visuals" / "scene_manifest.json",
+            scene_manifest,
+        )
+
+    def _write_subtitles(
+        self,
+        root: Path,
+        topic_id: str,
+        listing: dict[str, Any],
+        scripts: list[dict[str, Any]],
+    ) -> None:
+        subtitle = next(
+            (
+                asset
+                for asset in listing["assets"]
+                if asset["kind"] == "subtitle"
+            ),
+            None,
+        )
+        if subtitle is not None:
+            source = self.assets.asset_path(topic_id, subtitle)
+            text = source.read_text(encoding="utf-8-sig")
+            if source.suffix.lower() == ".vtt":
+                text = _vtt_to_srt(text)
+            _write_text(root / "subtitles" / "subtitles.srt", text)
+            return
+        segments = _subtitle_segments(scripts)
+        _write_json(
+            root / "subtitles" / "subtitle_segments.json",
+            {"segments": segments},
+        )
+        _write_text(
+            root / "subtitles" / "subtitles_template.srt",
+            _segments_to_srt(segments),
+        )
+
+    def _write_metadata(
+        self,
+        root: Path,
+        topic_id: str,
+        workspace: dict[str, Any],
+        listing: dict[str, Any],
+    ) -> None:
+        youtube = dict(listing["youtube_metadata"])
+        youtube.setdefault("title", workspace["topic_metadata"]["title"])
+        youtube["thumbnail"] = next(
+            (
+                f"../visuals/imported/{Path(asset['stored_path']).name}"
+                for asset in listing["assets"]
+                if asset["kind"] == "thumbnail"
+            ),
+            None,
+        )
+        _write_json(
+            root / "metadata" / "youtube_metadata.json",
+            youtube,
+        )
+        source_files = []
+        for filename in ("context.txt", "facts.yaml", "sources.yaml"):
+            path = self.data_dir / topic_id / filename
+            if path.is_file():
+                source_files.append(
+                    {
+                        "name": filename,
+                        "content_sha256": _sha256_file(path),
+                    }
+                )
+        _write_json(
+            root / "metadata" / "sources.json",
+            {"local_sources": source_files},
+        )
+        music = listing.get("background_music") or {}
+        credits = [
+            "Created with ToYouGen.",
+            f"Topic: {workspace['topic_metadata']['title']}",
+        ]
+        if any(music.values()):
+            credits.append(
+                "Music: "
+                + " - ".join(
+                    value
+                    for value in (
+                        music.get("artist"),
+                        music.get("title"),
+                        music.get("license"),
+                    )
+                    if value
+                )
+            )
+        _write_text(
+            root / "metadata" / "credits.txt",
+            "\n".join(credits) + "\n",
+        )
+
+    def _provider_metadata(
+        self,
+        topic_id: str,
+        approved: dict[str, str],
+    ) -> list[dict[str, Any]]:
+        records: list[dict[str, Any]] = []
+        for artifact_id, revision_id in approved.items():
+            kind = _kind_from_artifact_id(artifact_id)
+            item_id = (
+                artifact_id.split(":", 1)[1]
+                if ":" in artifact_id
+                else None
+            )
+            try:
+                revision = self.workspace.editor.revision_store.load_revision(
+                    topic_id,
+                    ArtifactRef(kind, item_id),
+                    revision_id,
+                )
+            except (FileNotFoundError, ValidationError, ValueError):
+                continue
+            records.append(
+                {
+                    "artifact_id": artifact_id,
+                    "revision_id": revision_id,
+                    "provider": revision.provider,
+                    "model": revision.model,
+                }
+            )
+        return records
+
+
+def _readiness_checks(
+    workspace: dict[str, Any],
+    listing: dict[str, Any],
+) -> list[dict[str, Any]]:
+    final = workspace["final_script"]
+    final_text = final["final_script"] or ""
+    validation = workspace["validation_summary"]
+    fact = workspace["fact_check_summary"]
+    assets = listing["assets"]
+    scenes = workspace["scenes"]["scenes"]
+    visuals = {
+        asset.get("scene_id")
+        for asset in assets
+        if asset["kind"] == "scene_image"
+    }
+    youtube = listing["youtube_metadata"]
+    checks = [
+        _check(
+            "script.approved",
+            "Script",
+            "Approved final script",
+            bool(final["summary"]["approved_revision_id"]),
+            required=True,
+        ),
+        _check(
+            "script.placeholders",
+            "Script",
+            "No placeholders",
+            not bool(_PLACEHOLDER_RE.search(final_text)),
+            required=True,
+        ),
+        _quality_check("script.validation", "Validation passed", validation),
+        _quality_check("script.fact_check", "Fact-check passed", fact),
+        _check(
+            "audio.attached",
+            "Audio",
+            "Voiceover or scene audio attached",
+            any(
+                asset["kind"] in {"scene_audio", "final_voiceover"}
+                for asset in assets
+            ),
+        ),
+        _check(
+            "visuals.coverage",
+            "Visuals",
+            "Every active scene has a visual",
+            bool(scenes)
+            and all(scene["scene_id"] in visuals for scene in scenes),
+        ),
+        _check(
+            "subtitles.present",
+            "Subtitles",
+            "Timed subtitle file attached",
+            any(asset["kind"] == "subtitle" for asset in assets),
+        ),
+        _check(
+            "metadata.title",
+            "Metadata",
+            "Video title",
+            bool(str(youtube.get("title") or "").strip()),
+        ),
+        _check(
+            "metadata.description",
+            "Metadata",
+            "Video description",
+            bool(str(youtube.get("description") or "").strip()),
+        ),
+        _check(
+            "metadata.tags",
+            "Metadata",
+            "Video tags",
+            bool(youtube.get("tags")),
+        ),
+        _check(
+            "metadata.thumbnail",
+            "Metadata",
+            "Thumbnail attached",
+            any(asset["kind"] == "thumbnail" for asset in assets),
+        ),
+        _check(
+            "metadata.sources",
+            "Metadata",
+            "Local sources available",
+            workspace["context_summary"]["available"],
+        ),
+    ]
+    return checks
+
+
+def _check(
+    key: str,
+    category: str,
+    label: str,
+    passed: bool,
+    *,
+    required: bool = False,
+) -> dict[str, Any]:
+    return {
+        "key": key,
+        "category": category,
+        "label": label,
+        "status": "READY" if passed else ("MISSING" if required else "WARNING"),
+        "required": required,
+    }
+
+
+def _quality_check(
+    key: str,
+    label: str,
+    summary: dict[str, Any],
+) -> dict[str, Any]:
+    passed = (
+        summary["available"]
+        and not summary["stale"]
+        and summary["status"] == "passed"
+    )
+    return _check(key, "Script", label, passed)
+
+
+def _latest_matching(reports: list[Any], revision_id: str | None) -> Any | None:
+    matches = [
+        report for report in reports if report.revision_id == revision_id
+    ]
+    return matches[-1] if matches else None
+
+
+def _script_markdown(workspace: dict[str, Any], script: str) -> str:
+    title = workspace["topic_metadata"]["title"]
+    return f"# {title}\n\n{script.strip()}\n"
+
+
+def _subtitle_segments(
+    scripts: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    cursor = 0.0
+    segments: list[dict[str, Any]] = []
+    for script in scripts:
+        text = str(script.get("narration") or "").strip()
+        duration = script.get("estimated_duration_sec")
+        if not isinstance(duration, (int, float)) or duration <= 0:
+            duration = max(2.0, len(text.split()) / 2.5)
+        segments.append(
+            {
+                "scene_id": script.get("id"),
+                "start_sec": round(cursor, 3),
+                "end_sec": round(cursor + float(duration), 3),
+                "text": text,
+            }
+        )
+        cursor += float(duration)
+    return segments
+
+
+def _segments_to_srt(segments: list[dict[str, Any]]) -> str:
+    blocks = []
+    for index, segment in enumerate(segments, start=1):
+        blocks.append(
+            f"{index}\n"
+            f"{_srt_time(segment['start_sec'])} --> "
+            f"{_srt_time(segment['end_sec'])}\n"
+            f"{segment['text']}\n"
+        )
+    return "\n".join(blocks)
+
+
+def _srt_time(seconds: float) -> str:
+    value = datetime(2000, 1, 1) + timedelta(seconds=seconds)
+    return value.strftime("%H:%M:%S,%f")[:-3]
+
+
+def _vtt_to_srt(value: str) -> str:
+    lines = value.replace("\r\n", "\n").splitlines()
+    if lines and lines[0].lstrip("\ufeff") == "WEBVTT":
+        lines = lines[1:]
+    cue_lines = [
+        line.replace(".", ",") if "-->" in line else line
+        for line in lines
+    ]
+    blocks = "\n".join(cue_lines).strip().split("\n\n")
+    normalized = []
+    for index, block in enumerate(blocks, start=1):
+        content = block.strip()
+        if "-->" not in content:
+            continue
+        normalized.append(f"{index}\n{content}")
+    return "\n\n".join(normalized) + "\n"
+
+
+def _kind_from_artifact_id(artifact_id: str) -> ArtifactKind:
+    prefix = artifact_id.split(":", 1)[0]
+    return ArtifactKind(prefix)
+
+
+def _new_export_id() -> str:
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return f"export_{timestamp}_{uuid4().hex[:8]}"
+
+
+def _write_json(path: Path, value: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(value, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
+def _write_text(path: Path, value: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(value, encoding="utf-8")
+
+
+def _read_json(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError) as exc:
+        raise ValidationError(f"invalid export manifest: {exc}") from exc
+    if not isinstance(value, dict):
+        raise ValidationError("export manifest must be an object")
+    return value
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _timestamp() -> str:
+    return (
+        datetime.now(timezone.utc)
+        .isoformat()
+        .replace("+00:00", "Z")
+    )

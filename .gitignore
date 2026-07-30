@@ -99,6 +99,7 @@ Thumbs.db
 # Output
 data/
 output/
+exports/
 
 # Cache / Tokens
 *.token
