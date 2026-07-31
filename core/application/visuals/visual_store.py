@@ -413,7 +413,10 @@ class VisualStore:
         topic = self._require_topic(topic)
         index = self._load_index(topic)
         selection = _existing_slot(index, scene_id, slot_kind)
-        active = selection["active_revision_id"]
+        active = (
+            selection["active_revision_id"]
+            or selection["approved_revision_id"]
+        )
         if active is None:
             return {"detached_revision_id": None, "history_preserved": True}
         if selection["approved_revision_id"] == active and not confirm_approved:
