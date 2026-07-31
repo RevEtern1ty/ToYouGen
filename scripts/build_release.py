@@ -1,0 +1,135 @@
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import subprocess
+import zipfile
+from pathlib import Path, PurePosixPath
+from typing import Iterable
+
+
+FIXED_ZIP_TIME = (2020, 1, 1, 0, 0, 0)
+CHUNK_BYTES = 1024 * 1024
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Build a deterministic ToYouGen source release archive."
+    )
+    parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    source = args.source.resolve()
+    release = json.loads((source / "release.json").read_text(encoding="utf-8"))
+    version = str(release["version"])
+    files = _tracked_files(source)
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    archive = output / f"ToYouGen-{version}-windows-source.zip"
+    digest = build_archive(source, archive, files, release)
+    checksum_path = archive.with_suffix(archive.suffix + ".sha256")
+    checksum_path.write_text(f"{digest}  {archive.name}\n", encoding="ascii")
+    print(
+        json.dumps(
+            {
+                "archive": str(archive),
+                "sha256": digest,
+                "size_bytes": archive.stat().st_size,
+                "file_count": len(files) + 1,
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
+def build_archive(
+    source: Path,
+    archive: Path,
+    files: Iterable[PurePosixPath],
+    release: dict[str, object],
+) -> str:
+    source = source.resolve()
+    paths = sorted(set(files), key=str)
+    prefix = f"ToYouGen-{release['version']}"
+    records = []
+    for relative in paths:
+        path = source.joinpath(*relative.parts)
+        if not path.is_file() or path.is_symlink():
+            raise ValueError(f"unsafe or missing release file: {relative}")
+        records.append(
+            {
+                "path": relative.as_posix(),
+                "size_bytes": path.stat().st_size,
+                "sha256": _file_sha256(path),
+            }
+        )
+    manifest = {
+        "application": release["application"],
+        "version": release["version"],
+        "data_schema_version": release["data_schema_version"],
+        "release_model": release["release_model"],
+        "files": records,
+    }
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    temporary = archive.with_suffix(archive.suffix + ".tmp")
+    try:
+        with zipfile.ZipFile(
+            temporary,
+            "w",
+            compression=zipfile.ZIP_DEFLATED,
+            compresslevel=9,
+        ) as target:
+            for relative in paths:
+                payload = source.joinpath(*relative.parts).read_bytes()
+                _write_member(target, f"{prefix}/{relative.as_posix()}", payload)
+            _write_member(
+                target,
+                f"{prefix}/release-manifest.json",
+                (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode(
+                    "utf-8"
+                ),
+            )
+        temporary.replace(archive)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return _file_sha256(archive)
+
+
+def _tracked_files(source: Path) -> list[PurePosixPath]:
+    completed = subprocess.run(
+        ["git", "ls-files", "-z"],
+        cwd=source,
+        capture_output=True,
+        check=True,
+    )
+    return [
+        PurePosixPath(value.decode("utf-8"))
+        for value in completed.stdout.split(b"\0")
+        if value
+    ]
+
+
+def _write_member(archive: zipfile.ZipFile, name: str, payload: bytes) -> None:
+    info = zipfile.ZipInfo(name, FIXED_ZIP_TIME)
+    info.compress_type = zipfile.ZIP_DEFLATED
+    info.external_attr = 0o100644 << 16
+    info.create_system = 3
+    archive.writestr(info, payload, compresslevel=9)
+
+
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(CHUNK_BYTES):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

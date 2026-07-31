@@ -1,0 +1,44 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import zipfile
+from pathlib import Path, PurePosixPath
+
+from scripts.build_release import build_archive
+
+
+def test_release_archive_is_reproducible_and_self_describing(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "install.ps1").write_text("Write-Host 'install'\n", encoding="utf-8")
+    (source / "module.py").write_text("VALUE = 1\n", encoding="utf-8")
+    release = {
+        "application": "ToYouGen",
+        "version": "test-version",
+        "data_schema_version": 1,
+        "release_model": "source-checkout-bootstrap",
+    }
+    files = [PurePosixPath("module.py"), PurePosixPath("install.ps1")]
+    first = tmp_path / "first.zip"
+    second = tmp_path / "second.zip"
+
+    first_hash = build_archive(source, first, files, release)
+    second_hash = build_archive(source, second, reversed(files), release)
+
+    assert first_hash == second_hash
+    assert first.read_bytes() == second.read_bytes()
+    with zipfile.ZipFile(first, "r") as archive:
+        manifest = json.loads(
+            archive.read(
+                "ToYouGen-test-version/release-manifest.json"
+            ).decode("utf-8")
+        )
+        assert [item["path"] for item in manifest["files"]] == [
+            "install.ps1",
+            "module.py",
+        ]
+        module = archive.read("ToYouGen-test-version/module.py")
+    assert manifest["files"][1]["sha256"] == hashlib.sha256(module).hexdigest()
