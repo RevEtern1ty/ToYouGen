@@ -1,0 +1,58 @@
+from __future__ import annotations
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+REQUIRED_SCRIPTS = (
+    "install.ps1",
+    "update.ps1",
+    "start.ps1",
+    "stop.ps1",
+    "doctor.ps1",
+    "backup.ps1",
+    "restore.ps1",
+    "uninstall.ps1",
+)
+
+
+def test_release_scripts_are_present_and_avoid_global_environment_changes() -> None:
+    missing = [name for name in REQUIRED_SCRIPTS if not (ROOT / name).is_file()]
+    # Later release-script commits must complete this exact public contract.
+    assert not missing, "missing release scripts: " + ", ".join(missing)
+    sources = "\n".join(
+        (ROOT / name).read_text(encoding="utf-8") for name in REQUIRED_SCRIPTS
+    )
+    assert "TOYOUGEN_RUNTIME_ROOT" in (
+        ROOT / "scripts" / "release_common.ps1"
+    ).read_text(encoding="utf-8")
+    assert "setx" not in sources.lower()
+    assert "--user" not in sources.lower()
+    assert "ErrorActionPreference" in sources
+
+
+@pytest.mark.skipif(
+    shutil.which("powershell.exe") is None,
+    reason="Windows PowerShell is required for release script parsing",
+)
+def test_release_scripts_parse_in_windows_powershell() -> None:
+    quoted = ",".join(f"'{ROOT / name}'" for name in REQUIRED_SCRIPTS)
+    command = (
+        f"$files=@({quoted});"
+        "foreach($file in $files){"
+        "$tokens=$null;$errors=$null;"
+        "[System.Management.Automation.Language.Parser]::ParseFile("
+        "$file,[ref]$tokens,[ref]$errors)|Out-Null;"
+        "if($errors.Count){$errors|ForEach-Object{$_.Message};exit 1}}"
+    )
+    subprocess.run(
+        ["powershell.exe", "-NoProfile", "-Command", command],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )

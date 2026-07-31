@@ -25,6 +25,17 @@ def parse_args() -> argparse.Namespace:
     subparsers.add_parser(
         "migrate", help="Apply supported application data migrations."
     )
+    backup = subparsers.add_parser(
+        "backup", help="Create a checksum-verified project backup."
+    )
+    backup.add_argument("--topic")
+    backup.add_argument("--include-exports", action="store_true")
+    restore = subparsers.add_parser(
+        "restore", help="Restore a project from a verified backup."
+    )
+    restore.add_argument("backup_id")
+    restore.add_argument("--source-topic")
+    restore.add_argument("--target-topic")
     return parser.parse_args()
 
 
@@ -43,6 +54,32 @@ def main() -> int:
         return 0
     if args.command == "migrate":
         print(json.dumps(release.migrate(), indent=2, ensure_ascii=False))
+        return 0
+    if args.command == "backup":
+        from core.application.operator import BackupService
+
+        backups = BackupService(settings)
+        result = (
+            backups.create_project_backup(
+                args.topic,
+                include_exports=args.include_exports,
+            )
+            if args.topic
+            else backups.create_all_backup(
+                include_exports=args.include_exports
+            )
+        )
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0
+    if args.command == "restore":
+        from core.application.operator import BackupService
+
+        result = BackupService(settings).restore_project(
+            args.backup_id,
+            source_topic_id=args.source_topic,
+            target_topic_id=args.target_topic,
+        )
+        print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0
     result = DiagnosticsService(settings).run()
     print(json.dumps(result, indent=2, ensure_ascii=False))

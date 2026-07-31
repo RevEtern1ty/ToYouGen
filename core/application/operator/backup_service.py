@@ -65,8 +65,6 @@ class BackupService:
         include_exports: bool = False,
     ) -> dict[str, Any]:
         registry = load_registry(self.topics_file)
-        if not registry:
-            raise ValidationError("there are no registered projects to back up")
         return self._create_backup(
             sorted(registry),
             include_exports=include_exports,
