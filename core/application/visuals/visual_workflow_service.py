@@ -19,6 +19,7 @@ from core.domain.visuals import (
     VISUAL_SLOT_KINDS,
     LicenseMetadata,
     SceneVisualSlot,
+    ThumbnailRevision,
     VisualAssetManifest,
     VisualAssetRevision,
     VisualPromptRevision,
@@ -115,7 +116,7 @@ class VisualWorkflowService:
             "coverage": self._coverage(scenes),
             "consistency": consistency,
             "manifest": stored["manifest"],
-            "thumbnail": stored["thumbnail"],
+            "thumbnail": self._thumbnail_workspace(topic, stored),
             "updated_at": stored.get("updated_at"),
         }
 
@@ -470,6 +471,183 @@ class VisualWorkflowService:
         self.store.save_manifest(manifest)
         return manifest.to_dict()
 
+    def import_thumbnail(
+        self,
+        topic: str,
+        *,
+        filename: str,
+        content: bytes,
+        prompt: str = "",
+        title_safe_area: Mapping[str, Any] | None = None,
+        license_metadata: Mapping[str, Any] | None = None,
+        source_type: str = "manual",
+        provider: str = "manual",
+        model: str = "manual-import",
+        source_url: str | None = None,
+        seed: int | None = None,
+    ) -> dict[str, Any]:
+        self._context(topic, require_approved=True)
+        if not isinstance(prompt, str):
+            raise ValidationError("thumbnail prompt must be a string")
+        license_value = LicenseMetadata.from_dict(license_metadata or {})
+        inspection = self.processor.inspect(
+            filename,
+            content,
+            target_kind="thumbnail",
+            known_hashes=self.store.all_content_hashes(topic),
+        )
+        stored = self.store.list_workspace(topic)
+        parent_id = stored["thumbnail"].get("active_revision_id")
+        revision_id = self._id_factory("thumbnail")
+        source_path, preview_path, _ = self.store.new_thumbnail_paths(
+            topic,
+            revision_id,
+            filename,
+        )
+        root = self._visual_root(topic)
+        safe_area = dict(
+            title_safe_area
+            or {"left": 0.08, "top": 0.08, "right": 0.92, "bottom": 0.92}
+        )
+        revision = ThumbnailRevision(
+            thumbnail_revision_id=revision_id,
+            topic=topic,
+            prompt=prompt.strip(),
+            provider=provider,
+            model=model,
+            source_type=source_type,
+            source_url=source_url,
+            original_filename=filename,
+            stored_path=source_path.relative_to(root).as_posix(),
+            preview_path=preview_path.relative_to(root).as_posix(),
+            content_sha256=inspection.content_sha256,
+            width=inspection.width,
+            height=inspection.height,
+            aspect_ratio=inspection.aspect_ratio,
+            mime_type=inspection.mime_type,
+            size_bytes=inspection.size_bytes,
+            title_safe_area=safe_area,
+            license=license_value,
+            created_at=self._timestamp(),
+            seed=seed,
+            parent_thumbnail_revision_id=parent_id,
+        )
+        self.store.publish_thumbnail(
+            revision,
+            content,
+            inspection.preview_bytes,
+        )
+        report = self._validation_report(
+            revision.thumbnail_revision_id,
+            revision.content_sha256,
+            inspection,
+            license_value,
+            target_kind="thumbnail",
+        )
+        self.store.save_validation(topic, report)
+        return {
+            "thumbnail": revision.to_dict(),
+            "validation": report.to_dict(),
+        }
+
+    def generate_thumbnail(
+        self,
+        topic: str,
+        *,
+        prompt: str,
+        provider: str = "mock",
+        seed: int | None = None,
+        title_safe_area: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        context = self._context(topic, require_approved=True)
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValidationError("thumbnail prompt must be non-empty")
+        prompt_revision = VisualPromptRevision(
+            prompt_revision_id=self._id_factory("thumbnail_prompt"),
+            topic=topic,
+            scene_id="thumbnail",
+            scene_script_revision_id=context["final_id"],
+            description=prompt.strip(),
+            composition="High-impact 16:9 thumbnail with title-safe negative space",
+            style=context["style"],
+            subject=prompt.strip(),
+            environment="Clean editorial background",
+            camera="Bold close or medium framing",
+            lighting="High contrast, readable at small sizes",
+            aspect_ratio="16:9",
+            negative_prompt="watermarks, logos, small unreadable text",
+            consistency_notes="Match the channel visual preset.",
+            channel_preset=context["style"],
+            provider=provider,
+            model="mock-visual-v1",
+            created_at=self._timestamp(),
+            created_by="thumbnail-generator",
+            seed=seed,
+        )
+        response = self._provider_factory(provider).generate(
+            prompt_revision,
+            seed=seed,
+        )
+        return self.import_thumbnail(
+            topic,
+            filename=response.filename,
+            content=response.content,
+            prompt=prompt,
+            title_safe_area=title_safe_area,
+            source_type="generated",
+            provider=response.provider,
+            model=response.model,
+            source_url=response.source_url,
+            seed=response.seed,
+            license_metadata={
+                "license_name": "Locally generated mock thumbnail",
+                "usage_notes": (
+                    "Deterministic local placeholder; review before publication."
+                ),
+                "commercial_use_allowed": True,
+            },
+        )
+
+    def approve_thumbnail(
+        self,
+        topic: str,
+        revision_id: str | None = None,
+        *,
+        approved_by: str = "workspace",
+    ) -> dict[str, Any]:
+        self._context(topic, require_approved=True)
+        stored = self.store.list_workspace(topic)
+        selected_id = revision_id or stored["thumbnail"].get(
+            "active_revision_id"
+        )
+        if not isinstance(selected_id, str):
+            raise ValidationError("thumbnail has no active revision")
+        approval = self.store.approve_thumbnail(
+            topic,
+            selected_id,
+            approved_at=self._timestamp(),
+            approved_by=approved_by,
+        )
+        return {"approval": approval}
+
+    def thumbnail_content(
+        self,
+        topic: str,
+        revision_id: str,
+        *,
+        preview: bool = False,
+    ) -> tuple[bytes, str]:
+        revision = self.store.load_thumbnail(topic, revision_id)
+        if preview:
+            return (
+                self.store.thumbnail_preview_path(topic, revision).read_bytes(),
+                "image/png",
+            )
+        return (
+            self.store.thumbnail_path(topic, revision).read_bytes(),
+            revision.mime_type,
+        )
+
     def asset_content(
         self,
         topic: str,
@@ -572,6 +750,41 @@ class VisualWorkflowService:
                 _render_prompt(active_prompt) if active_prompt else None
             ),
             "slots": slots,
+        }
+
+    def _thumbnail_workspace(
+        self,
+        topic: str,
+        stored: dict[str, Any],
+    ) -> dict[str, Any]:
+        selection = stored["thumbnail"]
+        current_id = (
+            selection.get("active_revision_id")
+            or selection.get("approved_revision_id")
+        )
+        current = next(
+            (
+                item
+                for item in selection.get("revisions", [])
+                if item["thumbnail_revision_id"] == current_id
+            ),
+            None,
+        )
+        report = (
+            self.store.load_validation(topic, current_id)
+            if isinstance(current_id, str)
+            else None
+        )
+        return {
+            **selection,
+            "current_revision": current,
+            "validation": report.to_dict() if report else None,
+            "approval_state": (
+                "approved"
+                if current_id
+                and current_id == selection.get("approved_revision_id")
+                else "draft"
+            ),
         }
 
     def _coverage(self, scenes: list[dict[str, Any]]) -> dict[str, Any]:
