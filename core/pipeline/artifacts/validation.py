@@ -40,6 +40,7 @@ from core.production.content.text_generation.validators import (
     validate_scenes_against_outline,
 )
 from core.production.content.script_fact_check.models import (
+    SUPPORT_TYPES,
     derive_fact_report_status,
 )
 from core.production.content.script_integrity import (
@@ -86,8 +87,21 @@ FACT_REPORT_FIELDS = frozenset(
 FACT_RESULT_FIELDS = frozenset(
     {"claim_id", "claim", "verdict", "confidence", "evidence", "reason"}
 )
+FACT_RESULT_OPTIONAL_FIELDS = frozenset(
+    {"support_type", "contradiction_state"}
+)
 EVIDENCE_FIELDS = frozenset(
     {"source_id", "source_type", "title", "path", "snippet", "score"}
+)
+EVIDENCE_OPTIONAL_FIELDS = frozenset(
+    {
+        "source_date",
+        "author",
+        "url",
+        "trust",
+        "chunk_index",
+        "source_excerpt",
+    }
 )
 SCRIPT_VALIDATION_FIELDS = frozenset(
     {
@@ -879,7 +893,13 @@ def _validate_claims(path: Path) -> None:
     for item in data:
         if not isinstance(item, dict):
             raise ValidationError(f"claims.json entries must be objects: {path}")
-        _require_exact_fields(item, CLAIM_FIELDS, "claims.json entry", path)
+        _require_exact_fields(
+            item,
+            CLAIM_FIELDS,
+            "claims.json entry",
+            path,
+            optional_fields=frozenset({"claim_class"}),
+        )
         claim_id = item.get("id")
         claim_text = item.get("text")
         if not isinstance(claim_id, str) or not claim_id.strip():
@@ -904,6 +924,11 @@ def _validate_claims(path: Path) -> None:
                 raise ValidationError(
                     f"claims.json {field} must be a list of strings: {path}"
                 )
+        claim_class = item.get("claim_class", "factual")
+        if claim_class not in {"factual", "opinion", "creative"}:
+            raise ValidationError(
+                f"claims.json claim_class is invalid: {path}"
+            )
         claim_ids.append(claim_id)
 
     if len(claim_ids) != len(set(claim_ids)):
@@ -983,6 +1008,7 @@ def _validate_script_fact_report(path: Path) -> None:
             FACT_RESULT_FIELDS,
             "script_fact_report.json result",
             path,
+            optional_fields=FACT_RESULT_OPTIONAL_FIELDS,
         )
         verdict = item.get("verdict")
         if verdict not in verdicts:
@@ -990,6 +1016,26 @@ def _validate_script_fact_report(path: Path) -> None:
                 f"script_fact_report.json invalid verdict '{verdict}': {path}"
             )
         actual_counts[verdict] += 1
+        support_type = item.get("support_type")
+        if support_type is not None and support_type not in SUPPORT_TYPES:
+            raise ValidationError(
+                "script_fact_report.json result support_type is invalid: "
+                f"{path}"
+            )
+        contradiction_state = item.get("contradiction_state")
+        if contradiction_state is not None and contradiction_state not in {
+            "none",
+            "detected",
+        }:
+            raise ValidationError(
+                "script_fact_report.json result contradiction_state is "
+                f"invalid: {path}"
+            )
+        if contradiction_state == "detected" and verdict != "contradicted":
+            raise ValidationError(
+                "script_fact_report.json detected contradiction must use the "
+                f"contradicted verdict: {path}"
+            )
         for field in ("claim_id", "claim", "reason"):
             value = item.get(field)
             if not isinstance(value, str) or not value.strip():
@@ -1097,6 +1143,7 @@ def _validate_report_evidence(
             EVIDENCE_FIELDS,
             "script_fact_report.json evidence",
             report_path,
+            optional_fields=EVIDENCE_OPTIONAL_FIELDS,
         )
         for field in ("source_id", "source_type", "title", "snippet"):
             value = evidence.get(field)
@@ -1130,6 +1177,37 @@ def _validate_report_evidence(
             raise ValidationError(
                 "script_fact_report.json evidence score must be between 0 "
                 f"and 1: {report_path}"
+            )
+        for field in ("source_date", "author", "url"):
+            value = evidence.get(field)
+            if value is not None and (
+                not isinstance(value, str) or not value.strip()
+            ):
+                raise ValidationError(
+                    "script_fact_report.json evidence "
+                    f"{field} must be null or a non-empty string: {report_path}"
+                )
+        trust = evidence.get("trust")
+        if trust is not None and trust not in {"unknown", "low", "medium", "high"}:
+            raise ValidationError(
+                "script_fact_report.json evidence trust is invalid: "
+                f"{report_path}"
+            )
+        chunk_index = evidence.get("chunk_index")
+        if chunk_index is not None and (
+            isinstance(chunk_index, bool)
+            or not isinstance(chunk_index, int)
+            or chunk_index < 0
+        ):
+            raise ValidationError(
+                "script_fact_report.json evidence chunk_index must be null or "
+                f"a non-negative integer: {report_path}"
+            )
+        source_excerpt = evidence.get("source_excerpt")
+        if source_excerpt is not None and source_excerpt != evidence["snippet"]:
+            raise ValidationError(
+                "script_fact_report.json evidence source_excerpt must match "
+                f"snippet: {report_path}"
             )
         if source_id in result_source_ids:
             raise ValidationError(

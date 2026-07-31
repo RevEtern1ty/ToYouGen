@@ -527,3 +527,22 @@ def test_claims_reject_unknown_fields(tmp_path):
 
     with pytest.raises(ValidationError, match="has unknown fields"):
         validate_artifact(CLAIMS_PATH, claims_path)
+
+
+def test_claims_reject_unknown_claim_class(tmp_path):
+    claim = {
+        "id": "claim_001",
+        "text": "A stable claim.",
+        "reason": "Contains a factual statement.",
+        "priority": "medium",
+        "search_query": "A stable claim",
+        "detected_entities": [],
+        "detected_numbers": [],
+        "detected_dates": [],
+        "claim_class": "advertisement",
+    }
+    claims_path = tmp_path / "claims.json"
+    claims_path.write_text(json.dumps([claim]), encoding="utf-8")
+
+    with pytest.raises(ValidationError, match="claim_class is invalid"):
+        validate_artifact(CLAIMS_PATH, claims_path)

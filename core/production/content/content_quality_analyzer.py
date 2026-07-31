@@ -18,7 +18,7 @@ from core.production.content.script_fact_check.models import Evidence
 ANALYZER_VERSION = "deterministic-content-quality/1"
 _SCENE_HEADER_RE = re.compile(r"(?mi)^Scene\s+(\d+)\s*:\s*(.*)$")
 _TITLE_RE = re.compile(r"(?mi)^Title\s*:\s*.*$")
-_WORD_RE = re.compile(r"[^\W_]+(?:['’-][^\W_]+)?", re.UNICODE)
+_WORD_RE = re.compile(r"[^\W_]+(?:['\u2019-][^\W_]+)?", re.UNICODE)
 _SENTENCE_RE = re.compile(r"(?<=[.!?])\s+|\n+")
 _SOURCE_REF_RE = re.compile(r"\[source:([^\]]+)\]", re.IGNORECASE)
 _SOURCE_MARKER_RE = re.compile(r"\[source[^\]]*\]", re.IGNORECASE)
