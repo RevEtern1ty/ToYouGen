@@ -256,8 +256,11 @@ topic in `error`, never silently in `processing`.
 
 ## Getting Started
 
-For the browser-based Windows workflow, use
-[Windows Installation](docs/INSTALLATION_WINDOWS.md) and the
+For the release-candidate Windows workflow, use
+[Release Installation](docs/RELEASE_INSTALLATION.md),
+[Release Update](docs/RELEASE_UPDATE.md), and
+[Release Backup](docs/RELEASE_BACKUP.md). For the legacy development launcher,
+use [Windows Installation](docs/INSTALLATION_WINDOWS.md) and the
 [Daily Operator Guide](docs/DAILY_OPERATOR_GUIDE.md). The local launchers handle
 setup, duplicate-safe startup, health checks, and graceful shutdown.
 
