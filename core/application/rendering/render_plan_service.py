@@ -108,7 +108,16 @@ class RenderPlanService:
                 audio_segment.get("duration_sec"),
                 f"audio duration for {scene_id}",
             )
-            start = round(cursor, 4)
+            transition = "none" if scene_index == 0 else selected.transition
+            transition_duration = (
+                0.0
+                if transition == "none"
+                else min(
+                    selected.transition_duration_sec,
+                    round(duration / 4.0, 4),
+                )
+            )
+            start = round(max(0.0, cursor - transition_duration), 4)
             end = round(start + duration, 4)
             allocations = self._visual_allocations(
                 topic,
@@ -140,15 +149,8 @@ class RenderPlanService:
                     target_duration_sec=round(end - start, 4),
                     visual_allocations=allocations,
                     subtitle_segments=(subtitle,),
-                    transition=("none" if scene_index == 0 else selected.transition),
-                    transition_duration_sec=(
-                        0.0
-                        if scene_index == 0 or selected.transition == "none"
-                        else min(
-                            selected.transition_duration_sec,
-                            round(duration / 4.0, 4),
-                        )
-                    ),
+                    transition=transition,
+                    transition_duration_sec=transition_duration,
                 )
             )
             subtitle_sequence += 1

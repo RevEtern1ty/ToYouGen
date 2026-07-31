@@ -84,7 +84,7 @@ class RenderRequest:
     topic: str
     profile: RenderProfile = field(default_factory=RenderProfile)
     motion_preset: str = "static"
-    transition: str = "crossfade"
+    transition: str = "none"
     transition_duration_sec: float = 0.35
     placeholder_mode: bool = False
     burn_subtitles: bool = False
