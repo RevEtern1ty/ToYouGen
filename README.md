@@ -53,7 +53,7 @@ This project is developed with **three clear purposes**:
 
 - Core pipeline is implemented and stable
 - Mock execution mode is fully supported
-- Real integrations are planned but not yet implemented
+- Production text generation supports local HTTP and OpenAI Responses providers
 - Architecture is intentionally prepared for future extensions
 
 ---
@@ -71,6 +71,7 @@ This project is developed with **three clear purposes**:
 - Versioned global and per-topic prompt templates
 - Artifact-level regeneration with explicit downstream stale state
 - Hash-bound validation and fact-check reports
+- Managed local sources and revision-bound content-quality reports
 - Persistent local generation jobs for HTTP polling
 - Full pipeline execution report in JSON
 - Controlled and observable error handling
@@ -605,6 +606,10 @@ Mock mode is intended for local development and testing.
 ---
 
 ## Testing
+
+Provider setup, local evidence, and the deterministic quality policy are
+documented in
+[Text provider, sources, and content quality](docs/TEXT_PROVIDER_SOURCES_AND_QUALITY.md).
 
 Testing in ToYouGen focuses on **core domain logic, CLI behavior, and local
 provider contracts**. It never calls a production external API.

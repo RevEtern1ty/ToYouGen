@@ -1,0 +1,126 @@
+# Text provider, sources, and content quality
+
+This guide covers the production text path introduced in Step 13. It does not
+enable audio, image, or video generation.
+
+## Provider modes
+
+ToYouGen keeps three explicit text modes:
+
+- `mock` is deterministic, offline, and used by normal tests.
+- `local_http` calls the configured local HTTP model endpoint.
+- `openai` calls only `https://api.openai.com/v1/responses`.
+
+The OpenAI implementation uses the Responses API with separate system and user
+messages and a strict JSON Schema for outline, scene-plan, and scene-script
+responses. This follows the official [Structured Outputs
+guide](https://developers.openai.com/api/docs/guides/structured-outputs).
+
+On 2026-07-31, the official [latest-model
+guide](https://developers.openai.com/api/docs/guides/latest-model) resolved the
+flagship coding/agentic model to `gpt-5.6-sol`; it is the initial UI suggestion,
+not a hidden hard-coded requirement. The model remains editable per project.
+
+Configure the provider in Project Settings:
+
+```yaml
+script:
+  generation:
+    provider: openai
+    endpoint: https://api.openai.com/v1/responses
+    model: gpt-5.6-sol
+    timeout_sec: 60
+    temperature: 0.2
+pipeline:
+  retry_count: 2
+```
+
+Provide the key through `OPENAI_API_KEY` or the redacted **Text API key** field
+in Application Settings. The key is never added to provider metadata, persisted
+raw responses, job payloads, or API responses. The endpoint is fixed for this
+provider so a key cannot be sent to an arbitrary host.
+
+Each request persists:
+
+- the raw provider response;
+- provider and model;
+- response ID and `x-request-id` when returned;
+- elapsed time and bounded attempt count;
+- input, cached-input, output, and total token counts;
+- an estimated USD cost when the model exists in the local price table.
+
+The estimate is diagnostic, not billing data. The table is based on the
+official [model and pricing pages](https://developers.openai.com/api/docs/models)
+as checked on 2026-07-31. Confirm current pricing before budgeting.
+
+HTTP 408, 409, 429, and selected 5xx responses use bounded retries. `Retry-After`
+is honored; otherwise exponential backoff with jitter is used. Authentication,
+billing, and quota exhaustion are structured non-retryable errors. This follows
+the official [rate-limit guidance](https://developers.openai.com/api/docs/guides/rate-limits).
+
+Normal tests never make a paid call. The live smoke is skipped unless both
+variables are explicitly set:
+
+```powershell
+$env:TOYOUGEN_OPENAI_SMOKE = "1"
+$env:OPENAI_API_KEY = "..."
+.\.venv\Scripts\python.exe -m pytest -q tests/test_openai_responses_provider.py -k paid_smoke
+```
+
+## Local sources
+
+Open **Sources** inside a project to paste text or import `.txt`, `.md`, or
+`.pdf`. PDF extraction is available when the optional `pypdf` dependency is
+installed. URLs are metadata only: ToYouGen does not crawl or download them.
+
+Every managed source records:
+
+- stable source ID, title, type, import time, and original filename;
+- optional source date, author, URL, and notes;
+- operator trust level and enabled state;
+- normalized-text SHA-256 checksum and character count.
+
+Identical normalized content is rejected as a duplicate. Disabling a source
+preserves it but excludes it from evidence matching. Source content and its
+index are published together with rollback protection.
+
+Use `[source:source_id]` in a script when an explicit source reference is
+needed. The quality analyzer blocks malformed references, unknown IDs, and IDs
+of disabled sources. Model output is never loaded as factual evidence; evidence
+comes from operator-provided context and enabled local sources.
+
+## Evidence and quality reports
+
+Evidence mapping is explicit:
+
+- `direct`: strong local support;
+- `partial`: some support, but incomplete coverage;
+- `unsupported`: no adequate local evidence;
+- `contradicted`: matching local evidence contains a conflicting value;
+- `opinion`: intentionally non-factual judgment;
+- `creative`: intentionally imaginative narration.
+
+Each factual claim records source IDs, excerpts, confidence, support type, and
+contradiction state. Deterministic matching is deliberately conservative and is
+not a substitute for expert review.
+
+Open **Project Settings > Content quality policy** to configure audience, style
+preset, pacing, duration tolerance, scene bounds, repetition limits, hook,
+transitions, conclusion, CTA, factual density, and prohibited filler. Built-in
+style presets are:
+
+- science documentary;
+- noir narrative;
+- educational explainer;
+- custom fallback.
+
+The exact rendered prompt remains revision-recorded. Older configs without a
+quality block retain their byte-equivalent legacy prompt profile; configs with
+the quality block receive the justified preset and evidence instructions.
+
+Open **Quality** and run **Analyze content** against an approved final-script
+revision. The resulting `ContentQualityReport` is bound to the artifact revision
+and SHA-256. It reports blockers, warnings, metrics, recommendations, evidence,
+and unresolved claims. Editing or approving a different revision makes the
+previous report visibly stale. Approval remains an explicit operator action;
+the analyzer does not silently rewrite or approve text.
