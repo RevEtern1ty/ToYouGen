@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from core.application.assets import ManualAssetService
 from core.application.projects import ProjectService
+from core.application.rendering import RenderStore
 from core.application.visuals import VisualStore
 from core.application.workspace.topic_workspace_service import (
     TopicWorkspaceService,
@@ -46,6 +47,7 @@ class FirstVideoExportService:
         project_service: ProjectService | None = None,
         asset_service: ManualAssetService | None = None,
         visual_store: VisualStore | None = None,
+        render_store: RenderStore | None = None,
     ) -> None:
         self.data_dir = Path(data_dir) if data_dir is not None else DATA_DIR
         self.output_dir = (
@@ -71,6 +73,7 @@ class FirstVideoExportService:
             data_dir=self.data_dir,
             output_dir=self.output_dir,
         )
+        self.renders = render_store or RenderStore(self.output_dir)
         self.reports = QualityReportStore(self.output_dir)
 
     def readiness(self, topic_id: str) -> dict[str, Any]:
@@ -87,12 +90,20 @@ class FirstVideoExportService:
             for scene in selected_scenes.get("scenes", [])
             if isinstance(scene, dict) and scene.get("id")
         ]
+        approved_final_revision_id = workspace["final_script"]["summary"][
+            "approved_revision_id"
+        ]
+        rendered_video = self._current_validated_render(
+            topic_id,
+            approved_final_revision_id,
+        )
         checks = _readiness_checks(
             workspace,
             assets,
             approved_final_text=approved_final_text or "",
             scene_ids=scene_ids,
             visual_manifest=visual_manifest,
+            rendered_video_ready=rendered_video is not None,
         )
         required_failures = [
             check
@@ -250,6 +261,11 @@ class FirstVideoExportService:
         self._write_assets(root, topic_id, assets, scenes)
         self._write_visual_assets(root, topic_id, visual_manifest)
         self._write_subtitles(root, topic_id, assets, scripts)
+        rendered_video = self._write_rendered_video(
+            root,
+            topic_id,
+            approved.get("final_script"),
+        )
         self._write_metadata(
             root,
             topic_id,
@@ -303,8 +319,107 @@ class FirstVideoExportService:
                 if visual_manifest
                 else None
             ),
+            "rendered_video": rendered_video,
         }
         _write_json(root / "manifest.json", manifest)
+
+    def _current_validated_render(
+        self,
+        topic_id: str,
+        final_script_revision_id: str | None,
+    ) -> dict[str, Any] | None:
+        if not final_script_revision_id:
+            return None
+        try:
+            workspace = self.renders.workspace(topic_id)
+            revision = workspace.get("current_video_revision")
+            validation = workspace.get("validation")
+            manifest = workspace.get("manifest")
+            subtitle_revision_id = workspace.get(
+                "current_subtitle_revision_id"
+            )
+            if not all(
+                isinstance(value, dict)
+                for value in (revision, validation, manifest)
+            ) or not isinstance(subtitle_revision_id, str):
+                return None
+            video_revision_id = revision.get("video_revision_id")
+            manifest_id = revision.get("manifest_id")
+            output_sha256 = revision.get("output_sha256")
+            if not (
+                revision.get("final_script_revision_id")
+                == final_script_revision_id
+                and revision.get("validation_state") in {"passed", "warning"}
+                and validation.get("valid") is True
+                and validation.get("status") in {"passed", "warning"}
+                and validation.get("video_revision_id") == video_revision_id
+                and validation.get("subtitle_revision_id")
+                == subtitle_revision_id
+                and validation.get("output_sha256") == output_sha256
+                and manifest.get("manifest_id") == manifest_id
+                and manifest.get("rendered_video_revision_id")
+                == video_revision_id
+                and manifest.get("subtitle_revision_id")
+                == subtitle_revision_id
+                and manifest.get("final_script_revision_id")
+                == final_script_revision_id
+                and manifest.get("plan_sha256")
+                == revision.get("plan_sha256")
+                and manifest.get("output_sha256") == output_sha256
+                and manifest.get("validation_state")
+                == revision.get("validation_state")
+                and manifest.get("status") == "succeeded"
+            ):
+                return None
+            return {
+                "revision": revision,
+                "validation": validation,
+                "manifest": manifest,
+                "subtitle_revision_id": subtitle_revision_id,
+                "video_path": self.renders.video_path(
+                    topic_id,
+                    video_revision_id,
+                ),
+                "subtitle_path": self.renders.subtitle_path(
+                    topic_id,
+                    subtitle_revision_id,
+                ),
+            }
+        except (OSError, ValidationError):
+            return None
+
+    def _write_rendered_video(
+        self,
+        root: Path,
+        topic_id: str,
+        final_script_revision_id: str | None,
+    ) -> dict[str, Any] | None:
+        current = self._current_validated_render(
+            topic_id,
+            final_script_revision_id,
+        )
+        if current is None:
+            return None
+        revision = current["revision"]
+        manifest = current["manifest"]
+        validation = current["validation"]
+        video_destination = root / "video" / "final_video.mp4"
+        subtitle_destination = root / "subtitles" / "final.srt"
+        video_destination.parent.mkdir(parents=True, exist_ok=True)
+        subtitle_destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(current["video_path"], video_destination)
+        shutil.copy2(current["subtitle_path"], subtitle_destination)
+        _write_json(root / "video" / "render_manifest.json", manifest)
+        _write_json(root / "video" / "media_validation.json", validation)
+        return {
+            "video_revision_id": revision["video_revision_id"],
+            "render_manifest_id": manifest["manifest_id"],
+            "subtitle_revision_id": current["subtitle_revision_id"],
+            "final_script_revision_id": final_script_revision_id,
+            "plan_sha256": revision["plan_sha256"],
+            "output_sha256": revision["output_sha256"],
+            "validation_status": validation["status"],
+        }
 
     def _approved_revisions(
         self,
@@ -759,6 +874,7 @@ def _readiness_checks(
     approved_final_text: str,
     scene_ids: list[str],
     visual_manifest: dict[str, Any] | None = None,
+    rendered_video_ready: bool = False,
 ) -> list[dict[str, Any]]:
     final = workspace["final_script"]
     validation = workspace["validation_summary"]
@@ -830,6 +946,12 @@ def _readiness_checks(
                 versioned_visual_ready
                 or all(scene_id in visuals for scene_id in scene_ids)
             ),
+        ),
+        _check(
+            "render.validated",
+            "Video",
+            "Validated rendered video matches the approved script",
+            rendered_video_ready,
         ),
         _check(
             "subtitles.present",

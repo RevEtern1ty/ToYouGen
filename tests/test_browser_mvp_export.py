@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import io
+import hashlib
 import json
 import threading
 import time
 import wave
+from datetime import datetime, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
@@ -17,6 +19,7 @@ from core.application.assets import ManualAssetService
 from core.application.export import FirstVideoExportService
 from core.application.jobs import GenerationJobApplication
 from core.application.projects import ProjectService
+from core.application.rendering import RenderStore
 from core.application.prompts import (
     PromptTemplateService,
     PromptWorkspaceService,
@@ -24,11 +27,169 @@ from core.application.prompts import (
 from core.application.workspace import TopicWorkspaceService
 from core.infrastructure.storage.prompt_store import PromptTemplateStore
 from core.infrastructure.storage.topic_registry import get_topic, register_topic
+from core.domain.rendering import (
+    MediaValidationReport,
+    RenderManifest,
+    RenderProfile,
+    RenderedVideoRevision,
+    SubtitleRevision,
+    SubtitleSegment,
+)
 from ui.backend.routes import UIHandler
 from ui.backend.workspace_api import MAX_JSON_BODY_BYTES, WorkspaceApi
 
 
 TOPIC_ID = "browser_demo"
+
+
+def _publish_validated_render(
+    output_dir: Path,
+    final_script_revision_id: str,
+) -> bytes:
+    store = RenderStore(output_dir)
+    timestamp = datetime(2026, 7, 31, tzinfo=timezone.utc).isoformat()
+    video_id = "video_export_fixture"
+    manifest_id = "render_manifest_export_fixture"
+    subtitle_id = "subtitle_export_fixture"
+    plan_sha256 = hashlib.sha256(b"export render plan").hexdigest()
+    video = b"validated rendered video fixture"
+    video_sha256 = hashlib.sha256(video).hexdigest()
+    subtitle = (
+        "1\n00:00:00,000 --> 00:00:02,000\n"
+        "Approved rendered narration.\n"
+    ).encode("utf-8")
+    subtitle_sha256 = hashlib.sha256(subtitle).hexdigest()
+    text = "Approved rendered narration."
+    segment = SubtitleSegment(
+        sequence=1,
+        scene_id="scene_export_fixture",
+        start_sec=0.0,
+        end_sec=2.0,
+        text=text,
+        text_sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        timing_source="scene_duration",
+    )
+    profile = RenderProfile()
+    subtitle_revision = SubtitleRevision(
+        subtitle_revision_id=subtitle_id,
+        topic=TOPIC_ID,
+        final_script_revision_id=final_script_revision_id,
+        scene_script_revision_ids={},
+        segments=(segment,),
+        subtitle_format="srt",
+        source_path=f"subtitles/{subtitle_id}/final.srt",
+        content_sha256=subtitle_sha256,
+        duration_sec=2.0,
+        created_at=timestamp,
+    )
+    validation = MediaValidationReport(
+        video_revision_id=video_id,
+        output_sha256=video_sha256,
+        status="passed",
+        valid=True,
+        errors=(),
+        warnings=(),
+        checks={"container": True, "video_codec": True, "audio_codec": True},
+        metrics={
+            "duration_sec": 2.0,
+            "width": 1920,
+            "height": 1080,
+            "frame_rate": 30.0,
+            "video_codec": "h264",
+            "audio_codec": "aac",
+        },
+        ffprobe_version="ffprobe version export fixture",
+        subtitle_revision_id=subtitle_id,
+        created_at=timestamp,
+    )
+    revision = RenderedVideoRevision(
+        video_revision_id=video_id,
+        topic=TOPIC_ID,
+        manifest_id=manifest_id,
+        plan_sha256=plan_sha256,
+        final_script_revision_id=final_script_revision_id,
+        scene_revision_ids={},
+        scene_script_revision_ids={},
+        audio_revision_ids={},
+        visual_revision_ids={},
+        profile=profile,
+        ffmpeg_version="ffmpeg version export fixture",
+        command_manifest_path=f"revisions/{video_id}/render_manifest.json",
+        output_path=f"revisions/{video_id}/final_video.mp4",
+        output_sha256=video_sha256,
+        duration_sec=2.0,
+        width=1920,
+        height=1080,
+        frame_rate=30.0,
+        video_codec="h264",
+        audio_codec="aac",
+        output_size_bytes=len(video),
+        validation_state="passed",
+        created_at=timestamp,
+    )
+    manifest = RenderManifest(
+        manifest_id=manifest_id,
+        topic=TOPIC_ID,
+        plan_id="render_plan_export_fixture",
+        plan_sha256=plan_sha256,
+        final_script_revision_id=final_script_revision_id,
+        scene_revision_ids={},
+        scene_script_revision_ids={},
+        audio_revision_ids={},
+        visual_revision_ids={},
+        profile=profile,
+        ffmpeg_version="ffmpeg version export fixture",
+        commands=(("ffmpeg", "-i", "fixture", "final_video.mp4"),),
+        stage_timings_sec={"final_assembly": 0.1},
+        temporary_files=(),
+        output_path=revision.output_path,
+        output_sha256=video_sha256,
+        duration_sec=2.0,
+        width=1920,
+        height=1080,
+        frame_rate=30.0,
+        video_codec="h264",
+        audio_codec="aac",
+        output_size_bytes=len(video),
+        validation_state="passed",
+        subtitle_revision_id=subtitle_id,
+        rendered_video_revision_id=video_id,
+        exit_code=0,
+        status="succeeded",
+        created_at=timestamp,
+        completed_at=timestamp,
+    )
+    source_video = output_dir / "validated-render-fixture.mp4"
+    source_subtitle = output_dir / "validated-render-fixture.srt"
+    source_video.parent.mkdir(parents=True, exist_ok=True)
+    source_video.write_bytes(video)
+    source_subtitle.write_bytes(subtitle)
+    store.publish_result(
+        job_id="render_job_export_fixture",
+        source_video_path=source_video,
+        source_subtitle_path=source_subtitle,
+        video_revision=revision,
+        subtitle_revision=subtitle_revision,
+        validation=validation,
+        manifest=manifest,
+    )
+    return video
+
+
+def test_export_rejects_render_bound_to_an_outdated_script(tmp_path: Path) -> None:
+    output_dir = tmp_path / "output"
+    _publish_validated_render(output_dir, "revision_old")
+    service = object.__new__(FirstVideoExportService)
+    service.renders = RenderStore(output_dir)
+
+    assert service._current_validated_render(
+        TOPIC_ID,
+        "revision_old",
+    ) is not None
+    assert service._current_validated_render(
+        TOPIC_ID,
+        "revision_new",
+    ) is None
 
 
 @pytest.fixture
@@ -841,6 +1002,11 @@ def test_complete_browser_backend_first_video_workflow(
     )
     assert status == 200
 
+    rendered_video = _publish_validated_render(
+        browser_runtime["output_dir"],
+        final_revision,
+    )
+
     status, readiness = _http_json(
         base_url,
         "GET",
@@ -855,6 +1021,7 @@ def test_complete_browser_backend_first_video_workflow(
     assert readiness_by_key["audio.readable"] == "READY"
     assert readiness_by_key["audio.duration"] == "READY"
     assert readiness_by_key["script.placeholders"] == "READY"
+    assert readiness_by_key["render.validated"] == "READY"
 
     status, exported = _http_json(
         base_url,
@@ -880,6 +1047,10 @@ def test_complete_browser_backend_first_video_workflow(
         "visuals/thumbnail/thumbnail.png",
         "visuals/thumbnail/preview.png",
         "subtitles/subtitles.srt",
+        "subtitles/final.srt",
+        "video/final_video.mp4",
+        "video/render_manifest.json",
+        "video/media_validation.json",
         "metadata/youtube_metadata.json",
         "metadata/sources.json",
         "metadata/credits.txt",
@@ -915,6 +1086,15 @@ def test_complete_browser_backend_first_video_workflow(
     assert manifest["visual_asset_manifest_id"] == visual_manifest[
         "manifest_id"
     ]
+    assert manifest["rendered_video"]["video_revision_id"] == (
+        "video_export_fixture"
+    )
+    assert manifest["rendered_video"]["final_script_revision_id"] == (
+        final_revision
+    )
+    assert (export_root / "video" / "final_video.mp4").read_bytes() == (
+        rendered_video
+    )
     assert all(".." not in path for path in manifest["included_files"])
     exported_visuals = json.loads(
         (export_root / "visuals" / "visual_asset_manifest.json").read_text(

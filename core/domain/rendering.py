@@ -417,6 +417,15 @@ class RenderManifest:
     stage_timings_sec: dict[str, float]
     temporary_files: tuple[str, ...]
     output_path: str
+    output_sha256: str
+    duration_sec: float
+    width: int
+    height: int
+    frame_rate: float
+    video_codec: str
+    audio_codec: str
+    output_size_bytes: int
+    validation_state: str
     subtitle_revision_id: str
     rendered_video_revision_id: str
     exit_code: int
@@ -438,6 +447,7 @@ class RenderManifest:
         ):
             _safe_id(value, name)
         _sha256(self.plan_sha256, "plan_sha256")
+        _sha256(self.output_sha256, "output_sha256")
         if not isinstance(self.profile, RenderProfile):
             raise ValidationError("profile must be a RenderProfile")
         _required_text(self.ffmpeg_version, "ffmpeg_version")
@@ -449,6 +459,25 @@ class RenderManifest:
         ):
             raise ValidationError("commands must be non-empty argument arrays")
         _required_text(self.output_path, "output_path")
+        _bounded_number(self.duration_sec, "duration_sec", 0.001, 86400.0)
+        _bounded_int(self.width, "width", 1, 7680)
+        _bounded_int(self.height, "height", 1, 7680)
+        _bounded_number(self.frame_rate, "frame_rate", 0.001, 240.0)
+        _required_text(self.video_codec, "video_codec")
+        _required_text(self.audio_codec, "audio_codec")
+        _bounded_int(
+            self.output_size_bytes,
+            "output_size_bytes",
+            1,
+            1_000_000_000_000,
+        )
+        if self.validation_state not in {
+            "pending",
+            "passed",
+            "warning",
+            "failed",
+        }:
+            raise ValidationError("validation_state is invalid")
         if isinstance(self.exit_code, bool) or not isinstance(self.exit_code, int):
             raise ValidationError("exit_code must be an integer")
         if self.status not in {"succeeded", "failed", "cancelled"}:

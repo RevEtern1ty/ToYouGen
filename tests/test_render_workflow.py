@@ -215,6 +215,13 @@ def test_render_workflow_publishes_immutable_video_subtitle_and_manifest(tmp_pat
     ]
     assert workspace["validation"]["valid"] is True
     assert workspace["manifest"]["commands"][0][0] == "ffmpeg"
+    assert workspace["manifest"]["output_sha256"] == workspace[
+        "current_video_revision"
+    ]["output_sha256"]
+    assert workspace["manifest"]["duration_sec"] == 4.0
+    assert workspace["manifest"]["video_codec"] == "h264"
+    assert workspace["manifest"]["audio_codec"] == "aac"
+    assert workspace["manifest"]["validation_state"] == "passed"
     assert video == b"rendered video"
     assert content_type == "video/mp4"
     assert b"Approved narration." in subtitle
