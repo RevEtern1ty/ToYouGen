@@ -9,11 +9,13 @@ from core.production.video.render_engine import (
     RenderExecutionError,
     RenderExecutionResult,
 )
+from core.production.video.media_validator import MediaValidator
 
 __all__ = [
     "CommandResult",
     "FFmpegRunner",
     "FFmpegUnavailableError",
+    "MediaValidator",
     "RenderCancelledError",
     "RenderEngine",
     "RenderExecutionError",
