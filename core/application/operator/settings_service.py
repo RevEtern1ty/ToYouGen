@@ -13,7 +13,7 @@ from exceptions.validation import ValidationError
 
 SETTINGS_DIR_NAME = ".toyougen"
 SECRET_FIELDS = frozenset({"text_api_key", "tts_api_key"})
-ALLOWED_PROVIDERS = frozenset({"mock", "local_http"})
+ALLOWED_PROVIDERS = frozenset({"mock", "local_http", "openai"})
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "data_dir": "data",

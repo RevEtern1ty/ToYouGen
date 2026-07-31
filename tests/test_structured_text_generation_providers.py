@@ -336,7 +336,7 @@ def test_service_uses_injected_provider_without_network(tmp_path, monkeypatch):
 def test_unknown_structured_text_provider_is_rejected():
     with pytest.raises(ValueError, match="script.generation.provider"):
         create_text_generation_provider(
-            {"script": {"generation": {"provider": "openai"}}}
+            {"script": {"generation": {"provider": "unknown_cloud"}}}
         )
 
 

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 from core.application.prompts import (
@@ -14,6 +15,7 @@ from core.infrastructure.storage.prompt_store import PromptTemplateStore
 import core.production.content.text_generation.artifact_store as artifact_store
 from core.production.content.text_generation.artifact_store import (
     save_outline_candidate,
+    save_provider_call,
     save_prompt,
     save_raw_response,
     save_scene_plan_candidate,
@@ -24,9 +26,13 @@ from core.production.content.text_generation.artifact_store import (
 )
 from core.production.content.text_generation.providers import (
     MockTextProvider,
+    ProviderError,
     TextGenerationProvider,
+    TextProviderRequest,
+    TextProviderResponse,
     create_text_generation_provider,
 )
+from core.production.content.text_generation.schemas import response_schema_for
 from core.production.content.text_generation.json_parser import parse_json_response
 from core.production.content.text_generation.mock_engine import (
     MockStructuredTextGenerationEngine,
@@ -125,7 +131,7 @@ class StructuredTextGenerationService:
         )
         save_prompt(topic, "outline", prompt, self.output_dir)
 
-        raw_response = self._generate(
+        outline = self._generate_validated(
             prompt,
             topic=topic,
             purpose="outline",
@@ -136,15 +142,15 @@ class StructuredTextGenerationService:
                 facts_text=facts_text,
                 config=self.config,
             ),
-        )
-        outline = _build_document(
-            raw_response,
-            "outline",
-            OutlineDocument.from_dict,
-        )
-        _validate_generated(
-            "outline",
-            lambda: validate_outline(outline, expected_topic=topic),
+            response_builder=lambda raw: _build_and_validate(
+                raw,
+                "outline",
+                OutlineDocument.from_dict,
+                lambda document: validate_outline(
+                    document,
+                    expected_topic=topic,
+                ),
+            ),
         )
 
         data = outline.to_dict()
@@ -175,7 +181,12 @@ class StructuredTextGenerationService:
         )
         save_prompt(topic, "scene_plan", prompt, self.output_dir)
 
-        raw_response = self._generate(
+        outline = _build_document_from_data(
+            outline_json,
+            "outline input",
+            OutlineDocument.from_dict,
+        )
+        scenes = self._generate_validated(
             prompt,
             topic=topic,
             purpose="scene_plan",
@@ -187,29 +198,10 @@ class StructuredTextGenerationService:
                 facts_text=facts_text,
                 config=self.config,
             ),
-        )
-        outline = _build_document_from_data(
-            outline_json,
-            "outline input",
-            OutlineDocument.from_dict,
-        )
-        scenes = _build_document(
-            raw_response,
-            "scene plan",
-            ScenesDocument.from_dict,
-        )
-        _validate_generated(
-            "scene plan",
-            lambda: _validate_scene_plan_contract(
-                scenes,
+            response_builder=lambda raw: _build_scene_plan_response(
+                raw,
                 outline,
                 expected_topic=topic,
-            ),
-        )
-        _validate_generated(
-            "scene plan",
-            lambda: validate_scene_count_contract(
-                scenes,
                 scene_mode=get_config_value(
                     self.config,
                     "script.scene_mode",
@@ -349,7 +341,7 @@ class StructuredTextGenerationService:
             prompt,
             self.output_dir,
         )
-        raw_response = self._generate(
+        scene_script = self._generate_validated(
             prompt,
             topic=topic,
             purpose="scene_script",
@@ -364,24 +356,8 @@ class StructuredTextGenerationService:
                     config=self.config,
                 )
             ),
-        )
-        scene_script_data = _parse_object(
-            raw_response,
-            f"scene script {scene.id}",
-        )
-        narration = str(
-            scene_script_data.get("narration") or ""
-        ).strip()
-        scene_script_data["word_count"] = len(narration.split())
-        scene_script = _build_document_from_data(
-            scene_script_data,
-            f"scene script {scene.id}",
-            SceneScript.from_dict,
-        )
-        _validate_generated(
-            f"scene script {scene.id}",
-            lambda: validate_scene_script_against_plan(
-                scene_script,
+            response_builder=lambda raw: _build_scene_script_response(
+                raw,
                 scene,
             ),
         )
@@ -456,18 +432,64 @@ class StructuredTextGenerationService:
         purpose: str,
         raw_response_group: str,
         raw_response_prefix: str | None = None,
+        schema_retry_attempt: int = 0,
+        schema_feedback: str | None = None,
         mock_response_factory,
     ) -> str:
         provider = self.provider
         if isinstance(provider, MockTextProvider):
             provider = provider.with_response_factory(purpose, mock_response_factory)
 
+        typed_response: TextProviderResponse | None = None
         try:
-            response = provider.generate_text(
-                prompt,
-                purpose=purpose,
-                config=self.config,
-            )
+            typed_generate = getattr(provider, "generate", None)
+            rendered = self.last_rendered_prompt
+            if callable(typed_generate) and rendered is not None:
+                user_message = rendered.user_text
+                if schema_feedback:
+                    user_message += _schema_feedback(schema_feedback)
+                typed_response = typed_generate(
+                    TextProviderRequest(
+                        system_message=rendered.system_text,
+                        user_message=user_message,
+                        purpose=purpose,
+                        model=self.model or "gpt-5.6-sol",
+                        timeout_sec=float(
+                            get_config_value(
+                                self.config,
+                                "script.generation.timeout_sec",
+                                getattr(provider, "timeout_sec", 60),
+                            )
+                        ),
+                        temperature=float(
+                            get_config_value(
+                                self.config,
+                                "script.generation.temperature",
+                                getattr(provider, "temperature", 0.7),
+                            )
+                        ),
+                        response_schema=response_schema_for(purpose),
+                        metadata={
+                            "generation_run_id": self.generation_run_id,
+                            "rendered_prompt_id": rendered.rendered_prompt_id,
+                            "schema_retry_attempt": schema_retry_attempt,
+                        },
+                    )
+                )
+                if not isinstance(typed_response, TextProviderResponse):
+                    raise TypeError(
+                        "typed text provider must return TextProviderResponse"
+                    )
+                response = typed_response.text
+            else:
+                legacy_prompt = prompt
+                if schema_feedback:
+                    legacy_prompt += _schema_feedback(schema_feedback)
+                response = provider.generate_text(
+                    legacy_prompt,
+                    purpose=purpose,
+                    config=self.config,
+                )
         except Exception as exc:
             provider_raw_response = getattr(provider, "last_raw_response", None)
             if isinstance(provider_raw_response, str):
@@ -478,6 +500,26 @@ class StructuredTextGenerationService:
                     prefix=raw_response_prefix,
                     output_dir=self.output_dir,
                 )
+            error_metadata: dict[str, Any] = {
+                "provider": self.provider_name,
+                "model": self.model,
+                "purpose": purpose,
+                "generation_run_id": self.generation_run_id,
+                "schema_retry_attempt": schema_retry_attempt,
+                "status": "failed",
+                "error": (
+                    exc.to_dict()
+                    if isinstance(exc, ProviderError)
+                    else {"code": "provider_error", "message": str(exc)}
+                ),
+            }
+            save_provider_call(
+                topic,
+                raw_response_group,
+                error_metadata,
+                prefix=raw_response_prefix,
+                output_dir=self.output_dir,
+            )
             raise GenerationError(f"Structured text provider failed: {exc}") from exc
 
         provider_raw_response = getattr(provider, "last_raw_response", None)
@@ -493,7 +535,64 @@ class StructuredTextGenerationService:
             prefix=raw_response_prefix,
             output_dir=self.output_dir,
         )
+        call_metadata: dict[str, Any] = {
+            "provider": self.provider_name,
+            "model": self.model,
+            "purpose": purpose,
+            "generation_run_id": self.generation_run_id,
+            "schema_retry_attempt": schema_retry_attempt,
+            "status": "succeeded",
+        }
+        if typed_response is not None:
+            call_metadata.update(typed_response.metadata_dict())
+        save_provider_call(
+            topic,
+            raw_response_group,
+            call_metadata,
+            prefix=raw_response_prefix,
+            output_dir=self.output_dir,
+        )
         return response
+
+    def _generate_validated(
+        self,
+        prompt: str,
+        *,
+        topic: str,
+        purpose: str,
+        raw_response_group: str,
+        mock_response_factory: Callable[[], str],
+        response_builder: Callable[[str], Any],
+        raw_response_prefix: str | None = None,
+    ) -> Any:
+        configured = get_config_value(self.config, "pipeline.retry_count", 0)
+        retry_count = (
+            min(configured, 2)
+            if isinstance(configured, int) and not isinstance(configured, bool)
+            else 0
+        )
+        feedback: str | None = None
+        last_error: GenerationError | None = None
+        for attempt in range(retry_count + 1):
+            raw = self._generate(
+                prompt,
+                topic=topic,
+                purpose=purpose,
+                raw_response_group=raw_response_group,
+                raw_response_prefix=raw_response_prefix,
+                schema_retry_attempt=attempt,
+                schema_feedback=feedback,
+                mock_response_factory=mock_response_factory,
+            )
+            try:
+                return response_builder(raw)
+            except GenerationError as exc:
+                last_error = exc
+                feedback = str(exc)[:1000]
+                if attempt >= retry_count:
+                    raise
+        assert last_error is not None
+        raise last_error
 
     def _create_provider(self) -> TextGenerationProvider:
         try:
@@ -554,6 +653,71 @@ def _build_document(raw_response: str, label: str, factory):
     return _build_document_from_data(_parse_object(raw_response, label), label, factory)
 
 
+def _build_and_validate(
+    raw_response: str,
+    label: str,
+    factory,
+    validation: Callable[[Any], None],
+):
+    document = _build_document(raw_response, label, factory)
+    _validate_generated(label, lambda: validation(document))
+    return document
+
+
+def _build_scene_plan_response(
+    raw_response: str,
+    outline: OutlineDocument,
+    *,
+    expected_topic: str,
+    scene_mode: str,
+    fixed_scene_count: int | None,
+    max_scenes: int,
+) -> ScenesDocument:
+    scenes = _build_document(
+        raw_response,
+        "scene plan",
+        ScenesDocument.from_dict,
+    )
+    _validate_generated(
+        "scene plan",
+        lambda: _validate_scene_plan_contract(
+            scenes,
+            outline,
+            expected_topic=expected_topic,
+        ),
+    )
+    _validate_generated(
+        "scene plan",
+        lambda: validate_scene_count_contract(
+            scenes,
+            scene_mode=scene_mode,
+            fixed_scene_count=fixed_scene_count,
+            max_scenes=max_scenes,
+        ),
+    )
+    return scenes
+
+
+def _build_scene_script_response(
+    raw_response: str,
+    scene: ScenePlan,
+) -> SceneScript:
+    label = f"scene script {scene.id}"
+    data = _parse_object(raw_response, label)
+    narration = str(data.get("narration") or "").strip()
+    data["word_count"] = len(narration.split())
+    script = _build_document_from_data(
+        data,
+        label,
+        SceneScript.from_dict,
+    )
+    _validate_generated(
+        label,
+        lambda: validate_scene_script_against_plan(script, scene),
+    )
+    return script
+
+
 def _build_document_from_data(data: dict, label: str, factory):
     try:
         return factory(data)
@@ -576,3 +740,11 @@ def _validate_scene_plan_contract(
 ) -> None:
     validate_outline(outline, expected_topic=expected_topic)
     validate_scenes_against_outline(scenes, outline)
+
+
+def _schema_feedback(message: str) -> str:
+    return (
+        "\n\nThe previous response was rejected by deterministic validation. "
+        "Return a complete corrected JSON object only. Validation error: "
+        + message
+    )

@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 from core.production.content.text_generation.providers.base import (
+    ProviderError,
     TextGenerationProvider,
+    TextProviderRequest,
+    TextProviderResponse,
+    TextProviderUsage,
     get_config_value,
     get_provider_name,
 )
@@ -10,6 +14,9 @@ from core.production.content.text_generation.providers.local_http_provider impor
 )
 from core.production.content.text_generation.providers.mock_provider import (
     MockTextProvider,
+)
+from core.production.content.text_generation.providers.openai_responses_provider import (
+    OpenAIResponsesTextProvider,
 )
 
 
@@ -23,6 +30,8 @@ def create_text_generation_provider(
         return MockTextProvider()
     if provider == "local_http":
         return LocalHttpTextProvider(config)
+    if provider == "openai":
+        return OpenAIResponsesTextProvider(config)
 
     raise AssertionError(f"Unsupported resolved text provider: {provider}")
 
@@ -43,16 +52,23 @@ def resolve_text_generation_provider_name(
         )
     if provider == "local_http":
         return provider
+    if provider == "openai":
+        return provider
 
     raise ValueError(
-        "script.generation.provider must be one of: mock, local_http"
+        "script.generation.provider must be one of: mock, local_http, openai"
     )
 
 
 __all__ = [
     "LocalHttpTextProvider",
     "MockTextProvider",
+    "OpenAIResponsesTextProvider",
+    "ProviderError",
     "TextGenerationProvider",
+    "TextProviderRequest",
+    "TextProviderResponse",
+    "TextProviderUsage",
     "create_text_generation_provider",
     "get_config_value",
     "get_provider_name",

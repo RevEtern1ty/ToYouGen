@@ -12,6 +12,7 @@ SCENE_PLAN_CANDIDATES_DIR_NAME = "scene_plan_candidates"
 SCENE_SCRIPT_CANDIDATES_DIR_NAME = "scene_script_candidates"
 PROMPTS_DIR_NAME = "prompts"
 RAW_RESPONSES_DIR_NAME = "raw_responses"
+PROVIDER_CALLS_DIR_NAME = "provider_calls"
 
 OUTLINE_SELECTED_FILE_NAME = "outline_selected.json"
 SCENES_SELECTED_FILE_NAME = "scenes_selected.json"
@@ -65,6 +66,15 @@ def get_raw_responses_dir(
         return root
     _validate_filename_part(group, "group")
     return root / group
+
+
+def get_provider_calls_dir(
+    topic: str,
+    group: str,
+    output_dir: Path | None = None,
+) -> Path:
+    _validate_filename_part(group, "group")
+    return _topic_root(topic, output_dir) / PROVIDER_CALLS_DIR_NAME / group
 
 
 def next_candidate_path(directory: Path, prefix: str, suffix: str = ".json") -> Path:
@@ -179,6 +189,22 @@ def save_raw_response(
         response_text,
         output_dir,
     )
+
+
+def save_provider_call(
+    topic: str,
+    group: str,
+    metadata: dict,
+    *,
+    prefix: str | None = None,
+    output_dir: Path | None = None,
+) -> Path:
+    if not isinstance(metadata, dict):
+        raise ValueError("provider call metadata must be an object")
+    candidate_prefix = prefix or f"{group}_"
+    directory = get_provider_calls_dir(topic, group, output_dir)
+    path = next_candidate_path(directory, candidate_prefix)
+    return _write_json_within_topic(topic, path, metadata, output_dir)
 
 
 def load_selected_outline(topic: str) -> dict:

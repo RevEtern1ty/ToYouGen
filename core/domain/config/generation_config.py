@@ -31,9 +31,20 @@ class ScriptGenerationConfig:
 
     def validate(self) -> None:
         _require_text(self.provider, "script.generation.provider")
-        if self.provider not in {"mock", "local_http"}:
-            raise ValueError("script.generation.provider must be one of: mock, local_http")
+        if self.provider not in {"mock", "local_http", "openai"}:
+            raise ValueError(
+                "script.generation.provider must be one of: "
+                "mock, local_http, openai"
+            )
         require_http_endpoint(self.endpoint, "script.generation.endpoint")
+        if (
+            self.provider == "openai"
+            and self.endpoint != "https://api.openai.com/v1/responses"
+        ):
+            raise ValueError(
+                "OpenAI provider endpoint must be "
+                "https://api.openai.com/v1/responses"
+            )
         _require_text(self.model, "script.generation.model")
         _require_number(self.timeout_sec, "script.generation.timeout_sec")
         _require_number(
