@@ -1,0 +1,216 @@
+from __future__ import annotations
+
+import importlib.util
+import os
+import shutil
+import socket
+import sys
+import uuid
+from pathlib import Path
+from typing import Any
+
+from core.application.operator.settings_service import OperatorSettingsService
+from core.infrastructure.storage.topic_registry import load_registry
+from exceptions.validation import ValidationError
+
+
+class DiagnosticsService:
+    def __init__(self, settings: OperatorSettingsService | None = None) -> None:
+        self.settings = settings or OperatorSettingsService()
+
+    def run(self) -> dict[str, Any]:
+        snapshot = self.settings.get_settings()
+        values = snapshot["settings"]
+        checks: list[dict[str, Any]] = []
+        checks.append(
+            _check(
+                "python",
+                "Python environment",
+                "PASS" if sys.version_info >= (3, 10) else "FAIL",
+                f"{sys.executable} / {sys.version.split()[0]}",
+                "Run setup_toyougen.ps1 with Python 3.10 or newer.",
+            )
+        )
+        missing = [
+            module
+            for module in ("yaml", "PIL", "fpdf")
+            if importlib.util.find_spec(module) is None
+        ]
+        checks.append(
+            _check(
+                "dependencies",
+                "Project dependencies",
+                "FAIL" if missing else "PASS",
+                (
+                    "Missing: " + ", ".join(missing)
+                    if missing
+                    else "Required runtime packages are importable."
+                ),
+                "Run setup_toyougen.ps1 to install requirements.",
+            )
+        )
+        for field, label in (
+            ("data_dir", "Data directory"),
+            ("output_dir", "Output directory"),
+            ("export_dir", "Export directory"),
+            ("backup_dir", "Backup directory"),
+        ):
+            checks.append(self._directory_check(field, label, values[field]))
+
+        ffmpeg = values["ffmpeg_path"]
+        ffmpeg_found = _find_executable(ffmpeg)
+        checks.append(
+            _check(
+                "ffmpeg",
+                "FFmpeg",
+                "PASS" if ffmpeg_found else "WARN",
+                str(ffmpeg_found or "FFmpeg was not found."),
+                "Install FFmpeg or set its executable path in Settings.",
+            )
+        )
+        text_ready = values["text_provider"] == "mock" or bool(
+            values["text_model"] and values["text_endpoint"]
+        )
+        checks.append(
+            _check(
+                "text_provider",
+                "Text provider",
+                "PASS" if text_ready else "FAIL",
+                (
+                    "Mock provider is ready; no secret is required."
+                    if values["text_provider"] == "mock"
+                    else f"{values['text_provider']} / {values['text_model']}"
+                ),
+                "Configure provider, endpoint, model, and secret in Settings.",
+            )
+        )
+        tts_ready = values["tts_provider"] != "not_configured"
+        checks.append(
+            _check(
+                "tts_provider",
+                "TTS provider",
+                "PASS" if tts_ready else "WARN",
+                (
+                    values["tts_provider"]
+                    if tts_ready
+                    else "TTS is intentionally not configured yet."
+                ),
+                "Configure TTS in Settings before the audio production step.",
+            )
+        )
+        checks.append(self._port_check(values["application_port"]))
+        try:
+            registry = load_registry(
+                self.settings.base_dir / "topics.yaml"
+            )
+            registry_status = "PASS"
+            registry_message = f"{len(registry)} registry entries are readable."
+        except ValidationError as exc:
+            registry_status = "FAIL"
+            registry_message = str(exc)
+        checks.append(
+            _check(
+                "registry",
+                "Project registry",
+                registry_status,
+                registry_message,
+                "Open Recovery, inspect the registry, then rebuild it explicitly.",
+            )
+        )
+
+        overall = "READY"
+        if any(item["status"] == "FAIL" for item in checks):
+            overall = "BLOCKED"
+        elif any(item["status"] == "WARN" for item in checks):
+            overall = "READY_WITH_WARNINGS"
+        return {
+            "status": overall,
+            "first_run": not snapshot["initialized"],
+            "checks": checks,
+            "secret_status": snapshot["secret_status"],
+        }
+
+    def _directory_check(
+        self,
+        field: str,
+        label: str,
+        raw_path: str,
+    ) -> dict[str, Any]:
+        path = self.settings.resolve_runtime_path(raw_path, field)
+        marker = path / f".write-check-{uuid.uuid4().hex}"
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+            marker.write_text("ok", encoding="utf-8")
+            marker.unlink()
+        except OSError as exc:
+            return _check(
+                field,
+                label,
+                "FAIL",
+                f"Not writable: {exc}",
+                "Choose a writable directory inside the repository.",
+            )
+        return _check(
+            field,
+            label,
+            "PASS",
+            str(path),
+            "No action required.",
+        )
+
+    @staticmethod
+    def _port_check(port: int) -> dict[str, Any]:
+        active_port = os.environ.get("TOYOUGEN_ACTIVE_PORT")
+        if active_port == str(port):
+            return _check(
+                "application_port",
+                "Application port",
+                "PASS",
+                f"Port {port} is serving this ToYouGen instance.",
+                "No action required.",
+            )
+        available = _port_available(port)
+        return _check(
+            "application_port",
+            "Application port",
+            "PASS" if available else "WARN",
+            (
+                f"Port {port} is available."
+                if available
+                else f"Port {port} is occupied by another process."
+            ),
+            "Choose another port in Settings or stop the conflicting process.",
+        )
+
+
+def _port_available(port: int) -> bool:
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.bind(("127.0.0.1", port))
+    except OSError:
+        return False
+    return True
+
+
+def _find_executable(value: str) -> Path | None:
+    candidate = Path(value)
+    if candidate.parent != Path("."):
+        return candidate.resolve() if candidate.is_file() else None
+    found = shutil.which(value)
+    return Path(found) if found else None
+
+
+def _check(
+    key: str,
+    label: str,
+    status: str,
+    message: str,
+    action: str,
+) -> dict[str, str]:
+    return {
+        "key": key,
+        "label": label,
+        "status": status,
+        "message": message,
+        "action": action,
+    }

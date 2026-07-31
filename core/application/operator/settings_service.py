@@ -1,0 +1,280 @@
+from __future__ import annotations
+
+import json
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+from core.infrastructure.storage.atomic import atomic_write_text
+from core.infrastructure.storage.paths import BASE_DIR, ensure_within_root
+from exceptions.validation import ValidationError
+
+
+SETTINGS_DIR_NAME = ".toyougen"
+SECRET_FIELDS = frozenset({"text_api_key", "tts_api_key"})
+ALLOWED_PROVIDERS = frozenset({"mock", "local_http"})
+
+DEFAULT_SETTINGS: dict[str, Any] = {
+    "data_dir": "data",
+    "output_dir": "output",
+    "export_dir": "exports",
+    "backup_dir": "backups",
+    "text_provider": "mock",
+    "text_model": "llama3.1:8b",
+    "text_endpoint": "http://localhost:11434/api/generate",
+    "text_timeout_sec": 30,
+    "retry_count": 3,
+    "default_language": "Russian",
+    "default_channel_style": "documentary",
+    "default_target_duration_sec": 480,
+    "ffmpeg_path": "ffmpeg",
+    "tts_provider": "not_configured",
+    "tts_voice": "default",
+    "tts_endpoint": "",
+    "max_asset_size_mb": 500,
+    "application_port": 8765,
+}
+
+
+class OperatorSettingsService:
+    def __init__(
+        self,
+        *,
+        base_dir: Path | None = None,
+        settings_path: Path | None = None,
+        secrets_path: Path | None = None,
+    ) -> None:
+        self.base_dir = Path(base_dir) if base_dir is not None else BASE_DIR
+        runtime = self.base_dir / "data" / SETTINGS_DIR_NAME
+        self.settings_path = (
+            Path(settings_path)
+            if settings_path is not None
+            else runtime / "settings.json"
+        )
+        self.secrets_path = (
+            Path(secrets_path)
+            if secrets_path is not None
+            else runtime / "secrets.json"
+        )
+
+    def get_settings(self) -> dict[str, Any]:
+        initialized = self.settings_path.is_file()
+        stored = self._read_json(self.settings_path, "operator settings")
+        unknown = sorted(set(stored) - set(DEFAULT_SETTINGS))
+        if unknown:
+            raise ValidationError(
+                "operator settings contain unknown fields: "
+                + ", ".join(unknown)
+            )
+        merged = deepcopy(DEFAULT_SETTINGS)
+        merged.update(stored)
+        validated = self._validate(merged)
+        secrets = self._read_json(self.secrets_path, "operator secrets")
+        return {
+            "initialized": initialized,
+            "settings": validated,
+            "resolved_paths": {
+                field: str(self.resolve_runtime_path(validated[field], field))
+                for field in (
+                    "data_dir",
+                    "output_dir",
+                    "export_dir",
+                    "backup_dir",
+                )
+            },
+            "secret_status": {
+                field: bool(str(secrets.get(field) or "").strip())
+                for field in sorted(SECRET_FIELDS)
+            },
+        }
+
+    def update_settings(self, payload: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(payload, dict):
+            raise ValidationError("settings payload must be an object")
+        allowed = set(DEFAULT_SETTINGS) | {"secrets"}
+        unknown = sorted(set(payload) - allowed)
+        if unknown:
+            raise ValidationError(
+                "settings update contains unknown fields: "
+                + ", ".join(unknown)
+            )
+        secrets_update = payload.get("secrets")
+        if secrets_update is not None:
+            self._validate_secrets_update(secrets_update)
+
+        current = self.get_settings()["settings"]
+        candidate = dict(current)
+        candidate.update(
+            {key: value for key, value in payload.items() if key != "secrets"}
+        )
+        validated = self._validate(candidate)
+        self.settings_path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write_text(
+            self.settings_path,
+            json.dumps(validated, indent=2, sort_keys=True) + "\n",
+        )
+
+        if secrets_update is not None:
+            self._update_secrets(secrets_update)
+        return self.get_settings()
+
+    def resolve_runtime_path(self, value: Any, field: str) -> Path:
+        text = _required_text(value, field)
+        candidate = Path(text)
+        if not candidate.is_absolute():
+            candidate = self.base_dir / candidate
+        try:
+            return ensure_within_root(candidate, self.base_dir)
+        except ValidationError as exc:
+            raise ValidationError(
+                f"{field} must stay inside the repository root"
+            ) from exc
+
+    def reveal_secret(self, field: str) -> str | None:
+        if field not in SECRET_FIELDS:
+            raise ValidationError("unknown secret field")
+        secrets = self._read_json(self.secrets_path, "operator secrets")
+        value = secrets.get(field)
+        return str(value) if value else None
+
+    def _validate(self, values: dict[str, Any]) -> dict[str, Any]:
+        result = dict(values)
+        for field in (
+            "data_dir",
+            "output_dir",
+            "export_dir",
+            "backup_dir",
+        ):
+            result[field] = _required_text(result.get(field), field)
+            self.resolve_runtime_path(result[field], field)
+
+        provider = _required_text(result.get("text_provider"), "text_provider")
+        if provider not in ALLOWED_PROVIDERS:
+            raise ValidationError(
+                "text_provider must be one of: "
+                + ", ".join(sorted(ALLOWED_PROVIDERS))
+            )
+        result["text_provider"] = provider
+        result["text_model"] = _required_text(
+            result.get("text_model"), "text_model"
+        )
+        result["text_endpoint"] = _endpoint(
+            result.get("text_endpoint"), "text_endpoint"
+        )
+        result["text_timeout_sec"] = _integer(
+            result.get("text_timeout_sec"),
+            "text_timeout_sec",
+            1,
+            3600,
+        )
+        result["retry_count"] = _integer(
+            result.get("retry_count"), "retry_count", 0, 10
+        )
+        result["default_language"] = _required_text(
+            result.get("default_language"), "default_language"
+        )
+        result["default_channel_style"] = _required_text(
+            result.get("default_channel_style"), "default_channel_style"
+        )
+        result["default_target_duration_sec"] = _integer(
+            result.get("default_target_duration_sec"),
+            "default_target_duration_sec",
+            60,
+            6 * 60 * 60,
+        )
+        result["ffmpeg_path"] = _required_text(
+            result.get("ffmpeg_path"), "ffmpeg_path"
+        )
+        result["tts_provider"] = _required_text(
+            result.get("tts_provider"), "tts_provider"
+        )
+        result["tts_voice"] = _required_text(
+            result.get("tts_voice"), "tts_voice"
+        )
+        tts_endpoint = result.get("tts_endpoint")
+        result["tts_endpoint"] = (
+            _endpoint(tts_endpoint, "tts_endpoint")
+            if str(tts_endpoint or "").strip()
+            else ""
+        )
+        result["max_asset_size_mb"] = _integer(
+            result.get("max_asset_size_mb"),
+            "max_asset_size_mb",
+            1,
+            2048,
+        )
+        result["application_port"] = _integer(
+            result.get("application_port"),
+            "application_port",
+            1024,
+            65535,
+        )
+        return result
+
+    def _update_secrets(self, payload: Any) -> None:
+        self._validate_secrets_update(payload)
+        current = self._read_json(self.secrets_path, "operator secrets")
+        for field, raw_value in payload.items():
+            value = str(raw_value or "").strip()
+            if value:
+                current[field] = value
+        self.secrets_path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write_text(
+            self.secrets_path,
+            json.dumps(current, indent=2, sort_keys=True) + "\n",
+        )
+
+    @staticmethod
+    def _validate_secrets_update(payload: Any) -> None:
+        if not isinstance(payload, dict):
+            raise ValidationError("secrets must be an object")
+        unknown = sorted(set(payload) - SECRET_FIELDS)
+        if unknown:
+            raise ValidationError(
+                "secrets contain unknown fields: " + ", ".join(unknown)
+            )
+
+    @staticmethod
+    def _read_json(path: Path, label: str) -> dict[str, Any]:
+        if not path.is_file():
+            return {}
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise ValidationError(f"invalid {label}: {exc}") from exc
+        if not isinstance(value, dict):
+            raise ValidationError(f"invalid {label}: root must be an object")
+        return dict(value)
+
+
+def _required_text(value: Any, field: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValidationError(f"{field} must be a non-empty string")
+    return value.strip()
+
+
+def _integer(value: Any, field: str, minimum: int, maximum: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValidationError(f"{field} must be an integer")
+    if not minimum <= value <= maximum:
+        raise ValidationError(
+            f"{field} must be between {minimum} and {maximum}"
+        )
+    return value
+
+
+def _endpoint(value: Any, field: str) -> str:
+    text = _required_text(value, field)
+    try:
+        parsed = urlsplit(text)
+        parsed_port = parsed.port
+    except ValueError as exc:
+        raise ValidationError(f"{field} must be a valid HTTP(S) URL") from exc
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValidationError(f"{field} must be a valid HTTP(S) URL")
+    if parsed.username or parsed.password or parsed.fragment:
+        raise ValidationError(f"{field} must not contain credentials or fragments")
+    if parsed_port is not None and not 1 <= parsed_port <= 65535:
+        raise ValidationError(f"{field} contains an invalid port")
+    return text

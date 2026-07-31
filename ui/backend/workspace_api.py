@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import re
+import threading
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler
 from typing import Any, Callable, Mapping
@@ -17,6 +18,12 @@ from core.application.workspace import (
     TopicWorkspaceService,
 )
 from core.application.jobs import GenerationJobApplication
+from core.application.operator import (
+    BackupService,
+    DiagnosticsService,
+    OperatorSettingsService,
+    RecoveryService,
+)
 from core.application.workspace.artifact_editor import artifact_ref_from_api
 from core.application.workspace.dtos import (
     ApprovalRequest,
@@ -60,8 +67,56 @@ def _route(method: str, pattern: str, action: str) -> _Route:
 
 
 ROUTES = (
+    _route("GET", r"/api/operator/health", "operator_health"),
+    _route("GET", r"/api/operator/diagnostics", "operator_diagnostics"),
+    _route("GET", r"/api/operator/settings", "operator_settings"),
+    _route("PUT", r"/api/operator/settings", "operator_settings_save"),
+    _route("GET", r"/api/operator/recovery", "operator_recovery"),
+    _route(
+        "POST",
+        r"/api/operator/recovery/action",
+        "operator_recovery_action",
+    ),
+    _route(
+        "POST",
+        r"/api/operator/recovery/moves/(?P<move_id>[^/]+)/restore",
+        "operator_recovery_restore",
+    ),
+    _route("GET", r"/api/operator/backups", "operator_backups"),
+    _route("POST", r"/api/operator/backups", "operator_backup_create"),
+    _route(
+        "GET",
+        r"/api/operator/backups/(?P<backup_id>[^/]+)",
+        "operator_backup",
+    ),
+    _route(
+        "POST",
+        r"/api/operator/backups/(?P<backup_id>[^/]+)/restore",
+        "operator_backup_restore",
+    ),
+    _route("POST", r"/api/operator/shutdown", "operator_shutdown"),
     _route("GET", r"/api/projects", "projects"),
     _route("POST", r"/api/projects", "project_create"),
+    _route(
+        "PUT",
+        r"/api/projects/(?P<topic_id>[^/]+)/title",
+        "project_rename",
+    ),
+    _route(
+        "POST",
+        r"/api/projects/(?P<topic_id>[^/]+)/duplicate",
+        "project_duplicate",
+    ),
+    _route(
+        "POST",
+        r"/api/projects/(?P<topic_id>[^/]+)/archive",
+        "project_archive",
+    ),
+    _route(
+        "POST",
+        r"/api/projects/(?P<topic_id>[^/]+)/unarchive",
+        "project_unarchive",
+    ),
     _route(
         "DELETE",
         r"/api/projects/(?P<topic_id>[^/]+)",
@@ -98,6 +153,11 @@ ROUTES = (
         "GET",
         r"/api/topics/(?P<topic_id>[^/]+)/provider-settings",
         "provider_settings",
+    ),
+    _route(
+        "PUT",
+        r"/api/topics/(?P<topic_id>[^/]+)/provider-settings",
+        "provider_settings_save",
     ),
     _route(
         "GET",
@@ -365,8 +425,36 @@ class WorkspaceApi:
         prompt_service: PromptWorkspaceService | None = None,
         asset_service: ManualAssetService | None = None,
         export_service: FirstVideoExportService | None = None,
+        operator_settings: OperatorSettingsService | None = None,
+        diagnostics_service: DiagnosticsService | None = None,
+        recovery_service: RecoveryService | None = None,
+        backup_service: BackupService | None = None,
     ) -> None:
-        self.workspace = workspace_service or TopicWorkspaceService()
+        operator_base_dir = (
+            workspace_service.data_dir.parent
+            if workspace_service is not None
+            else None
+        )
+        self.operator_settings = operator_settings or OperatorSettingsService(
+            base_dir=operator_base_dir
+        )
+        operator_values = self.operator_settings.get_settings()["settings"]
+        configured_data_dir = self.operator_settings.resolve_runtime_path(
+            operator_values["data_dir"],
+            "data_dir",
+        )
+        configured_output_dir = self.operator_settings.resolve_runtime_path(
+            operator_values["output_dir"],
+            "output_dir",
+        )
+        configured_exports_dir = self.operator_settings.resolve_runtime_path(
+            operator_values["export_dir"],
+            "export_dir",
+        )
+        self.workspace = workspace_service or TopicWorkspaceService(
+            data_dir=configured_data_dir,
+            output_dir=configured_output_dir,
+        )
         self.outlines = self.workspace.outline_editor
         self.scenes = self.workspace.scene_editor
         self.scene_scripts = self.workspace.scene_script_editor
@@ -381,6 +469,7 @@ class WorkspaceApi:
         self.projects = project_service or ProjectService(
             data_dir=self.workspace.data_dir,
             output_dir=self.workspace.output_dir,
+            exports_dir=configured_exports_dir,
             workspace_service=self.workspace,
         )
         self.prompts = prompt_service or PromptWorkspaceService(
@@ -394,10 +483,49 @@ class WorkspaceApi:
         self.exports = export_service or FirstVideoExportService(
             data_dir=self.workspace.data_dir,
             output_dir=self.workspace.output_dir,
+            exports_dir=configured_exports_dir,
             workspace_service=self.workspace,
             project_service=self.projects,
             asset_service=self.assets,
         )
+        self.diagnostics = diagnostics_service or DiagnosticsService(
+            self.operator_settings
+        )
+        self.recovery = recovery_service or RecoveryService(
+            self.operator_settings
+        )
+        self.backups = backup_service or BackupService(self.operator_settings)
+
+    def _recovery_action(self, data: dict[str, Any]) -> dict[str, Any]:
+        _reject_unknown_fields(
+            data,
+            {"action", "issue_id", "topic_id", "confirmation", "status"},
+            "recovery action request",
+        )
+        action = _required_string(data, "action")
+        if action == "rebuild_registry":
+            return self.recovery.rebuild_registry()
+        if action == "repair":
+            return self.recovery.repair(_required_string(data, "issue_id"))
+        if action == "detach":
+            return self.recovery.detach(_required_string(data, "topic_id"))
+        if action == "archive":
+            return self.recovery.archive(_required_string(data, "topic_id"))
+        if action == "archive_issue":
+            return self.recovery.archive_issue(
+                _required_string(data, "issue_id")
+            )
+        if action == "unarchive":
+            return self.recovery.unarchive(
+                _required_string(data, "topic_id"),
+                status=_default_string(data, "status", "draft"),
+            )
+        if action == "delete_safely":
+            return self.recovery.delete_safely(
+                _required_string(data, "topic_id"),
+                confirmation=_required_string(data, "confirmation"),
+            )
+        raise ValidationError(f"unknown recovery action: {action}")
 
     def dispatch(
         self,
@@ -452,12 +580,32 @@ class WorkspaceApi:
                 200,
             )
             return True
+        if route.action == "operator_shutdown":
+            read_json_body(handler)
+            json_response(
+                handler,
+                {"status": "STOPPING", "message": "Server shutdown requested."},
+                status=202,
+            )
+            threading.Thread(
+                target=handler.server.shutdown,
+                daemon=True,
+            ).start()
+            return True
         result, status = self._execute(
             route.action,
             params,
             query,
             lambda: read_json_body(handler),
-            lambda: read_binary_body(handler),
+            lambda: read_binary_body(
+                handler,
+                max_bytes=(
+                    self.operator_settings.get_settings()["settings"]
+                    ["max_asset_size_mb"]
+                    * 1024
+                    * 1024
+                ),
+            ),
         )
         json_response(handler, result, status=status)
         return True
@@ -470,8 +618,70 @@ class WorkspaceApi:
         body_loader: Callable[[], dict[str, Any]],
         binary_loader: Callable[[], bytes],
     ) -> tuple[dict[str, Any], int]:
+        if action == "operator_health":
+            return {"status": "READY", "service": "toyougen"}, 200
+        if action == "operator_diagnostics":
+            return self.diagnostics.run(), 200
+        if action == "operator_settings":
+            return self.operator_settings.get_settings(), 200
+        if action == "operator_settings_save":
+            return self.operator_settings.update_settings(body_loader()), 200
+        if action == "operator_recovery":
+            return self.recovery.inspect(), 200
+        if action == "operator_recovery_action":
+            return self._recovery_action(body_loader()), 200
+        if action == "operator_recovery_restore":
+            return self.recovery.restore_recovery_move(params["move_id"]), 200
+        if action == "operator_backups":
+            return {"backups": self.backups.list_backups()}, 200
+        if action == "operator_backup":
+            return self.backups.inspect_backup(params["backup_id"]), 200
+        if action == "operator_backup_create":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"scope", "topic_id", "include_exports"},
+                "backup request",
+            )
+            include_exports = _default_bool(
+                data,
+                "include_exports",
+                False,
+            )
+            scope = _default_string(data, "scope", "project")
+            if scope == "all":
+                return self.backups.create_all_backup(
+                    include_exports=include_exports
+                ), 201
+            if scope != "project":
+                raise ValidationError("backup scope must be project or all")
+            return self.backups.create_project_backup(
+                _required_string(data, "topic_id"),
+                include_exports=include_exports,
+            ), 201
+        if action == "operator_backup_restore":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"source_topic_id", "target_topic_id"},
+                "backup restore request",
+            )
+            return self.backups.restore_project(
+                params["backup_id"],
+                source_topic_id=_optional_string(data, "source_topic_id"),
+                target_topic_id=_optional_string(data, "target_topic_id"),
+            ), 201
         if action == "projects":
-            return {"projects": self.projects.list_projects()}, 200
+            try:
+                projects = self.projects.list_projects()
+                registry_error = None
+            except ValidationError as exc:
+                projects = []
+                registry_error = str(exc)
+            return {
+                "projects": projects,
+                "registry_error": registry_error,
+            }, 200
         if action == "project_create":
             data = body_loader()
             _reject_unknown_fields(
@@ -487,7 +697,8 @@ class WorkspaceApi:
                 },
                 "project create request",
             )
-            return self.projects.create_project(
+            defaults = self.operator_settings.get_settings()["settings"]
+            project = self.projects.create_project(
                 topic_id=_required_string(data, "topic_id"),
                 title=_required_string(data, "title"),
                 context=_optional_string(
@@ -496,16 +707,80 @@ class WorkspaceApi:
                     allow_empty=False,
                 ),
                 niche=_optional_string(data, "niche"),
-                language=_default_string(data, "language", "en"),
-                style=_default_string(data, "style", "documentary"),
+                language=_default_string(
+                    data,
+                    "language",
+                    defaults["default_language"],
+                ),
+                style=_default_string(
+                    data,
+                    "style",
+                    defaults["default_channel_style"],
+                ),
                 target_duration_sec=_default_integer(
                     data,
                     "target_duration_sec",
-                    1800,
+                    defaults["default_target_duration_sec"],
                     minimum=60,
                     maximum=6 * 60 * 60,
                 ),
+            )
+            self.projects.update_provider_settings(
+                project["topic_id"],
+                language=_default_string(
+                    data,
+                    "language",
+                    defaults["default_language"],
+                ),
+                style=_default_string(
+                    data,
+                    "style",
+                    defaults["default_channel_style"],
+                ),
+                tone="serious, narrative",
+                target_duration_sec=_default_integer(
+                    data,
+                    "target_duration_sec",
+                    defaults["default_target_duration_sec"],
+                    minimum=60,
+                    maximum=6 * 60 * 60,
+                ),
+                provider=defaults["text_provider"],
+                model=defaults["text_model"],
+                endpoint=defaults["text_endpoint"],
+                timeout_sec=defaults["text_timeout_sec"],
+                temperature=0.7,
+                retry_count=defaults["retry_count"],
+            )
+            return project, 201
+        if action == "project_rename":
+            data = body_loader()
+            _reject_unknown_fields(data, {"title"}, "project rename request")
+            return self.projects.rename_project(
+                params["topic_id"],
+                title=_required_string(data, "title"),
+            ), 200
+        if action == "project_duplicate":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"new_topic_id", "title"},
+                "project duplicate request",
+            )
+            return self.projects.duplicate_project(
+                params["topic_id"],
+                new_topic_id=_required_string(data, "new_topic_id"),
+                title=_required_string(data, "title"),
             ), 201
+        if action == "project_archive":
+            return self.recovery.archive(params["topic_id"]), 200
+        if action == "project_unarchive":
+            data = body_loader()
+            _reject_unknown_fields(data, {"status"}, "project unarchive request")
+            return self.recovery.unarchive(
+                params["topic_id"],
+                status=_default_string(data, "status", "draft"),
+            ), 200
         if action == "project_delete":
             data = body_loader()
             _reject_unknown_fields(
@@ -568,6 +843,55 @@ class WorkspaceApi:
             ), 200
         if action == "provider_settings":
             return self.projects.provider_settings(topic_id), 200
+        if action == "provider_settings_save":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {
+                    "language",
+                    "style",
+                    "tone",
+                    "target_duration_sec",
+                    "provider",
+                    "model",
+                    "endpoint",
+                    "timeout_sec",
+                    "temperature",
+                    "retry_count",
+                },
+                "provider settings request",
+            )
+            return self.projects.update_provider_settings(
+                topic_id,
+                language=_required_string(data, "language"),
+                style=_required_string(data, "style"),
+                tone=_required_string(data, "tone"),
+                target_duration_sec=_default_integer(
+                    data,
+                    "target_duration_sec",
+                    1800,
+                    minimum=60,
+                    maximum=6 * 60 * 60,
+                ),
+                provider=_required_string(data, "provider"),
+                model=_required_string(data, "model"),
+                endpoint=_required_string(data, "endpoint"),
+                timeout_sec=_default_integer(
+                    data,
+                    "timeout_sec",
+                    30,
+                    minimum=1,
+                    maximum=3600,
+                ),
+                temperature=_required_number(data, "temperature"),
+                retry_count=_default_integer(
+                    data,
+                    "retry_count",
+                    3,
+                    minimum=0,
+                    maximum=10,
+                ),
+            ), 200
         if action == "prompts":
             return self.prompts.list_stages(topic_id), 200
         if action == "prompt":
@@ -1193,7 +1517,11 @@ def _drain_available_body(
         connection.settimeout(previous_timeout)
 
 
-def read_binary_body(handler: BaseHTTPRequestHandler) -> bytes:
+def read_binary_body(
+    handler: BaseHTTPRequestHandler,
+    *,
+    max_bytes: int = MAX_BINARY_BODY_BYTES,
+) -> bytes:
     content_type = handler.headers.get("Content-Type", "")
     media_type, _ = _parse_content_type(content_type)
     if media_type != "application/octet-stream":
@@ -1223,10 +1551,10 @@ def read_binary_body(handler: BaseHTTPRequestHandler) -> bytes:
             "Asset body must not be empty",
             400,
         )
-    if length > MAX_BINARY_BODY_BYTES:
+    if length > max_bytes:
         raise ApiError(
             "PAYLOAD_TOO_LARGE",
-            f"Asset body exceeds {MAX_BINARY_BODY_BYTES} bytes",
+            f"Asset body exceeds {max_bytes} bytes",
             413,
         )
     return handler.rfile.read(length)
@@ -1306,6 +1634,13 @@ def _required_bool(data: Mapping[str, Any], field: str) -> bool:
     if not isinstance(value, bool):
         raise ValidationError(f"{field} must be a boolean")
     return value
+
+
+def _required_number(data: Mapping[str, Any], field: str) -> float:
+    value = data.get(field)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValidationError(f"{field} must be a number")
+    return float(value)
 
 
 def _required_string_list(

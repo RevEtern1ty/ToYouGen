@@ -11,6 +11,7 @@ import yaml
 from core.application.config.generation_config_loader import (
     load_generation_config,
 )
+from core.domain.config.generation_config import GenerationConfig
 from core.application.topic.topic_initializer import init_topic
 from core.application.topic.validation import (
     resolve_topic_path,
@@ -33,6 +34,7 @@ from core.infrastructure.storage.paths import (
 from core.infrastructure.storage.topic_registry import (
     TopicEntry,
     load_registry,
+    save_registry,
     remove_topic,
 )
 from exceptions.validation import ValidationError
@@ -66,17 +68,18 @@ class ProjectService:
 
     def list_projects(self) -> list[dict[str, Any]]:
         registry = load_registry(self.topics_file)
-        return [
+        projects = [
             self._project_summary(topic_id, TopicEntry(**entry))
-            for topic_id, entry in sorted(
-                registry.items(),
-                key=lambda item: (
-                    item[1].get("created_at") or "",
-                    item[0],
-                ),
-                reverse=True,
-            )
+            for topic_id, entry in registry.items()
         ]
+        return sorted(
+            projects,
+            key=lambda project: (
+                project["last_modified"] or project["created_at"] or "",
+                project["topic_id"],
+            ),
+            reverse=True,
+        )
 
     def create_project(
         self,
@@ -164,14 +167,172 @@ class ProjectService:
             "target_duration_sec": config.script.target_duration_sec,
             "provider": generation.provider,
             "model": generation.model,
+            "endpoint": generation.endpoint,
             "timeout_sec": generation.timeout_sec,
             "temperature": generation.temperature,
             "scene_mode": config.script.scene_mode,
             "fixed_scene_count": config.script.fixed_scene_count,
             "max_scenes": config.script.max_scenes,
+            "retry_count": config.pipeline.retry_count,
             "mock_available": True,
             "secrets_exposed": False,
         }
+
+    def update_provider_settings(
+        self,
+        topic_id: str,
+        *,
+        language: str,
+        style: str,
+        tone: str,
+        target_duration_sec: int,
+        provider: str,
+        model: str,
+        endpoint: str,
+        timeout_sec: int,
+        temperature: float,
+        retry_count: int,
+    ) -> dict[str, Any]:
+        topic_dir = self._topic_path(topic_id)
+        config_path = topic_dir / "config.yaml"
+        try:
+            raw = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+        except (OSError, UnicodeError, yaml.YAMLError) as exc:
+            raise ValidationError(f"invalid project config: {exc}") from exc
+        if not isinstance(raw, dict):
+            raise ValidationError("project config root must be an object")
+        script = raw.setdefault("script", {})
+        if not isinstance(script, dict):
+            raise ValidationError("project script config must be an object")
+        generation = script.setdefault("generation", {})
+        if not isinstance(generation, dict):
+            raise ValidationError(
+                "project generation config must be an object"
+            )
+        pipeline = raw.setdefault("pipeline", {})
+        if not isinstance(pipeline, dict):
+            raise ValidationError("project pipeline config must be an object")
+        script.update(
+            {
+                "language": _required_text(language, "language"),
+                "style": _required_text(style, "style"),
+                "tone": _required_text(tone, "tone"),
+                "target_duration_sec": _bounded_int(
+                    target_duration_sec,
+                    "target_duration_sec",
+                    60,
+                    6 * 60 * 60,
+                ),
+            }
+        )
+        generation.update(
+            {
+                "provider": _required_text(provider, "provider"),
+                "model": _required_text(model, "model"),
+                "endpoint": _required_text(endpoint, "endpoint"),
+                "timeout_sec": _bounded_int(
+                    timeout_sec,
+                    "timeout_sec",
+                    1,
+                    3600,
+                ),
+                "temperature": _bounded_number(
+                    temperature,
+                    "temperature",
+                    0,
+                    2,
+                ),
+            }
+        )
+        pipeline["retry_count"] = _bounded_int(
+            retry_count,
+            "retry_count",
+            0,
+            10,
+        )
+        try:
+            GenerationConfig.from_dict(raw)
+        except ValueError as exc:
+            raise ValidationError(f"invalid project settings: {exc}") from exc
+        atomic_write_text(
+            config_path,
+            yaml.safe_dump(raw, sort_keys=False, allow_unicode=True),
+        )
+        result = self.provider_settings(topic_id)
+        result["retry_count"] = load_generation_config(topic_dir).pipeline.retry_count
+        return result
+
+    def rename_project(self, topic_id: str, *, title: str) -> dict[str, Any]:
+        topic_id = validate_topic_id(topic_id)
+        title = _required_text(title, "title")
+        topic_path = self._topic_path(topic_id) / "topic.yaml"
+        metadata = self.topic_document(topic_id)
+        metadata["title"] = title
+        atomic_write_text(
+            topic_path,
+            yaml.safe_dump(metadata, sort_keys=False, allow_unicode=True),
+        )
+        registry = load_registry(self.topics_file)
+        registry[topic_id]["title"] = title
+        save_registry(registry, self.topics_file)
+        return self._project_summary(
+            topic_id,
+            TopicEntry(**registry[topic_id]),
+        )
+
+    def duplicate_project(
+        self,
+        topic_id: str,
+        *,
+        new_topic_id: str,
+        title: str,
+    ) -> dict[str, Any]:
+        topic_id = validate_topic_id(topic_id)
+        new_topic_id = validate_topic_id(new_topic_id)
+        title = _required_text(title, "title")
+        registry = load_registry(self.topics_file)
+        if new_topic_id in registry:
+            raise ValidationError(f"project already exists: {new_topic_id}")
+        source_data = self._topic_path(topic_id)
+        target_data = resolve_topic_path(self.data_dir, new_topic_id)
+        target_output = resolve_topic_path(self.output_dir, new_topic_id)
+        if target_data.exists() or target_output.exists():
+            raise ValidationError("duplicate target directory already exists")
+        created: list[Path] = []
+        try:
+            shutil.copytree(source_data, target_data)
+            created.append(target_data)
+            metadata_path = target_data / "topic.yaml"
+            metadata = yaml.safe_load(metadata_path.read_text(encoding="utf-8"))
+            if not isinstance(metadata, dict):
+                raise ValidationError("duplicated topic metadata is invalid")
+            metadata["id"] = new_topic_id
+            metadata["title"] = title
+            metadata["status"] = "draft"
+            metadata["created_at"] = datetime.now(timezone.utc).isoformat()
+            atomic_write_text(
+                metadata_path,
+                yaml.safe_dump(metadata, sort_keys=False, allow_unicode=True),
+            )
+            source_entry = dict(registry[topic_id])
+            source_entry.update(
+                {
+                    "title": title,
+                    "status": "draft",
+                    "created_at": metadata["created_at"],
+                }
+            )
+            registry[new_topic_id] = source_entry
+            save_registry(registry, self.topics_file)
+        except Exception:
+            for path in reversed(created):
+                if path.is_dir():
+                    shutil.rmtree(path)
+            raise
+        return self._project_summary(
+            new_topic_id,
+            TopicEntry(**registry[new_topic_id]),
+        )
 
     def effective_config(self, topic_id: str) -> dict[str, Any]:
         config = load_generation_config(self._topic_path(topic_id))
@@ -277,9 +438,14 @@ class ProjectService:
             "validation_state": "NOT_GENERATED",
             "last_job": self._last_job(topic_id),
             "error": None,
+            "health": "HEALTHY",
+            "missing_folder": False,
+            "archived": entry.status == "archived",
         }
         if not data_root.is_dir():
             summary["error"] = "Project data directory is missing."
+            summary["health"] = "BROKEN"
+            summary["missing_folder"] = True
             return summary
         if self.workspace is None:
             return summary
@@ -287,6 +453,7 @@ class ProjectService:
             workspace = self.workspace.get_workspace(topic_id).to_dict()
         except (OSError, UnicodeError, ValidationError) as exc:
             summary["error"] = str(exc)
+            summary["health"] = "BROKEN"
             return summary
         artifacts = workspace["artifact_summaries"]
         summary["draft_count"] = sum(
@@ -305,6 +472,10 @@ class ProjectService:
                 else ("VALID" if validation["valid"] else "INVALID")
             )
         summary["current_stage"] = _current_stage(workspace)
+        if summary["stale_count"]:
+            summary["health"] = "STALE"
+        elif summary["draft_count"]:
+            summary["health"] = "DRAFTS"
         return summary
 
     def _last_job(self, topic_id: str) -> dict[str, Any] | None:
@@ -399,3 +570,34 @@ def _optional_positive_int(value: Any, field: str) -> int | None:
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
         raise ValidationError(f"{field} must be a positive integer")
     return value
+
+
+def _bounded_int(
+    value: Any,
+    field: str,
+    minimum: int,
+    maximum: int,
+) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValidationError(f"{field} must be an integer")
+    if not minimum <= value <= maximum:
+        raise ValidationError(
+            f"{field} must be between {minimum} and {maximum}"
+        )
+    return value
+
+
+def _bounded_number(
+    value: Any,
+    field: str,
+    minimum: float,
+    maximum: float,
+) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValidationError(f"{field} must be a number")
+    number = float(value)
+    if not minimum <= number <= maximum:
+        raise ValidationError(
+            f"{field} must be between {minimum} and {maximum}"
+        )
+    return number

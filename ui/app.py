@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 
 from ui.backend.server import run_server
 
@@ -16,6 +17,7 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    os.environ["TOYOUGEN_ACTIVE_PORT"] = str(args.port)
     run_server(args.host, args.port)
     return 0
 
