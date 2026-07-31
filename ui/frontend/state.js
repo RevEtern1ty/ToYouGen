@@ -8,6 +8,7 @@ export const NAV_ITEMS = [
   ["final", "Final Script"],
   ["quality", "Quality"],
   ["audio", "Audio"],
+  ["visuals", "Visuals"],
   ["history", "History"],
   ["jobs", "Jobs"],
   ["export", "Export"],
@@ -109,7 +110,7 @@ export function navStatus(key, workspace, jobs) {
     if (validation.stale) return "STALE";
     return validation.valid ? "APPROVED" : "INVALID";
   }
-  if (key === "audio") return "GENERATED";
+  if (key === "audio" || key === "visuals") return "GENERATED";
   if (key === "jobs") {
     if (jobs.some((job) => ["QUEUED", "RUNNING", "CANCEL_REQUESTED"].includes(job.status))) {
       return "RUNNING";

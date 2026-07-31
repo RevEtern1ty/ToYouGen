@@ -1125,6 +1125,191 @@ function audioSceneCard(scene) {
     </article>`;
 }
 
+export function renderVisuals(visuals, promptPreviews = {}) {
+  const scenes = visuals.scenes || [];
+  const coverage = visuals.coverage || {};
+  const diagnostics = visuals.provider_diagnostics || {};
+  const thumbnail = visuals.thumbnail || {};
+  return `
+    <section class="view wide">
+      ${viewHeader("Visuals", `${coverage.covered_scene_count || 0} of ${coverage.active_scene_count || scenes.length} scenes covered`, `
+        <button type="button" data-action="generate-visual-prompts">Generate prompts</button>
+        <button type="button" data-action="generate-missing-visuals">Generate missing</button>
+        <button type="button" data-action="generate-selected-visuals">Generate selected</button>
+        <button class="primary" type="button" data-action="build-visual-manifest">Build manifest</button>
+      `)}
+      ${visuals.final_script_approved ? "" : '<div class="warning-banner">Approve the final script and scene scripts before producing visuals.</div>'}
+      <div class="settings-section">
+        <div class="panel-heading"><h2>Coverage and provider</h2>${badge(coverage.ready ? "READY" : "INCOMPLETE")}</div>
+        <div class="metrics">
+          ${metric("Active scenes", coverage.active_scene_count || 0)}
+          ${metric("Covered scenes", coverage.covered_scene_count || 0)}
+          ${metric("Provider", diagnostics.provider || "mock")}
+          ${metric("Model", diagnostics.model || "-")}
+        </div>
+        <div class="${diagnostics.ready ? "info-banner" : "warning-banner"}">
+          ${diagnostics.ready ? "Local visual generation is ready." : "Visual generation is not configured."}
+          Manual image and video import remains available.
+        </div>
+        <div class="visual-check-list">
+          ${(visuals.consistency || []).map((check) => `
+            <div class="check-item">
+              ${badge(check.status)}
+              <strong>${escapeHtml(check.key.replaceAll("_", " "))}</strong>
+              <span>${escapeHtml(check.warning || check.note || "No issue detected.")}</span>
+            </div>`).join("")}
+        </div>
+      </div>
+      <div class="settings-section">
+        <h2>Scene visual browser</h2>
+        <div class="visual-scene-list">
+          ${scenes.length ? scenes.map((scene) => visualSceneCard(
+            visuals.topic,
+            scene,
+            promptPreviews[scene.scene_id],
+          )).join("") : '<div class="empty-state">No active scenes.</div>'}
+        </div>
+      </div>
+      ${thumbnailSection(visuals.topic, thumbnail)}
+      ${visuals.manifest ? `
+        <div class="settings-section">
+          <div class="panel-heading"><h2>Visual asset manifest</h2>${badge(visuals.manifest.coverage_ready ? "READY" : "INCOMPLETE")}</div>
+          <div class="metrics">
+            ${metric("Slots", visuals.manifest.slots?.length || 0)}
+            ${metric("Approved assets", visuals.manifest.assets?.length || 0)}
+            ${metric("Thumbnail", visuals.manifest.thumbnail_revision_id ? "approved" : "missing")}
+          </div>
+        </div>` : ""}
+    </section>`;
+}
+
+function visualSceneCard(topic, scene, preview) {
+  const prompt = scene.active_prompt || {};
+  return `
+    <article class="visual-scene-card" data-visual-scene-id="${escapeHtml(scene.scene_id)}">
+      <div class="panel-heading">
+        <div>
+          <label><input class="visual-scene-select" type="checkbox" value="${escapeHtml(scene.scene_id)}"> <strong>${escapeHtml(scene.title)}</strong></label>
+          <div class="timestamp mono">${escapeHtml(scene.scene_id)}</div>
+        </div>
+        <div class="status-row">${badge(scene.slots.primary.coverage_ready ? "COVERED" : "MISSING")}${scene.prompt_stale ? badge("STALE PROMPT") : ""}</div>
+      </div>
+      <details class="visual-prompt-editor" ${prompt.prompt_revision_id ? "" : "open"}>
+        <summary>Visual prompt ${prompt.prompt_revision_id ? `&mdash; ${escapeHtml(prompt.prompt_revision_id)}` : "&mdash; not generated"}</summary>
+        <div class="field-grid three">
+          ${visualPromptField("description", "Scene description", prompt.description, true)}
+          ${visualPromptField("subject", "Subject", prompt.subject)}
+          ${visualPromptField("environment", "Environment", prompt.environment)}
+          ${visualPromptField("composition", "Composition", prompt.composition)}
+          ${visualPromptField("camera", "Camera", prompt.camera)}
+          ${visualPromptField("lighting", "Lighting", prompt.lighting)}
+          ${visualPromptField("style", "Style", prompt.style)}
+          ${visualPromptField("aspect_ratio", "Aspect ratio", prompt.aspect_ratio || "16:9")}
+          ${visualPromptField("channel_preset", "Channel preset", prompt.channel_preset)}
+          ${visualPromptField("negative_prompt", "Negative prompt", prompt.negative_prompt, true)}
+          ${visualPromptField("consistency_notes", "Consistency notes", prompt.consistency_notes, true)}
+          ${visualPromptField("provider", "Provider", prompt.provider || "mock")}
+          ${visualPromptField("model", "Model", prompt.model || "mock-visual-v1")}
+          <label>Seed<input data-visual-prompt-field="seed" type="number" min="0" value="${escapeHtml(prompt.seed ?? "")}"></label>
+        </div>
+        <div class="inline-actions">
+          <button type="button" data-action="preview-visual-prompt" data-scene-id="${escapeHtml(scene.scene_id)}">Preview prompt</button>
+          <button type="button" data-action="save-visual-prompt" data-scene-id="${escapeHtml(scene.scene_id)}">Save new revision</button>
+        </div>
+        <div class="info-banner">${escapeHtml(preview?.rendered_prompt || scene.prompt_preview || "Generate or preview a prompt to inspect the effective request.")}</div>
+      </details>
+      <div class="visual-slot-grid">
+        ${["primary", "secondary", "detail", "transition"].map((kind) => visualSlotCard(topic, scene, kind)).join("")}
+      </div>
+    </article>`;
+}
+
+function visualPromptField(name, label, value, multiline = false) {
+  const content = escapeHtml(value || "");
+  return `<label class="${multiline ? "full-span" : ""}">${label}${multiline
+    ? `<textarea data-visual-prompt-field="${name}" rows="3">${content}</textarea>`
+    : `<input data-visual-prompt-field="${name}" value="${content}">`}</label>`;
+}
+
+function visualSlotCard(topic, scene, slotKind) {
+  const slot = scene.slots[slotKind] || {};
+  const revision = slot.current_revision;
+  const validation = slot.validation;
+  const license = revision?.license || {};
+  const approved = slot.selection?.approved_revision_id === revision?.asset_revision_id;
+  const prefix = `${scene.scene_id}-${slotKind}`;
+  return `
+    <section class="visual-slot-card">
+      <div class="panel-heading">
+        <strong>${escapeHtml(slotKind)}${slot.required ? " *" : ""}</strong>
+        <div class="status-row">${badge(approved ? "APPROVED" : (revision ? "DRAFT" : "EMPTY"))}${validation ? badge(validation.status) : ""}${slot.stale ? badge("STALE") : ""}</div>
+      </div>
+      ${revision ? `
+        <img class="visual-preview" src="/api/topics/${encodeURIComponent(topic)}/visuals/revisions/${encodeURIComponent(revision.asset_revision_id)}/preview" alt="${escapeHtml(scene.title)} ${escapeHtml(slotKind)} preview">
+        <div class="metrics compact-metrics">
+          ${metric("Type", revision.media_type)}
+          ${metric("Dimensions", `${revision.width}x${revision.height}`)}
+          ${metric("Ratio", revision.aspect_ratio)}
+          ${metric("Source", revision.source_type)}
+        </div>
+        <div class="timestamp">License: ${escapeHtml(license.license_name || "not documented")}${license.author ? ` / ${escapeHtml(license.author)}` : ""}</div>
+        ${validation?.warnings?.length ? `<div class="warning-banner">${validation.warnings.map(escapeHtml).join("<br>")}</div>` : ""}
+        ${validation?.errors?.length ? `<div class="error-banner">${validation.errors.map(escapeHtml).join("<br>")}</div>` : ""}` : '<div class="visual-placeholder">No active asset</div>'}
+      <div class="visual-import-fields">
+        <label>Image or video<input id="visual-file-${escapeHtml(prefix)}" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm"></label>
+        <label>License<input id="visual-license-${escapeHtml(prefix)}" placeholder="Owned / CC BY / custom" value="${escapeHtml(license.license_name || "")}"></label>
+        <label>Author<input id="visual-author-${escapeHtml(prefix)}" value="${escapeHtml(license.author || "")}"></label>
+        <label>Source URL<input id="visual-url-${escapeHtml(prefix)}" value="${escapeHtml(license.source_url || "")}"></label>
+        <label class="full-span">Usage notes<input id="visual-notes-${escapeHtml(prefix)}" value="${escapeHtml(license.usage_notes || "")}"></label>
+      </div>
+      <div class="inline-actions">
+        <button type="button" data-action="import-scene-visual" data-scene-id="${escapeHtml(scene.scene_id)}" data-slot-kind="${escapeHtml(slotKind)}">Import / replace</button>
+        <button class="primary" type="button" data-action="approve-scene-visual" data-scene-id="${escapeHtml(scene.scene_id)}" data-slot-kind="${escapeHtml(slotKind)}" ${revision && validation?.valid && !slot.stale ? "" : "disabled"}>Approve</button>
+        <button class="danger" type="button" data-action="detach-scene-visual" data-scene-id="${escapeHtml(scene.scene_id)}" data-slot-kind="${escapeHtml(slotKind)}" data-approved="${approved ? "true" : "false"}" ${revision ? "" : "disabled"}>Remove from slot</button>
+      </div>
+    </section>`;
+}
+
+function thumbnailSection(topic, thumbnail) {
+  const revision = thumbnail.current_revision;
+  const validation = thumbnail.validation;
+  const license = revision?.license || {};
+  const safe = revision?.title_safe_area || {
+    left: 0.08,
+    top: 0.08,
+    right: 0.92,
+    bottom: 0.92,
+  };
+  return `
+    <div class="settings-section">
+      <div class="panel-heading"><h2>Thumbnail</h2>${badge(thumbnail.approval_state || "DRAFT")}</div>
+      <div class="thumbnail-layout">
+        <div>
+          ${revision ? `<img class="thumbnail-preview" src="/api/topics/${encodeURIComponent(topic)}/visuals/thumbnail/${encodeURIComponent(revision.thumbnail_revision_id)}/preview" alt="Thumbnail preview">` : '<div class="visual-placeholder thumbnail-placeholder">No thumbnail revision</div>'}
+          ${revision ? `<div class="metrics">${metric("Dimensions", `${revision.width}x${revision.height}`)}${metric("Ratio", revision.aspect_ratio)}${metric("Size", formatBytes(revision.size_bytes))}</div>` : ""}
+          ${validation?.warnings?.length ? `<div class="warning-banner">${validation.warnings.map(escapeHtml).join("<br>")}</div>` : ""}
+        </div>
+        <div class="field-grid">
+          <label class="full-span">Thumbnail prompt<textarea id="thumbnail-prompt" rows="4">${escapeHtml(revision?.prompt || "")}</textarea></label>
+          <label>Safe left<input id="thumbnail-safe-left" type="number" min="0" max="1" step="0.01" value="${escapeHtml(safe.left)}"></label>
+          <label>Safe top<input id="thumbnail-safe-top" type="number" min="0" max="1" step="0.01" value="${escapeHtml(safe.top)}"></label>
+          <label>Safe right<input id="thumbnail-safe-right" type="number" min="0" max="1" step="0.01" value="${escapeHtml(safe.right)}"></label>
+          <label>Safe bottom<input id="thumbnail-safe-bottom" type="number" min="0" max="1" step="0.01" value="${escapeHtml(safe.bottom)}"></label>
+          <label>Thumbnail file<input id="thumbnail-file" type="file" accept="image/png,image/jpeg,image/webp"></label>
+          <label>License<input id="thumbnail-license" value="${escapeHtml(license.license_name || "")}"></label>
+          <label>Author<input id="thumbnail-author" value="${escapeHtml(license.author || "")}"></label>
+          <label>Source URL<input id="thumbnail-url" value="${escapeHtml(license.source_url || "")}"></label>
+          <label class="full-span">Usage notes<input id="thumbnail-notes" value="${escapeHtml(license.usage_notes || "")}"></label>
+          <div class="inline-actions full-span">
+            <button type="button" data-action="generate-thumbnail">Generate local</button>
+            <button type="button" data-action="import-thumbnail">Import</button>
+            <button class="primary" type="button" data-action="approve-thumbnail" ${revision && validation?.valid ? "" : "disabled"}>Approve</button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
 function contentQualityDetails(summary) {
   if (!summary.available) return '<div class="empty-state">No content quality report</div>';
   const metrics = summary.metrics || {};

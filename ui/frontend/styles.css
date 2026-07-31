@@ -1118,6 +1118,91 @@ dialog::backdrop {
   align-items: center;
 }
 
+.visual-scene-list,
+.visual-check-list {
+  display: grid;
+  gap: 12px;
+}
+
+.visual-scene-card {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--paper);
+}
+
+.visual-prompt-editor {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper-raised, #fafafa);
+}
+
+.visual-prompt-editor summary {
+  margin-bottom: 12px;
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.visual-slot-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.visual-slot-card {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.visual-preview,
+.thumbnail-preview {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 5px;
+  background: #121418;
+  object-fit: contain;
+}
+
+.visual-placeholder {
+  display: grid;
+  min-height: 180px;
+  place-items: center;
+  border: 1px dashed var(--line-strong);
+  border-radius: 5px;
+  color: var(--muted);
+  background: #f7f8f8;
+}
+
+.visual-import-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.compact-metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.thumbnail-layout {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.9fr) minmax(360px, 1.1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.thumbnail-placeholder {
+  aspect-ratio: 16 / 9;
+}
+
 .main-view:focus {
   outline: none;
 }
@@ -1145,7 +1230,12 @@ dialog::backdrop {
 
   .split-layout,
   .scene-layout,
-  .script-layout {
+  .script-layout,
+  .thumbnail-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .visual-slot-grid {
     grid-template-columns: 1fr;
   }
 }
@@ -1252,6 +1342,11 @@ dialog::backdrop {
   }
 
   .audio-pronunciation-row {
+    grid-template-columns: 1fr;
+  }
+
+  .visual-import-fields,
+  .compact-metrics {
     grid-template-columns: 1fr;
   }
 

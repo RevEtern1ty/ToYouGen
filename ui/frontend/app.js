@@ -5,6 +5,8 @@ import {
   uploadAudio,
   uploadAsset,
   uploadSource,
+  uploadThumbnail,
+  uploadVisual,
 } from "./api.js";
 import {
   GLOBAL_VIEWS,
@@ -37,6 +39,7 @@ import {
   renderScripts,
   renderSettings,
   renderSources,
+  renderVisuals,
 } from "./views.js";
 
 const elements = {
@@ -75,6 +78,8 @@ const cache = {
   finalSearch: "",
   audio: null,
   audioPreview: null,
+  visuals: null,
+  visualPromptPreviews: {},
 };
 let polling = false;
 let autosaveTimer = null;
@@ -267,6 +272,7 @@ function clearCache() {
   cache.operatorSettings = operatorSettings;
   cache.backups = [];
   cache.finalSearch = "";
+  cache.visualPromptPreviews = {};
 }
 
 function renderChrome() {
@@ -361,6 +367,8 @@ async function renderCurrentView() {
       elements.main.innerHTML = renderQuality(state.workspace);
     } else if (state.view === "audio") {
       await refreshAudio();
+    } else if (state.view === "visuals") {
+      await refreshVisuals();
     } else if (state.view === "history") {
       if (!cache.history) {
         const first = state.workspace.artifact_summaries[0];
@@ -465,6 +473,28 @@ async function handleAction(action, button) {
     "remove-pronunciation": () => removePronunciation(Number(button.dataset.index)),
     "preview-pronunciation": previewPronunciation,
     "build-audio-manifest": buildAudioManifest,
+    "generate-visual-prompts": generateVisualPrompts,
+    "preview-visual-prompt": () => previewVisualPrompt(button.dataset.sceneId),
+    "save-visual-prompt": () => saveVisualPrompt(button.dataset.sceneId),
+    "generate-missing-visuals": () => generateVisuals("missing"),
+    "generate-selected-visuals": () => generateVisuals("selected"),
+    "import-scene-visual": () => importSceneVisual(
+      button.dataset.sceneId,
+      button.dataset.slotKind,
+    ),
+    "approve-scene-visual": () => approveSceneVisual(
+      button.dataset.sceneId,
+      button.dataset.slotKind,
+    ),
+    "detach-scene-visual": () => detachSceneVisual(
+      button.dataset.sceneId,
+      button.dataset.slotKind,
+      button.dataset.approved === "true",
+    ),
+    "build-visual-manifest": buildVisualManifest,
+    "generate-thumbnail": generateThumbnail,
+    "import-thumbnail": importThumbnail,
+    "approve-thumbnail": approveThumbnail,
     "load-inline-history": () => loadInlineHistory(button.dataset.kind, button.dataset.artifactId),
     "view-inline-revision": () => viewInlineRevision(
       button.dataset.kind,
@@ -899,6 +929,222 @@ async function buildAudioManifest() {
   });
   await refreshAudio();
   toast("Final audio manifest built.", "success");
+}
+
+async function refreshVisuals() {
+  cache.visuals = await request(topicPath(state.topicId, "/visuals"));
+  elements.main.innerHTML = renderVisuals(
+    cache.visuals,
+    cache.visualPromptPreviews,
+  );
+}
+
+function selectedVisualScenes() {
+  return Array.from(document.querySelectorAll(".visual-scene-select:checked"))
+    .map((input) => input.value);
+}
+
+async function generateVisualPrompts() {
+  const sceneIds = selectedVisualScenes();
+  await request(topicPath(state.topicId, "/visuals/prompts/generate"), {
+    method: "POST",
+    body: { scene_ids: sceneIds.length ? sceneIds : null },
+  });
+  await refreshVisuals();
+  toast("Visual prompt revisions generated.", "success");
+}
+
+function visualPromptPayload(sceneId) {
+  const article = document.querySelector(
+    `[data-visual-scene-id="${CSS.escape(sceneId)}"]`,
+  );
+  if (!article) throw new ApiError("Visual scene editor is unavailable.");
+  const field = (name) => article.querySelector(
+    `[data-visual-prompt-field="${name}"]`,
+  )?.value ?? "";
+  const seed = field("seed").trim();
+  return {
+    description: field("description"),
+    composition: field("composition"),
+    style: field("style"),
+    subject: field("subject"),
+    environment: field("environment"),
+    camera: field("camera"),
+    lighting: field("lighting"),
+    aspect_ratio: field("aspect_ratio"),
+    negative_prompt: field("negative_prompt"),
+    consistency_notes: field("consistency_notes"),
+    channel_preset: field("channel_preset"),
+    provider: field("provider"),
+    model: field("model"),
+    seed: seed ? integerValue(seed, "Visual seed") : null,
+  };
+}
+
+async function previewVisualPrompt(sceneId) {
+  const result = await request(
+    topicPath(
+      state.topicId,
+      `/visuals/scenes/${encodeURIComponent(sceneId)}/prompt/preview`,
+    ),
+    { method: "POST", body: { prompt: visualPromptPayload(sceneId) } },
+  );
+  cache.visualPromptPreviews[sceneId] = result;
+  elements.main.innerHTML = renderVisuals(
+    cache.visuals,
+    cache.visualPromptPreviews,
+  );
+}
+
+async function saveVisualPrompt(sceneId) {
+  await request(
+    topicPath(
+      state.topicId,
+      `/visuals/scenes/${encodeURIComponent(sceneId)}/prompt`,
+    ),
+    {
+      method: "PUT",
+      body: {
+        prompt: visualPromptPayload(sceneId),
+        updated_by: "workspace",
+      },
+    },
+  );
+  await refreshVisuals();
+  toast("Visual prompt saved as a new revision.", "success");
+}
+
+async function generateVisuals(mode) {
+  const sceneIds = mode === "missing" ? null : selectedVisualScenes();
+  if (mode !== "missing" && !sceneIds.length) {
+    throw new ApiError("Select at least one scene.");
+  }
+  await request(topicPath(state.topicId, "/visuals/generate"), {
+    method: "POST",
+    body: {
+      scene_ids: sceneIds,
+      slot_kind: "primary",
+      mode,
+      provider: "mock",
+    },
+  });
+  await refreshVisuals();
+  toast("Scene visuals generated. Review validation before approval.", "success");
+}
+
+function visualLicense(prefix) {
+  return {
+    licenseName: value(`#visual-license-${CSS.escape(prefix)}`),
+    author: value(`#visual-author-${CSS.escape(prefix)}`),
+    sourceUrl: value(`#visual-url-${CSS.escape(prefix)}`),
+    notes: value(`#visual-notes-${CSS.escape(prefix)}`),
+  };
+}
+
+async function importSceneVisual(sceneId, slotKind) {
+  const prefix = `${sceneId}-${slotKind}`;
+  const input = document.querySelector(`#visual-file-${CSS.escape(prefix)}`);
+  const file = input?.files?.[0];
+  if (!file) throw new ApiError("Choose an image or video file first.");
+  await uploadVisual(
+    state.topicId,
+    sceneId,
+    slotKind,
+    file,
+    visualLicense(prefix),
+  );
+  await refreshVisuals();
+  toast("Visual imported as a new slot revision.", "success");
+}
+
+async function approveSceneVisual(sceneId, slotKind) {
+  await request(
+    topicPath(
+      state.topicId,
+      `/visuals/scenes/${encodeURIComponent(sceneId)}`
+        + `/slots/${encodeURIComponent(slotKind)}/approve`,
+    ),
+    { method: "POST", body: { approved_by: "workspace" } },
+  );
+  await refreshVisuals();
+  toast("Visual slot approved.", "success");
+}
+
+async function detachSceneVisual(sceneId, slotKind, approved) {
+  const confirmApproved = approved && window.confirm(
+    "This is the approved visual. Remove it from the active slot while preserving history?",
+  );
+  if (approved && !confirmApproved) return;
+  await request(
+    topicPath(
+      state.topicId,
+      `/visuals/scenes/${encodeURIComponent(sceneId)}`
+        + `/slots/${encodeURIComponent(slotKind)}/detach`,
+    ),
+    { method: "POST", body: { confirm_approved: confirmApproved } },
+  );
+  await refreshVisuals();
+  toast("Visual removed from the active slot; revision history was preserved.", "success");
+}
+
+async function buildVisualManifest() {
+  await request(topicPath(state.topicId, "/visuals/manifest"), {
+    method: "POST",
+    body: {},
+  });
+  await refreshVisuals();
+  toast("Visual asset manifest built.", "success");
+}
+
+function thumbnailSafeArea() {
+  return {
+    left: Number(value("#thumbnail-safe-left")),
+    top: Number(value("#thumbnail-safe-top")),
+    right: Number(value("#thumbnail-safe-right")),
+    bottom: Number(value("#thumbnail-safe-bottom")),
+  };
+}
+
+function thumbnailLicense() {
+  return {
+    licenseName: value("#thumbnail-license"),
+    author: value("#thumbnail-author"),
+    sourceUrl: value("#thumbnail-url"),
+    notes: value("#thumbnail-notes"),
+  };
+}
+
+async function generateThumbnail() {
+  await request(topicPath(state.topicId, "/visuals/thumbnail/generate"), {
+    method: "POST",
+    body: {
+      prompt: value("#thumbnail-prompt"),
+      provider: "mock",
+      title_safe_area: thumbnailSafeArea(),
+    },
+  });
+  await refreshVisuals();
+  toast("Local thumbnail revision generated.", "success");
+}
+
+async function importThumbnail() {
+  const file = document.querySelector("#thumbnail-file")?.files?.[0];
+  if (!file) throw new ApiError("Choose a thumbnail image first.");
+  await uploadThumbnail(state.topicId, file, {
+    prompt: value("#thumbnail-prompt"),
+    license: thumbnailLicense(),
+  });
+  await refreshVisuals();
+  toast("Thumbnail imported as a new revision.", "success");
+}
+
+async function approveThumbnail() {
+  await request(topicPath(state.topicId, "/visuals/thumbnail/approve"), {
+    method: "POST",
+    body: { approved_by: "workspace" },
+  });
+  await refreshVisuals();
+  toast("Thumbnail approved.", "success");
 }
 
 function projectTtsPayload() {
