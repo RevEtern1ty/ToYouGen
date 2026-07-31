@@ -2,6 +2,7 @@ import {
   ApiError,
   request,
   topicPath,
+  uploadAudio,
   uploadAsset,
   uploadSource,
 } from "./api.js";
@@ -17,6 +18,7 @@ import {
 import {
   renderContext,
   renderAppSettings,
+  renderAudio,
   renderBackups,
   renderDoctor,
   renderExport,
@@ -71,6 +73,8 @@ const cache = {
   backups: [],
   selectedBackup: null,
   finalSearch: "",
+  audio: null,
+  audioPreview: null,
 };
 let polling = false;
 let autosaveTimer = null;
@@ -108,6 +112,9 @@ document.addEventListener("change", (event) => {
   if (["setting-text-provider", "project-setting-provider"].includes(event.target.id)) {
     syncTextProviderDefaults(event.target.id);
   }
+  if (["setting-tts-provider", "project-tts-provider", "audio-provider"].includes(event.target.id)) {
+    syncTtsProviderDefaults(event.target.id);
+  }
   if (event.target.id === "project-setting-scene-mode") {
     const fixed = document.querySelector("#project-setting-fixed-scenes");
     if (fixed) fixed.disabled = event.target.value !== "fixed";
@@ -136,6 +143,45 @@ function syncTextProviderDefaults(providerControlId) {
       endpoint.value = "http://localhost:11434/api/generate";
     }
     if (!model.value || model.value.startsWith("gpt-")) model.value = "llama3.1:8b";
+  }
+}
+
+function syncTtsProviderDefaults(providerControlId) {
+  const provider = value(`#${providerControlId}`);
+  if (providerControlId === "setting-tts-provider") {
+    const endpoint = document.querySelector("#setting-tts-endpoint");
+    const model = document.querySelector("#setting-tts-model");
+    if (provider === "elevenlabs") {
+      endpoint.value = "https://api.elevenlabs.io/v1";
+      if (!model.value || model.value.startsWith("mock")) {
+        model.value = "eleven_multilingual_v2";
+      }
+    } else if (endpoint.value.includes("elevenlabs.io")) {
+      endpoint.value = "";
+    }
+    return;
+  }
+  const project = providerControlId === "project-tts-provider";
+  const model = document.querySelector(
+    project ? "#project-tts-model" : "#audio-model",
+  );
+  const output = document.querySelector(
+    project ? "#project-tts-output-format" : "#audio-output-format",
+  );
+  if (provider === "elevenlabs") {
+    if (!model.value || model.value.startsWith("mock")) {
+      model.value = "eleven_multilingual_v2";
+    }
+    if (!output.value || output.value.startsWith("wav")) {
+      output.value = "pcm_44100";
+    }
+  } else if (provider === "mock") {
+    if (!model.value || model.value.startsWith("eleven")) {
+      model.value = "mock-narrator-v1";
+    }
+    if (!output.value || output.value.startsWith("pcm")) {
+      output.value = "wav_44100";
+    }
   }
 }
 
@@ -313,6 +359,8 @@ async function renderCurrentView() {
       await refreshFinal();
     } else if (state.view === "quality") {
       elements.main.innerHTML = renderQuality(state.workspace);
+    } else if (state.view === "audio") {
+      await refreshAudio();
     } else if (state.view === "history") {
       if (!cache.history) {
         const first = state.workspace.artifact_summaries[0];
@@ -406,6 +454,17 @@ async function handleAction(action, button) {
     "validate-final": () => submitQuality("validate"),
     "fact-check-final": () => submitQuality("fact-check"),
     "analyze-content-quality": () => submitQuality("content-quality"),
+    "save-audio-profile": saveAudioProfile,
+    "generate-missing-audio": () => generateAudio("missing"),
+    "generate-selected-audio": () => generateAudio("selected"),
+    "regenerate-selected-audio": () => generateAudio("regenerate"),
+    "replace-scene-audio": () => replaceSceneAudio(button.dataset.sceneId),
+    "approve-scene-audio": () => approveSceneAudio(button.dataset.sceneId),
+    "save-pronunciation": savePronunciation,
+    "add-pronunciation": addPronunciation,
+    "remove-pronunciation": () => removePronunciation(Number(button.dataset.index)),
+    "preview-pronunciation": previewPronunciation,
+    "build-audio-manifest": buildAudioManifest,
     "load-inline-history": () => loadInlineHistory(button.dataset.kind, button.dataset.artifactId),
     "view-inline-revision": () => viewInlineRevision(
       button.dataset.kind,
@@ -629,8 +688,10 @@ async function saveAppSettings() {
     default_target_duration_sec: integerValue(value("#setting-default-duration"), "Default duration") * 60,
     ffmpeg_path: value("#setting-ffmpeg-path"),
     tts_provider: value("#setting-tts-provider"),
+    tts_model: value("#setting-tts-model"),
     tts_voice: value("#setting-tts-voice"),
     tts_endpoint: value("#setting-tts-endpoint"),
+    tts_timeout_sec: integerValue(value("#setting-tts-timeout-sec"), "TTS timeout"),
     max_asset_size_mb: integerValue(value("#setting-max-asset-size"), "Asset size limit"),
     application_port: integerValue(value("#setting-application-port"), "Application port"),
     secrets: {
@@ -697,6 +758,7 @@ async function saveProjectSettings() {
           .map((item) => item.trim())
           .filter(Boolean),
       },
+      tts: projectTtsPayload(),
     },
   });
   setDirty(false);
@@ -704,6 +766,154 @@ async function saveProjectSettings() {
   setSaveStatus("Saved", "saved");
   elements.main.innerHTML = renderSettings(cache.settings);
   toast("Project settings saved.", "success");
+}
+
+async function refreshAudio() {
+  cache.audio = await request(topicPath(state.topicId, "/audio"));
+  elements.main.innerHTML = renderAudio(cache.audio, cache.audioPreview);
+}
+
+function selectedAudioScenes() {
+  return Array.from(document.querySelectorAll(".audio-scene-select:checked"))
+    .map((input) => input.value);
+}
+
+async function generateAudio(mode) {
+  const sceneIds = mode === "missing" ? [] : selectedAudioScenes();
+  if (mode !== "missing" && !sceneIds.length) {
+    throw new ApiError("Select at least one scene.");
+  }
+  await request(topicPath(state.topicId, "/audio/generate"), {
+    method: "POST",
+    body: { mode, scene_ids: sceneIds },
+  });
+  await refreshAudio();
+  toast("Scene audio generated. Review diagnostics before approval.", "success");
+}
+
+async function saveAudioProfile() {
+  const profile = {
+    provider: value("#audio-provider"),
+    model: value("#audio-model"),
+    voice: value("#audio-voice"),
+    voice_name: value("#audio-voice-name"),
+    language: value("#audio-language"),
+    output_format: value("#audio-output-format"),
+    sample_rate_hz: integerValue(value("#audio-sample-rate"), "Sample rate"),
+    channels: integerValue(value("#audio-channels"), "Channels"),
+    speed: Number(value("#audio-speed")),
+    stability: Number(value("#audio-stability")),
+    similarity_boost: Number(value("#audio-similarity")),
+    style: Number(value("#audio-style")),
+    speaker_boost: Boolean(document.querySelector("#audio-speaker-boost")?.checked),
+    normalize_loudness: Boolean(document.querySelector("#audio-normalize")?.checked),
+    loudness_target_lufs: Number(value("#audio-loudness")),
+    true_peak_dbfs: Number(value("#audio-true-peak")),
+    trim_silence: Boolean(document.querySelector("#audio-trim")?.checked),
+  };
+  await request(topicPath(state.topicId, "/audio/profile"), {
+    method: "PUT",
+    body: { profile },
+  });
+  await refreshAudio();
+  toast("Voice profile saved.", "success");
+}
+
+async function replaceSceneAudio(sceneId) {
+  const input = document.querySelector(`#audio-file-${CSS.escape(sceneId)}`);
+  const file = input?.files?.[0];
+  if (!file) throw new ApiError("Choose an audio file first.");
+  await uploadAudio(state.topicId, sceneId, file);
+  await refreshAudio();
+  toast("Manual audio imported as a new draft revision.", "success");
+}
+
+async function approveSceneAudio(sceneId) {
+  await request(topicPath(state.topicId, `/audio/scenes/${encodeURIComponent(sceneId)}/approve`), {
+    method: "POST",
+    body: { approved_by: "workspace" },
+  });
+  await refreshAudio();
+  toast("Scene audio approved.", "success");
+}
+
+function pronunciationRows() {
+  return Array.from(document.querySelectorAll("[data-pronunciation-index]"))
+    .map((row) => {
+      const field = (name) => row.querySelector(`[data-pron-field='${name}']`);
+      return {
+        entry_id: field("entry_id").value,
+        term: field("term").value,
+        replacement: field("replacement").value,
+        provider_alias: field("provider_alias").value || null,
+        language: field("language").value,
+        notes: field("notes").value,
+        enabled: field("enabled").checked,
+      };
+    });
+}
+
+async function savePronunciation() {
+  const entries = pronunciationRows();
+  await request(topicPath(state.topicId, "/audio/pronunciation"), {
+    method: "PUT",
+    body: { entries },
+  });
+  await refreshAudio();
+  toast("Pronunciation dictionary saved.", "success");
+}
+
+function addPronunciation() {
+  cache.audio.pronunciation.push({
+    entry_id: `term_${Date.now()}`,
+    term: "",
+    replacement: "",
+    provider_alias: null,
+    language: cache.audio.profile.language,
+    notes: "",
+    enabled: true,
+  });
+  elements.main.innerHTML = renderAudio(cache.audio, cache.audioPreview);
+}
+
+function removePronunciation(index) {
+  cache.audio.pronunciation.splice(index, 1);
+  elements.main.innerHTML = renderAudio(cache.audio, cache.audioPreview);
+}
+
+async function previewPronunciation() {
+  cache.audioPreview = await request(
+    topicPath(state.topicId, "/audio/pronunciation/preview"),
+    {
+      method: "POST",
+      body: { text: value("#pronunciation-preview-text") },
+    },
+  );
+  elements.main.innerHTML = renderAudio(cache.audio, cache.audioPreview);
+}
+
+async function buildAudioManifest() {
+  await request(topicPath(state.topicId, "/audio/manifest"), {
+    method: "POST",
+    body: {},
+  });
+  await refreshAudio();
+  toast("Final audio manifest built.", "success");
+}
+
+function projectTtsPayload() {
+  return {
+    provider: value("#project-tts-provider"),
+    model: value("#project-tts-model"),
+    voice: value("#project-tts-voice"),
+    voice_name: value("#project-tts-voice-name"),
+    language: value("#project-tts-language"),
+    output_format: value("#project-tts-output-format"),
+    sample_rate_hz: integerValue(value("#project-tts-sample-rate"), "TTS sample rate"),
+    channels: integerValue(value("#project-tts-channels"), "TTS channels"),
+    final_format: value("#project-tts-final-format"),
+    bitrate_kbps: integerValue(value("#project-tts-bitrate"), "TTS bitrate"),
+  };
 }
 
 async function rebuildRegistry() {

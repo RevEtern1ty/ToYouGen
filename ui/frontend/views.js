@@ -917,6 +917,7 @@ function musicFields(music) {
 
 export function renderSettings(settings) {
   const quality = settings.quality || {};
+  const tts = settings.tts || {};
   return `
     <section class="view">
       ${viewHeader("Project Settings", "Validated configuration for this project", `
@@ -968,6 +969,23 @@ export function renderSettings(settings) {
         </label>
       </div>
       <div class="settings-section">
+        <h2>Text-to-speech defaults</h2>
+        <div class="field-grid three">
+          <label>Provider<select id="project-tts-provider" data-dirty="true">
+            ${["mock", "manual", "elevenlabs"].map((value) => `<option value="${value}" ${tts.provider === value ? "selected" : ""}>${value}</option>`).join("")}
+          </select></label>
+          <label>Model<input id="project-tts-model" data-dirty="true" value="${escapeHtml(tts.model)}"></label>
+          <label>Voice ID<input id="project-tts-voice" data-dirty="true" value="${escapeHtml(tts.voice)}"></label>
+          <label>Voice name<input id="project-tts-voice-name" data-dirty="true" value="${escapeHtml(tts.voice_name)}"></label>
+          <label>Language<input id="project-tts-language" data-dirty="true" value="${escapeHtml(tts.language)}"></label>
+          <label>Provider output<input id="project-tts-output-format" data-dirty="true" value="${escapeHtml(tts.output_format)}"></label>
+          <label>Sample rate<input id="project-tts-sample-rate" data-dirty="true" type="number" min="8000" max="192000" value="${escapeHtml(tts.sample_rate_hz)}"></label>
+          <label>Channels<select id="project-tts-channels" data-dirty="true"><option value="1" ${tts.channels === 1 ? "selected" : ""}>Mono</option><option value="2" ${tts.channels === 2 ? "selected" : ""}>Stereo</option></select></label>
+          <label>Final format<select id="project-tts-final-format" data-dirty="true"><option value="aac" ${tts.final_format === "aac" ? "selected" : ""}>AAC</option><option value="wav" ${tts.final_format === "wav" ? "selected" : ""}>WAV</option></select></label>
+          <label>AAC bitrate (kbps)<input id="project-tts-bitrate" data-dirty="true" type="number" min="64" max="512" value="${escapeHtml(tts.bitrate_kbps)}"></label>
+        </div>
+      </div>
+      <div class="settings-section">
         <h2>Content quality policy</h2>
         <div class="field-grid three">
           <label>Target audience<input id="quality-target-audience" data-dirty="true" value="${escapeHtml(quality.target_audience)}"></label>
@@ -1000,6 +1018,111 @@ export function renderSettings(settings) {
       </div>
       <div class="info-banner">Secrets are stored separately and are never returned by this page. Scene mode: ${escapeHtml(settings.scene_mode)}. Maximum scenes: ${escapeHtml(settings.max_scenes)}.</div>
     </section>`;
+}
+
+export function renderAudio(audio, preview = null) {
+  const profile = audio.profile || {};
+  const diagnostics = audio.provider_diagnostics || {};
+  const entries = audio.pronunciation || [];
+  const scenes = audio.scenes || [];
+  const selectedCount = scenes.filter((scene) => scene.selection?.draft_revision_id).length;
+  return `
+    <section class="view wide">
+      ${viewHeader("Audio", `${selectedCount} scene draft${selectedCount === 1 ? "" : "s"}`, `
+        <button type="button" data-action="generate-missing-audio">Generate missing</button>
+        <button type="button" data-action="generate-selected-audio">Generate selected</button>
+        <button type="button" data-action="regenerate-selected-audio">Regenerate selected</button>
+        <button class="primary" type="button" data-action="build-audio-manifest">Build manifest</button>
+      `)}
+      ${audio.final_script_approved ? "" : '<div class="warning-banner">Approve the final script before generating narration.</div>'}
+      <div class="settings-section">
+        <div class="panel-heading"><h2>Voice profile</h2><button type="button" data-action="save-audio-profile">Save profile</button></div>
+        <div class="field-grid three">
+          <label>Provider<select id="audio-provider">
+            ${["mock", "manual", "elevenlabs"].map((value) => `<option value="${value}" ${profile.provider === value ? "selected" : ""}>${value}</option>`).join("")}
+          </select></label>
+          <label>Model<input id="audio-model" value="${escapeHtml(profile.model || "")}"></label>
+          <label>Voice ID<input id="audio-voice" value="${escapeHtml(profile.voice_id || "")}"></label>
+          <label>Voice name<input id="audio-voice-name" value="${escapeHtml(profile.voice_name || "")}"></label>
+          <label>Language<input id="audio-language" value="${escapeHtml(profile.language || "")}"></label>
+          <label>Provider output format<input id="audio-output-format" value="${escapeHtml(profile.output_format || "")}"></label>
+          <label>Sample rate<input id="audio-sample-rate" type="number" value="${escapeHtml(profile.sample_rate_hz)}"></label>
+          <label>Channels<select id="audio-channels"><option value="1" ${profile.channels === 1 ? "selected" : ""}>Mono</option><option value="2" ${profile.channels === 2 ? "selected" : ""}>Stereo</option></select></label>
+          <label>Speed<input id="audio-speed" type="number" min="0.5" max="2" step="0.05" value="${escapeHtml(profile.speed)}"></label>
+          <label>Stability<input id="audio-stability" type="number" min="0" max="1" step="0.05" value="${escapeHtml(profile.stability)}"></label>
+          <label>Similarity<input id="audio-similarity" type="number" min="0" max="1" step="0.05" value="${escapeHtml(profile.similarity_boost)}"></label>
+          <label>Style<input id="audio-style" type="number" min="0" max="1" step="0.05" value="${escapeHtml(profile.style)}"></label>
+          <label>Target loudness (LUFS)<input id="audio-loudness" type="number" min="-30" max="-8" step="0.5" value="${escapeHtml(profile.loudness_target_lufs)}"></label>
+          <label>True peak (dBFS)<input id="audio-true-peak" type="number" min="-6" max="-0.1" step="0.1" value="${escapeHtml(profile.true_peak_dbfs)}"></label>
+          <label><input id="audio-speaker-boost" type="checkbox" ${profile.speaker_boost ? "checked" : ""}> Speaker boost</label>
+          <label><input id="audio-normalize" type="checkbox" ${profile.normalize_loudness ? "checked" : ""}> Normalize loudness</label>
+          <label><input id="audio-trim" type="checkbox" ${profile.trim_silence ? "checked" : ""}> Conservative silence trim</label>
+        </div>
+        <div class="${diagnostics.ready ? "info-banner" : "warning-banner"}">
+          Provider: ${escapeHtml(diagnostics.provider)} / model: ${escapeHtml(diagnostics.model)} / voice: ${escapeHtml(diagnostics.voice)}.<br>
+          ${diagnostics.ready ? "Provider is ready." : "Provider is not ready; configure its API key or use manual import."}
+          ${diagnostics.endpoint ? `<br>Fixed endpoint: ${escapeHtml(diagnostics.endpoint)}` : ""}
+        </div>
+      </div>
+      <div class="settings-section">
+        <div class="panel-heading"><h2>Pronunciation dictionary</h2><div class="toolbar"><button type="button" data-action="add-pronunciation">Add term</button><button type="button" data-action="save-pronunciation">Save dictionary</button></div></div>
+        <div class="audio-pronunciation-list">
+          ${entries.length ? entries.map((entry, index) => `
+            <div class="audio-pronunciation-row" data-pronunciation-index="${index}">
+              <input data-pron-field="entry_id" aria-label="Entry ID" value="${escapeHtml(entry.entry_id)}">
+              <input data-pron-field="term" aria-label="Term" value="${escapeHtml(entry.term)}">
+              <input data-pron-field="replacement" aria-label="Replacement" value="${escapeHtml(entry.replacement)}">
+              <input data-pron-field="provider_alias" aria-label="Provider alias" value="${escapeHtml(entry.provider_alias || "")}">
+              <input data-pron-field="language" aria-label="Language" value="${escapeHtml(entry.language)}">
+              <input data-pron-field="notes" aria-label="Notes" value="${escapeHtml(entry.notes || "")}">
+              <label><input data-pron-field="enabled" type="checkbox" ${entry.enabled ? "checked" : ""}> On</label>
+              <button class="icon-button compact" type="button" data-action="remove-pronunciation" data-index="${index}">&times;</button>
+            </div>`).join("") : '<div class="muted">No pronunciation entries.</div>'}
+        </div>
+        <div class="field-grid" style="margin-top: 12px">
+          <label>Preview fragment<input id="pronunciation-preview-text" value="${escapeHtml(preview?.text || "")}"></label>
+          <label>Effective text<input readonly value="${escapeHtml(preview?.effective_text || "")}"></label>
+        </div>
+        <button type="button" data-action="preview-pronunciation">Preview replacements</button>
+      </div>
+      <div class="settings-section">
+        <h2>Scene narration</h2>
+        <div class="audio-scene-list">
+          ${scenes.length ? scenes.map(audioSceneCard).join("") : '<div class="empty-state">No active scenes.</div>'}
+        </div>
+      </div>
+      ${audio.manifest ? `
+        <div class="settings-section">
+          <div class="panel-heading"><h2>Audio manifest</h2>${badge(audio.manifest.output_format)}</div>
+          <div class="metrics">${metric("Segments", audio.manifest.segments.length)}${metric("Duration", formatDuration(audio.manifest.total_duration_sec))}${metric("Sample rate", audio.manifest.sample_rate_hz)}${metric("Channels", audio.manifest.channels)}</div>
+          <audio controls preload="metadata" src="/api/topics/${encodeURIComponent(audio.topic)}/audio/final/content"></audio>
+        </div>` : ""}
+    </section>`;
+}
+
+function audioSceneCard(scene) {
+  const revision = scene.current_revision;
+  const validation = scene.validation;
+  const selection = scene.selection || {};
+  const approved = selection.approved_revision_id === revision?.audio_revision_id;
+  return `
+    <article class="audio-scene-card">
+      <div class="panel-heading">
+        <div><label><input class="audio-scene-select" type="checkbox" value="${escapeHtml(scene.scene_id)}"> <strong>${escapeHtml(scene.title)}</strong></label><div class="timestamp mono">${escapeHtml(scene.scene_id)}</div></div>
+        <div class="status-row">${badge(approved ? "APPROVED" : (revision?.state || "NOT_GENERATED"))}${scene.stale ? badge("STALE") : ""}${validation ? badge(validation.status) : ""}</div>
+      </div>
+      <p>${escapeHtml(scene.text || "No approved narration")}</p>
+      ${revision ? `
+        <audio controls preload="metadata" src="/api/topics/${encodeURIComponent(revision.topic)}/audio/revisions/${encodeURIComponent(revision.audio_revision_id)}/content"></audio>
+        <div class="metrics">${metric("Duration", formatDuration(revision.duration_sec))}${metric("Format", revision.audio_format)}${metric("Sample rate", revision.sample_rate_hz)}${metric("Characters", revision.cost_metadata?.character_cost)}${metric("Estimated cost", revision.cost_metadata?.estimated_cost_usd == null ? "-" : `$${revision.cost_metadata.estimated_cost_usd}`)}</div>
+        ${validation?.warnings?.length ? `<div class="warning-banner">${validation.warnings.map(escapeHtml).join("<br>")}</div>` : ""}
+        ${validation?.errors?.length ? `<div class="error-banner">${validation.errors.map(escapeHtml).join("<br>")}</div>` : ""}` : '<div class="muted">No audio revision.</div>'}
+      <div class="inline-actions">
+        <input id="audio-file-${escapeHtml(scene.scene_id)}" type="file" accept="audio/*,.wav,.mp3,.aac,.m4a,.flac,.opus">
+        <button type="button" data-action="replace-scene-audio" data-scene-id="${escapeHtml(scene.scene_id)}">Import replacement</button>
+        <button class="primary" type="button" data-action="approve-scene-audio" data-scene-id="${escapeHtml(scene.scene_id)}" ${revision && validation?.valid ? "" : "disabled"}>Approve draft</button>
+      </div>
+    </article>`;
 }
 
 function contentQualityDetails(summary) {
@@ -1141,9 +1264,11 @@ export function renderAppSettings(snapshot) {
           <label>Application port<input id="setting-application-port" type="number" min="1024" max="65535" value="${settings.application_port}"></label>
           <label>FFmpeg path<input id="setting-ffmpeg-path" value="${escapeHtml(settings.ffmpeg_path)}"></label>
           <label>Asset size limit (MB)<input id="setting-max-asset-size" type="number" min="1" max="2048" value="${settings.max_asset_size_mb}"></label>
-          <label>TTS provider<input id="setting-tts-provider" value="${escapeHtml(settings.tts_provider)}"></label>
+          <label>TTS provider<select id="setting-tts-provider">${["not_configured", "mock", "manual", "elevenlabs"].map((value) => `<option value="${value}" ${settings.tts_provider === value ? "selected" : ""}>${value}</option>`).join("")}</select></label>
+          <label>TTS model<input id="setting-tts-model" value="${escapeHtml(settings.tts_model)}"></label>
           <label>TTS voice<input id="setting-tts-voice" value="${escapeHtml(settings.tts_voice)}"></label>
           <label>TTS endpoint<input id="setting-tts-endpoint" value="${escapeHtml(settings.tts_endpoint)}"></label>
+          <label>TTS timeout (seconds)<input id="setting-tts-timeout-sec" type="number" min="1" max="3600" value="${settings.tts_timeout_sec}"></label>
           <label>TTS API key (${secrets.tts_api_key ? "configured" : "not configured"})<input id="setting-tts-api-key" type="password" autocomplete="new-password" placeholder="Leave blank to keep current value"></label>
         </div>
       </div>

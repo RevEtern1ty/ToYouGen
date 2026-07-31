@@ -1092,6 +1092,32 @@ dialog::backdrop {
   display: none !important;
 }
 
+.audio-scene-list,
+.audio-pronunciation-list {
+  display: grid;
+  gap: 10px;
+}
+
+.audio-scene-card {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+}
+
+.audio-scene-card audio {
+  width: min(100%, 720px);
+}
+
+.audio-pronunciation-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(100px, 1fr)) auto auto;
+  gap: 6px;
+  align-items: center;
+}
+
 .main-view:focus {
   outline: none;
 }
@@ -1222,6 +1248,10 @@ dialog::backdrop {
   .field-grid,
   .field-grid.three,
   .metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .audio-pronunciation-row {
     grid-template-columns: 1fr;
   }
 
