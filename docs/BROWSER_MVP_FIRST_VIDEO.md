@@ -37,8 +37,10 @@ must not be exposed to an untrusted network.
 13. In **Visuals**, generate or edit scene prompts, generate or import each
     required primary visual, approve coverage, and build the visual manifest.
 14. Generate or import, validate, and approve a 16:9 thumbnail.
-15. Import optional subtitles and save YouTube/background-music metadata.
-16. Review publish readiness and create an immutable export package.
+15. Import optional background music and save YouTube metadata.
+16. In **Render**, preview the revision-bound plan, configure motion,
+    transitions, music, and subtitles, then start and validate the local MP4.
+17. Review publish readiness and create an immutable export package.
 
 Every editor warns before navigation or reload when it has unsaved changes.
 The last project and view are stored in browser local storage. Persisted jobs
@@ -65,6 +67,9 @@ transitions.
 - **Visuals**: version scene prompts, generate locally or import images/videos,
   assign four stable slot types, inspect validation and heuristic consistency,
   approve primary coverage, manage a thumbnail, and build the visual manifest.
+- **Render**: preview deterministic timing, assemble approved media with local
+  FFmpeg, cancel or resume jobs, inspect logs and validation, preview the current
+  MP4, open SRT output, and inspect video history.
 - **History**: inspect any managed artifact, compare revisions, and restore one
   as a new draft.
 - **Jobs**: inspect progress and persisted logs or request cancellation.
@@ -97,6 +102,7 @@ core/application/prompts/    topic prompt editing, preview, history, and reset
 core/application/workspace/  versioned text artifact editing and approval
 core/application/jobs/       persisted generation and quality jobs
 core/application/assets/     validated manual media attachment
+core/application/rendering/  plan, subtitles, persistent jobs, and revisions
 core/application/export/     readiness and deterministic package assembly
 ```
 
@@ -147,6 +153,7 @@ The browser uses local routes in these groups:
 /api/topics/{topic}/validate
 /api/topics/{topic}/fact-check
 /api/topics/{topic}/assets
+/api/topics/{topic}/render
 /api/topics/{topic}/export
 /api/topics/{topic}/exports
 ```
@@ -173,9 +180,11 @@ import time in an atomically written `index.json`.
 | Kind | Extensions | Limit | Scene required |
 | --- | --- | ---: | --- |
 | `scene_image` | PNG, JPEG, WebP | 50 MiB | yes |
+| `scene_video` | MP4, MOV, WebM | 500 MiB | yes |
 | `thumbnail` | PNG, JPEG, WebP | 50 MiB | no |
 | `scene_audio` | WAV, MP3, M4A, AAC, FLAC | 200 MiB | yes |
 | `final_voiceover` | WAV, MP3, M4A, AAC, FLAC | 500 MiB | no |
+| `background_music` | WAV, MP3, M4A, AAC, FLAC | 500 MiB | no |
 | `subtitle` | SRT, VTT | 5 MiB | no |
 
 Duplicate original names for the same kind and target are rejected. WAV imports
@@ -193,8 +202,9 @@ Readiness has three aggregate states:
 
 The two required checks are an approved final script and absence of recognized
 placeholder markers. Validation, fact-check, audio attachment, audio
-readability, known audio duration, per-scene visual coverage, timed subtitles,
-title, description, tags, thumbnail, and local sources are reported separately.
+readability, known audio duration, per-scene visual coverage, matching validated
+render, timed subtitles, title, description, tags, thumbnail, and local sources
+are reported separately.
 Quality reports only pass when they match the currently approved final-script
 revision and are not stale.
 
@@ -239,6 +249,11 @@ visuals/
 subtitles/
   subtitles.srt
   # or subtitle_segments.json plus subtitles_template.srt
+  final.srt                 # when a matching validated render exists
+video/                      # when a matching validated render exists
+  final_video.mp4
+  render_manifest.json
+  media_validation.json
 metadata/
   youtube_metadata.json
   sources.json
@@ -252,13 +267,20 @@ project/
 The manifest records the schema, export/topic IDs, timestamp, approved artifact
 revision IDs, SHA-256 hashes for packaged files, active prompt revision IDs,
 provider/model provenance, included files, quality status, missing optional
-assets, and the complete readiness snapshot. `manifest.json` is written last
+assets, the optional rendered-video revision binding, and the complete
+readiness snapshot. `manifest.json` is written last
 after the package file list and hashes are known, so it is intentionally not
 self-hashed.
 
 If an SRT asset exists it is copied. VTT is normalized to SRT. Without a timed
 subtitle asset, the exporter builds explicit subtitle segments and an editable
 SRT template from approved scene scripts.
+
+When a current media-validated render matches the approved final-script
+revision, the exporter copies the exact MP4, its render manifest and validation
+report, and its revision-bound `final.srt`. A stale, failed, corrupt, or missing
+render remains a readiness warning and is never packaged. See
+[Local Video Rendering](VIDEO_RENDERING.md).
 
 ## Project Deletion
 
@@ -275,8 +297,7 @@ are removed, followed by the registry entry.
 - Large binary uploads are read into memory before validation.
 - Asset import validates safe container signatures and readability, not full
   media decoding, transcoding, loudness, dimensions, or codec compatibility.
-- The exporter packages production inputs and metadata; it does not render a
-  final audio/video container.
+- Rendering requires a local FFmpeg/ffprobe build with H.264 and AAC support.
 - Export packages are immutable by export ID and currently have no delete UI.
 - Scene deletion is soft at the artifact level; there is no dedicated undelete
   control yet.

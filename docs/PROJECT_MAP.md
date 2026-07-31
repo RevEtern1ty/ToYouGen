@@ -91,6 +91,10 @@ pipeline, and infrastructure modules without being the low-level pipeline engine
 - `visuals/` owns structured visual prompt revisions, immutable image/video and
   thumbnail revisions, scene-slot coverage, validation, approval, and export
   manifests. See `docs/VISUAL_PIPELINE.md`.
+- `rendering/` builds deterministic revision-bound scene plans, generates SRT,
+  runs persistent render jobs, publishes only validated video revisions, and
+  exposes history/content to the browser and exporter. See
+  `docs/VIDEO_RENDERING.md`.
 
 ### `core/infrastructure/`
 
@@ -120,8 +124,9 @@ execution:
   provenance, identity, source, status, and integrity contracts.
 - `generation_job.py` defines the persistent local job state machine.
 - `quality.py` defines immutable, hash-bound validation and fact-check reports.
-- `audio.py` and `visuals.py` define schema-versioned production-media
-  contracts independent of provider and filesystem implementations.
+- `audio.py`, `visuals.py`, and `rendering.py` define schema-versioned
+  production-media, render-plan, job, manifest, subtitle, video-revision, and
+  validation contracts independent of provider and filesystem implementations.
 
 ### `core/production/`
 
@@ -134,11 +139,15 @@ This folder contains concrete pipeline step implementations.
 - `audio/` and `visuals/` contain provider and media-processing adapters for the
   browser production workspaces. Visual generation includes offline mock and
   opt-in loopback local HTTP implementations.
+- `video/` contains the shell-free FFmpeg runner, deterministic scene/final
+  assembly engine, and ffprobe plus EBU R128 media validator used by the browser
+  Render workspace.
 - `products/video/` creates video, shorts, and metadata outputs.
 - `products/etsy/` creates Markdown and PDF outputs.
 
-Most real generation adapters are placeholders today. Mock mode is the supported
-safe execution path for local runs.
+Most external generation adapters are placeholders today. Browser video
+assembly is a real local operation over operator-approved inputs and requires
+FFmpeg plus ffprobe; it does not call an external generation provider.
 
 ### `core/service/`
 

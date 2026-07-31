@@ -68,6 +68,18 @@ local mock generator. Approve one primary slot per active scene, review license
 warnings, approve a 16:9 thumbnail, and build the visual manifest before export.
 Set `TOYOUGEN_VISUAL_ENDPOINT` only for a trusted loopback image service.
 
+Open **Render** after the audio and visual manifests are current. Confirm the
+YouTube 1080p profile and FPS, choose motion and transition settings, optionally
+select imported background music, and choose sidecar, embedded, or burned-in
+subtitles. Preview the deterministic plan before starting. The active job can
+be cancelled between FFmpeg stages and a retry reuses only checksum-verified
+scene intermediates. Review every media-validation check before treating the
+preview as the current production video. A valid current render is added to the
+next export only while it still matches the approved final script.
+
+See [Local Video Rendering](VIDEO_RENDERING.md) for FFmpeg configuration,
+storage, resume behavior, validation limits, and export paths.
+
 ## Back up important work
 
 Use **Backup** on a project card before a risky edit or use top-bar **Backups**

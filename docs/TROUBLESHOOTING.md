@@ -53,6 +53,30 @@ FFmpeg when importing compressed audio or encoding AAC, or use WAV output for a
 tool-free local mock workflow. Configure TTS secrets only in Application
 Settings; never paste API keys into project fields.
 
+## Render is blocked or the output fails validation
+
+Open **Doctor**, then confirm both `ffmpeg -version` and `ffprobe -version`
+succeed. If FFmpeg is not on `PATH`, set the full `ffmpeg.exe` path in top-bar
+**Settings**; `ffprobe.exe` must be in the same directory. The build must include
+`libx264` and AAC support.
+
+If tools are ready but the plan is blocked, rebuild approvals and manifests in
+this order: final script, active scene scripts, Audio timing manifest, Visual
+asset manifest. Missing visuals require either an approved primary asset or the
+operator-enabled visible placeholder mode. A stale revision is deliberately
+not reused.
+
+For an FFmpeg stage failure, open the render job log. It records the argument
+array, exit code, and bounded stderr excerpt. Paths with spaces do not require
+manual quoting. Fix the reported input or codec issue and start again; matching
+scene intermediates resume by checksum.
+
+For a media-validation failure, review the failed checks for container, H.264,
+AAC, resolution, FPS, duration, audio sync, subtitles, loudness, true peak, and
+checksum. The failed file stays in revision history for diagnosis but never
+becomes current and is not copied to export. See
+[Local Video Rendering](VIDEO_RENDERING.md).
+
 ## A provider request fails
 
 Check project provider, model, endpoint, timeout, and retry settings. `mock`

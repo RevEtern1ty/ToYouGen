@@ -3,9 +3,10 @@
 Small standard-library web UI for local ToYouGen administration.
 
 The current project workspace includes revisioned text production, scene audio,
-scene visual slots, thumbnail approval, readiness checks, and immutable export
-packages. Visual originals remain untouched; the UI uses separate generated
-previews and preserves slot history across replacement or detachment.
+scene visual slots, thumbnail approval, local FFmpeg rendering, media
+validation, readiness checks, and immutable export packages. Source originals
+remain untouched; the UI uses separate generated previews and preserves
+revision history across replacement or detachment.
 
 The UI uses the existing CLI as its backend contract. It does not import or call pipeline functions directly.
 The active topic is frontend state only: the browser chooses a topic, confirms it, and sends that topic with every topic-specific command.
@@ -69,6 +70,11 @@ ui/
 - Run `python -m cli.main run <topic> --dry-run --mock --product <product>`.
 - Run `python -m cli.main run <topic> --mock --product <product>`.
 - Run `python -m cli.main run <topic> --resume-from auto --mock --product <product>`.
+- Assemble approved audio and visuals into a revision-bound YouTube 1080p MP4
+  through the Render screen, with persistent progress, cancellation, logs,
+  resume markers, subtitles, ffprobe validation, preview, and history.
+- Include a matching validated video, render manifest, validation report, and
+  final SRT in the immutable first-video export package.
 - Show command, status, stdout, stderr, return code, and duration.
 - Clear and copy command logs from the logs panel.
 - Keep real/prod mode disabled.

@@ -74,6 +74,7 @@ This project is developed with **three clear purposes**:
 - Managed local sources and revision-bound content-quality reports
 - Versioned scene TTS with mock, manual, and ElevenLabs provider paths
 - Versioned scene visuals, manual image/video import, and thumbnail approval
+- Deterministic local FFmpeg rendering with resumable jobs and media validation
 - Persistent local generation jobs for HTTP polling
 - Full pipeline execution report in JSON
 - Controlled and observable error handling
@@ -198,12 +199,15 @@ local HTTP text provider without entering mock-only asset steps.
     Video runs video/shorts/metadata steps; Etsy runs Markdown/PDF steps.
 
 The legacy CLI video product still uses its deterministic mock asset steps.
-The browser **Audio** and **Visuals** workspaces are separate scene workflows.
+The browser **Audio**, **Visuals**, and **Render** workspaces are separate
+production workflows.
 Audio supports mock generation, manual import, and ElevenLabs TTS. Visuals
 supports editable prompts, immutable image/video import, deterministic mock
 generation, an optional loopback local HTTP image adapter, scene coverage,
-thumbnail approval, and license-aware export. The legacy CLI image, video, and
-shorts steps remain mock-only.
+thumbnail approval, and license-aware export. Render assembles approved
+revision-bound media locally with FFmpeg, generates SRT subtitles, validates
+the final H.264/AAC MP4 with ffprobe, and adds a valid current video to export.
+The legacy CLI image, video, and shorts steps remain mock-only.
 
 Pipeline mode and provider selection are strict. `--mock` always selects the
 deterministic mock provider. A run without `--mock` is `REAL` and requires
@@ -342,7 +346,7 @@ preserving the existing CLI and versioned artifact storage:
 Open `http://127.0.0.1:8765/`. The workspace supports project and context
 management, versioned prompts, outline and scene editing, scene scripts, final
 assembly, revision history, quality jobs, safe manual media imports, publishing
-readiness, and deterministic export packages.
+readiness, local video rendering, and deterministic export packages.
 
 Browser writes call application services directly through typed local HTTP
 routes. They do not construct or execute CLI subprocesses. Text and prompt
@@ -353,6 +357,8 @@ survives a browser reload.
 See [Browser MVP and first-video export](docs/BROWSER_MVP_FIRST_VIDEO.md) for
 the operator workflow, API groups, asset validation, readiness rules, package
 layout, and current limitations.
+See [Local Video Rendering](docs/VIDEO_RENDERING.md) for FFmpeg setup, render
+profiles, subtitles, job recovery, validation, and final-video export.
 
 ---
 
@@ -532,7 +538,8 @@ Validation and fact-check commands target an exact artifact revision. See
 [Selective Regeneration, Quality Reports, and Jobs](docs/SELECTIVE_REGENERATION.md)
 for dependency, stale, polling, retry, and cancellation semantics. Production
 media details are in the [Scene Audio Pipeline](docs/AUDIO_PIPELINE.md) and the
-[Scene Visual and Thumbnail Pipeline](docs/VISUAL_PIPELINE.md).
+[Scene Visual and Thumbnail Pipeline](docs/VISUAL_PIPELINE.md). Final assembly
+is documented in [Local Video Rendering](docs/VIDEO_RENDERING.md).
 
 ---
 
