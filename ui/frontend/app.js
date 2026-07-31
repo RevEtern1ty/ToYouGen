@@ -35,6 +35,7 @@ import {
   renderProjects,
   renderPrompts,
   renderQuality,
+  renderRender,
   renderScenes,
   renderScripts,
   renderSettings,
@@ -80,6 +81,9 @@ const cache = {
   audioPreview: null,
   visuals: null,
   visualPromptPreviews: {},
+  render: null,
+  renderLog: null,
+  renderPlan: null,
 };
 let polling = false;
 let autosaveTimer = null;
@@ -369,6 +373,8 @@ async function renderCurrentView() {
       await refreshAudio();
     } else if (state.view === "visuals") {
       await refreshVisuals();
+    } else if (state.view === "render") {
+      await refreshRender();
     } else if (state.view === "history") {
       if (!cache.history) {
         const first = state.workspace.artifact_summaries[0];
@@ -495,6 +501,10 @@ async function handleAction(action, button) {
     "generate-thumbnail": generateThumbnail,
     "import-thumbnail": importThumbnail,
     "approve-thumbnail": approveThumbnail,
+    "preview-render-plan": previewRenderPlan,
+    "start-render": startRender,
+    "cancel-render-job": () => cancelRenderJob(button.dataset.jobId),
+    "show-render-log": () => showRenderLog(button.dataset.jobId),
     "load-inline-history": () => loadInlineHistory(button.dataset.kind, button.dataset.artifactId),
     "view-inline-revision": () => viewInlineRevision(
       button.dataset.kind,
@@ -1145,6 +1155,71 @@ async function approveThumbnail() {
   });
   await refreshVisuals();
   toast("Thumbnail approved.", "success");
+}
+
+async function refreshRender() {
+  cache.render = await request(topicPath(state.topicId, "/render"));
+  elements.main.innerHTML = renderRender(
+    cache.render,
+    cache.renderLog,
+    cache.renderPlan,
+  );
+}
+
+function renderRequestPayload() {
+  const music = document.querySelector("#render-music")?.value || "";
+  return {
+    profile_id: document.querySelector("#render-profile")?.value || "youtube_1080p",
+    fps: Number(document.querySelector("#render-fps")?.value || 30),
+    motion_preset: document.querySelector("#render-motion")?.value || "static",
+    transition: document.querySelector("#render-transition")?.value || "none",
+    transition_duration_sec: Number(
+      document.querySelector("#render-transition-duration")?.value || 0.35,
+    ),
+    placeholder_mode: Boolean(document.querySelector("#render-placeholder")?.checked),
+    burn_subtitles: Boolean(document.querySelector("#render-burn-subtitles")?.checked),
+    embed_subtitle_track: Boolean(document.querySelector("#render-embed-subtitles")?.checked),
+    background_music_asset_id: music || null,
+    music_volume: Number(document.querySelector("#render-music-volume")?.value || 0.12),
+    ducking_db: Number(document.querySelector("#render-ducking")?.value || -12),
+    audio_fade_sec: Number(document.querySelector("#render-audio-fade")?.value || 0.5),
+  };
+}
+
+async function previewRenderPlan() {
+  cache.renderPlan = await request(topicPath(state.topicId, "/render/plan"), {
+    method: "POST",
+    body: renderRequestPayload(),
+  });
+  elements.main.innerHTML = renderRender(cache.render, cache.renderLog, cache.renderPlan);
+  toast("Deterministic render plan is ready.", "success");
+}
+
+async function startRender() {
+  const job = await request(topicPath(state.topicId, "/render/jobs"), {
+    method: "POST",
+    body: renderRequestPayload(),
+  });
+  cache.renderLog = null;
+  cache.renderPlan = null;
+  await refreshRender();
+  toast(`Render ${job.job_id} queued.`, "success");
+}
+
+async function cancelRenderJob(jobId) {
+  await request(
+    topicPath(state.topicId, `/render/jobs/${encodeURIComponent(jobId)}/cancel`),
+    { method: "POST", body: {} },
+  );
+  await refreshRender();
+  toast("Render cancellation requested.", "success");
+}
+
+async function showRenderLog(jobId) {
+  cache.renderLog = await request(
+    topicPath(state.topicId, `/render/jobs/${encodeURIComponent(jobId)}/log`),
+  );
+  elements.main.innerHTML = renderRender(cache.render, cache.renderLog, cache.renderPlan);
 }
 
 function projectTtsPayload() {
@@ -2215,6 +2290,15 @@ async function pollJobs() {
           : "Generation completed.",
         failed.length ? "error" : "success",
       );
+    }
+    if (
+      state.view === "render"
+      && !state.dirty
+      && (cache.render?.jobs || []).some((job) =>
+        ["queued", "running", "cancelling"].includes(job.status)
+      )
+    ) {
+      await refreshRender();
     }
   } catch (error) {
     if (error instanceof ApiError && error.code === "NETWORK_ERROR") {

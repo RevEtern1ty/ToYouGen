@@ -967,6 +967,7 @@ def test_frontend_mvp_route_and_state_contract() -> None:
         "quality",
         "audio",
         "visuals",
+        "render",
         "history",
         "jobs",
         "export",
@@ -988,8 +989,10 @@ def test_frontend_mvp_route_and_state_contract() -> None:
     assert '"content_quality_job"' in routes
     assert "renderSources" in app
     assert "renderVisuals" in app
+    assert "renderRender" in app
     assert "uploadVisual" in app
     assert '"visual_manifest"' in routes
+    assert '"render_start"' in routes
     assert "analyze-content-quality" in views
     assert '"openai"' in views
     assert "job.retry_count" in views

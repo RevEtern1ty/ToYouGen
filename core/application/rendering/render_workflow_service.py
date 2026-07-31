@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 from uuid import uuid4
 
+from core.application.assets import ManualAssetService
 from core.application.operator import OperatorSettingsService
 from core.application.rendering.render_plan_service import RenderPlanService
 from core.application.rendering.render_store import RenderStore
@@ -39,6 +40,7 @@ class RenderWorkflowService:
         *,
         workspace_service: TopicWorkspaceService | None = None,
         operator_settings: OperatorSettingsService | None = None,
+        asset_service: ManualAssetService | None = None,
         plan_service: RenderPlanService | None = None,
         store: RenderStore | None = None,
         subtitle_service: SubtitleService | None = None,
@@ -51,6 +53,11 @@ class RenderWorkflowService:
         self.workspace = workspace_service or TopicWorkspaceService()
         self.operator_settings = operator_settings or OperatorSettingsService(
             base_dir=self.workspace.data_dir.parent
+        )
+        self.assets = asset_service or ManualAssetService(
+            data_dir=self.workspace.data_dir,
+            output_dir=self.workspace.output_dir,
+            workspace_service=self.workspace,
         )
         self.plan_service = plan_service or RenderPlanService(
             workspace_service=self.workspace
@@ -90,10 +97,23 @@ class RenderWorkflowService:
         tools_ready = self.engine.runner.available()
         if not tools_ready:
             blockers.append("FFmpeg and ffprobe are unavailable")
+        asset_listing = self.assets.list_assets(topic)
+        music_assets = [
+            {
+                "asset_id": asset["asset_id"],
+                "original_name": asset["original_name"],
+                "size_bytes": asset["size_bytes"],
+                "media": asset.get("media"),
+            }
+            for asset in asset_listing["assets"]
+            if asset.get("kind") == "background_music"
+            and asset.get("readable") is True
+        ]
         return {
             **stored,
             "profiles": [RenderProfile().to_dict()],
             "defaults": request.to_dict(),
+            "music_assets": music_assets,
             "readiness": {
                 "ready": not blockers,
                 "tools_ready": tools_ready,
@@ -164,6 +184,10 @@ class RenderWorkflowService:
         revision_id: str | None = None,
     ) -> tuple[bytes, str]:
         return self.store.subtitle_path(topic, revision_id).read_bytes(), "application/x-subrip"
+
+    def log(self, topic: str, job_id: str) -> dict[str, Any]:
+        self.store.load_job(topic, job_id)
+        return {"job_id": job_id, "log": self.store.read_log(topic, job_id)}
 
     def _execute(self, job: RenderJob, plan: RenderPlan) -> dict[str, Any]:
         started_at = self._timestamp()
@@ -392,7 +416,7 @@ class RenderWorkflowService:
             "placeholder_mode",
             "burn_subtitles",
             "embed_subtitle_track",
-            "background_music_path",
+            "background_music_asset_id",
             "music_volume",
             "ducking_db",
             "audio_fade_sec",
@@ -407,6 +431,19 @@ class RenderWorkflowService:
             raise ValidationError("profile_id must be youtube_1080p")
         fps = payload.get("fps", 30.0)
         profile = RenderProfile(fps=fps)
+        music_asset_id = payload.get("background_music_asset_id")
+        music_path: str | None = None
+        if music_asset_id not in (None, ""):
+            if not isinstance(music_asset_id, str):
+                raise ValidationError(
+                    "background_music_asset_id must be a string or null"
+                )
+            asset = self.assets.get_asset(topic, music_asset_id)
+            if asset.get("kind") != "background_music":
+                raise ValidationError(
+                    "background_music_asset_id must reference background music"
+                )
+            music_path = str(self.assets.asset_path(topic, asset))
         return RenderRequest(
             topic=topic,
             profile=profile,
@@ -416,7 +453,7 @@ class RenderWorkflowService:
             placeholder_mode=payload.get("placeholder_mode", False),
             burn_subtitles=payload.get("burn_subtitles", False),
             embed_subtitle_track=payload.get("embed_subtitle_track", True),
-            background_music_path=payload.get("background_music_path"),
+            background_music_path=music_path,
             music_volume=payload.get("music_volume", 0.12),
             ducking_db=payload.get("ducking_db", -12.0),
             audio_fade_sec=payload.get("audio_fade_sec", 0.5),

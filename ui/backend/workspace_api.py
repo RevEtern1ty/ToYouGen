@@ -13,6 +13,7 @@ from core.application.assets import ManualAssetService
 from core.application.audio import AudioWorkflowService
 from core.application.export import FirstVideoExportService
 from core.application.projects import ProjectService
+from core.application.rendering import RenderWorkflowService
 from core.application.prompts import PromptWorkspaceService
 from core.application.sources import MAX_SOURCE_BYTES, SourceService
 from core.application.visuals import VisualWorkflowService
@@ -295,6 +296,51 @@ ROUTES = (
         r"/api/topics/(?P<topic_id>[^/]+)/visuals/thumbnail/"
         r"(?P<revision_id>[^/]+)/preview",
         "thumbnail_preview",
+    ),
+    _route("GET", r"/api/topics/(?P<topic_id>[^/]+)/render", "render"),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/render/plan",
+        "render_plan",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/render/jobs",
+        "render_start",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/render/jobs/"
+        r"(?P<job_id>[^/]+)/cancel",
+        "render_cancel",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/render/jobs/"
+        r"(?P<job_id>[^/]+)/log",
+        "render_job_log",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/render/video/content",
+        "render_video_current",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/render/video/"
+        r"(?P<revision_id>[^/]+)/content",
+        "render_video_revision",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/render/subtitles/content",
+        "render_subtitle_current",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/render/subtitles/"
+        r"(?P<revision_id>[^/]+)/content",
+        "render_subtitle_revision",
     ),
     _route(
         "GET",
@@ -599,6 +645,7 @@ class WorkspaceApi:
         backup_service: BackupService | None = None,
         audio_service: AudioWorkflowService | None = None,
         visual_service: VisualWorkflowService | None = None,
+        rendering_service: RenderWorkflowService | None = None,
     ) -> None:
         operator_base_dir = (
             workspace_service.data_dir.parent
@@ -667,6 +714,11 @@ class WorkspaceApi:
         )
         self.visuals = visual_service or VisualWorkflowService(
             workspace_service=self.workspace,
+        )
+        self.rendering = rendering_service or RenderWorkflowService(
+            workspace_service=self.workspace,
+            operator_settings=self.operator_settings,
+            asset_service=self.assets,
         )
         self.diagnostics = diagnostics_service or DiagnosticsService(
             self.operator_settings
@@ -790,6 +842,25 @@ class WorkspaceApi:
                     params["topic_id"],
                     params["revision_id"],
                     preview=preview,
+                )
+            write_response(handler, payload, content_type, 200)
+            return True
+        if route.action in {
+            "render_video_current",
+            "render_video_revision",
+            "render_subtitle_current",
+            "render_subtitle_revision",
+        }:
+            revision_id = params.get("revision_id")
+            if route.action.startswith("render_video_"):
+                payload, content_type = self.rendering.video_content(
+                    params["topic_id"],
+                    revision_id,
+                )
+            else:
+                payload, content_type = self.rendering.subtitle_content(
+                    params["topic_id"],
+                    revision_id,
                 )
             write_response(handler, payload, content_type, 200)
             return True
@@ -1362,6 +1433,18 @@ class WorkspaceApi:
                 _optional_string(data, "revision_id"),
                 approved_by=_default_string(data, "approved_by", "workspace"),
             ), 200
+        if action == "render":
+            return self.rendering.get_workspace(topic_id), 200
+        if action == "render_plan":
+            return self.rendering.preview_plan(topic_id, body_loader()), 200
+        if action == "render_start":
+            return self.rendering.start(topic_id, body_loader()), 202
+        if action == "render_cancel":
+            data = body_loader()
+            _reject_unknown_fields(data, set(), "render cancel request")
+            return self.rendering.cancel(topic_id, params["job_id"]), 200
+        if action == "render_job_log":
+            return self.rendering.log(topic_id, params["job_id"]), 200
         if action == "sources":
             return self.sources.list_sources(topic_id), 200
         if action == "source":

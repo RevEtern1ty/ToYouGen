@@ -103,6 +103,13 @@ class RenderStore:
         existing = path.read_text(encoding="utf-8") if path.is_file() else ""
         atomic_write_text(path, existing + value.rstrip() + "\n")
 
+    def read_log(self, topic: str, job_id: str) -> str:
+        path = self._job_path(topic, job_id).parent / "log.txt"
+        try:
+            return path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            raise ValidationError(f"render job log is unavailable: {exc}") from exc
+
     def request_cancel(self, topic: str, job_id: str, timestamp: str) -> dict[str, Any]:
         value = self.load_job(topic, job_id)
         if value.get("status") in {"cancelled", "failed", "succeeded"}:

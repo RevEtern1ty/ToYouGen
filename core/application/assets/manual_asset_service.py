@@ -43,6 +43,12 @@ ASSET_KINDS = {
         "scene_required": False,
         "directory": "audio/final",
     },
+    "background_music": {
+        "extensions": {".wav", ".mp3", ".m4a", ".aac", ".flac"},
+        "max_bytes": 500 * 1024 * 1024,
+        "scene_required": False,
+        "directory": "audio/music",
+    },
     "scene_image": {
         "extensions": {".png", ".jpg", ".jpeg", ".webp"},
         "max_bytes": 50 * 1024 * 1024,

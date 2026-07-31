@@ -815,6 +815,7 @@ export function renderExport(data, sceneList) {
                   <option value="scene_image">Scene image</option>
                   <option value="scene_audio">Scene audio</option>
                   <option value="final_voiceover">Final voiceover</option>
+                  <option value="background_music">Background music</option>
                   <option value="thumbnail">Thumbnail</option>
                   <option value="subtitle">Subtitle</option>
                 </select>
@@ -1313,6 +1314,144 @@ function thumbnailSection(topic, thumbnail) {
           </div>
         </div>
       </div>
+    </div>`;
+}
+
+export function renderRender(rendering, selectedLog = null, planPreview = null) {
+  const readiness = rendering.readiness || {};
+  const defaults = rendering.defaults || {};
+  const profile = defaults.profile || rendering.profiles?.[0] || {};
+  const jobs = (rendering.jobs || []).slice().reverse();
+  const active = jobs.find((job) =>
+    ["queued", "running", "cancelling"].includes(job.status)
+  );
+  const current = rendering.current_video_revision;
+  const validation = rendering.validation;
+  const musicAssets = rendering.music_assets || [];
+  const estimate = readiness.estimated_duration_sec
+    ? `${formatDuration(readiness.estimated_duration_sec)} estimated / ${readiness.scene_count} scenes`
+    : "Local MP4 assembly";
+  return `
+    <section class="view wide">
+      ${viewHeader("Render", estimate, `
+        <button type="button" data-action="preview-render-plan" ${readiness.plan_ready ? "" : "disabled"}>Preview plan</button>
+        <button class="primary" type="button" data-action="start-render" ${readiness.ready && !active ? "" : "disabled"}>Start render</button>
+      `)}
+      <div class="status-row" style="margin-bottom: 14px">
+        ${badge(readiness.ready ? "READY" : "BLOCKED")}
+        <span class="muted">FFmpeg ${readiness.tools_ready ? "available" : "unavailable"}</span>
+      </div>
+      ${(readiness.blockers || []).length ? `<div class="warning-banner">${readiness.blockers.map(escapeHtml).join("<br>")}</div>` : ""}
+      <div class="render-layout">
+        <div>
+          <div class="settings-section">
+            <div class="panel-heading"><h2>Render profile</h2>${badge(profile.aspect_ratio || "16:9")}</div>
+            <div class="field-grid three">
+              <label>Profile<select id="render-profile">
+                ${(rendering.profiles || []).map((item) => `<option value="${escapeHtml(item.profile_id)}">${escapeHtml(item.profile_id)} / ${item.width}x${item.height}</option>`).join("")}
+              </select></label>
+              <label>FPS<input id="render-fps" type="number" min="1" max="120" step="1" value="${escapeHtml(profile.fps || 30)}"></label>
+              <label>Motion<select id="render-motion">${["static", "slow_zoom", "slow_pan"].map((item) => `<option value="${item}" ${defaults.motion_preset === item ? "selected" : ""}>${item}</option>`).join("")}</select></label>
+              <label>Transition<select id="render-transition">${["none", "crossfade"].map((item) => `<option value="${item}" ${defaults.transition === item ? "selected" : ""}>${item}</option>`).join("")}</select></label>
+              <label>Transition duration<input id="render-transition-duration" type="number" min="0" max="3" step="0.05" value="${escapeHtml(defaults.transition_duration_sec ?? 0.35)}"></label>
+              <label>Background music<select id="render-music"><option value="">No music</option>${musicAssets.map((asset) => `<option value="${escapeHtml(asset.asset_id)}">${escapeHtml(asset.original_name)}</option>`).join("")}</select></label>
+              <label>Music volume<input id="render-music-volume" type="number" min="0" max="1" step="0.01" value="${escapeHtml(defaults.music_volume ?? 0.12)}"></label>
+              <label>Ducking (dB)<input id="render-ducking" type="number" min="-40" max="0" step="1" value="${escapeHtml(defaults.ducking_db ?? -12)}"></label>
+              <label>Audio fade (seconds)<input id="render-audio-fade" type="number" min="0" max="10" step="0.1" value="${escapeHtml(defaults.audio_fade_sec ?? 0.5)}"></label>
+              <label><input id="render-embed-subtitles" type="checkbox" ${defaults.embed_subtitle_track !== false ? "checked" : ""}> Embed subtitle track</label>
+              <label><input id="render-burn-subtitles" type="checkbox" ${defaults.burn_subtitles ? "checked" : ""}> Burn in subtitles</label>
+              <label><input id="render-placeholder" type="checkbox"> Explicit placeholder mode</label>
+            </div>
+            <div class="info-banner">Placeholder mode uses a visible slate and never inserts silent black frames. Approved source files are preserved.</div>
+          </div>
+          ${active ? renderActiveRender(active) : ""}
+          ${current ? `
+            <div class="settings-section">
+              <div class="panel-heading"><h2>Validated output</h2>${badge(current.validation_state)}</div>
+              <video class="render-preview" controls preload="metadata" src="/api/topics/${encodeURIComponent(rendering.topic)}/render/video/content"></video>
+              <div class="metrics compact-metrics">
+                ${metric("Duration", formatDuration(current.duration_sec))}
+                ${metric("Resolution", `${current.width}x${current.height}`)}
+                ${metric("FPS", current.frame_rate)}
+                ${metric("Codecs", `${current.video_codec} / ${current.audio_codec}`)}
+                ${metric("Size", formatBytes(current.output_size_bytes))}
+                ${metric("SHA-256", shortHash(current.output_sha256))}
+              </div>
+              <div class="inline-actions">
+                <a href="/api/topics/${encodeURIComponent(rendering.topic)}/render/video/content" target="_blank" rel="noopener">Open output</a>
+                <a href="/api/topics/${encodeURIComponent(rendering.topic)}/render/subtitles/content" target="_blank" rel="noopener">Open SRT</a>
+              </div>
+            </div>` : ""}
+          ${validation ? renderMediaValidation(validation) : ""}
+        </div>
+        <aside>
+          ${planPreview ? `
+            <div class="panel">
+              <div class="panel-heading"><h2>Plan preview</h2>${badge("DETERMINISTIC")}</div>
+              <div class="metrics">${metric("Scenes", planPreview.scenes?.length || 0)}${metric("Duration", formatDuration(planPreview.total_duration_sec))}</div>
+              <div class="timestamp mono">${escapeHtml(planPreview.plan_id)} / ${shortHash(planPreview.plan_sha256)}</div>
+            </div>` : ""}
+          <div class="panel">
+            <div class="panel-heading"><h2>Render history</h2>${badge(`${rendering.video_revisions?.length || 0}`)}</div>
+            <div class="revision-list" style="margin-top: 12px">
+              ${(rendering.video_revisions || []).slice().reverse().map((revision) => `
+                <div class="revision-item">
+                  <div class="status-row"><strong class="mono">${escapeHtml(revision.video_revision_id)}</strong>${badge(revision.validation_state)}</div>
+                  <span class="timestamp">${formatDate(revision.created_at)} / ${formatDuration(revision.duration_sec)}</span>
+                  <a href="/api/topics/${encodeURIComponent(rendering.topic)}/render/video/${encodeURIComponent(revision.video_revision_id)}/content" target="_blank" rel="noopener">Open revision</a>
+                </div>`).join("") || '<div class="muted">No render revisions</div>'}
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-heading"><h2>Jobs and logs</h2>${badge(jobs.length)}</div>
+            <div class="render-job-list">
+              ${jobs.map(renderJobSummary).join("") || '<div class="muted">No render jobs</div>'}
+            </div>
+            ${selectedLog ? `<pre class="render-log">${escapeHtml(selectedLog.log || "Log is empty.")}</pre>` : ""}
+          </div>
+        </aside>
+      </div>
+    </section>`;
+}
+
+function renderActiveRender(job) {
+  const percent = Math.round(Number(job.progress || 0) * 100);
+  return `
+    <div class="settings-section">
+      <div class="panel-heading"><h2>Active render</h2>${badge(job.status)}</div>
+      <progress max="100" value="${percent}">${percent}%</progress>
+      <div class="status-row"><strong>${percent}%</strong><span>${escapeHtml(job.current_stage || "finalizing")}</span></div>
+      <div class="inline-actions">
+        <button type="button" data-action="show-render-log" data-job-id="${escapeHtml(job.job_id)}">Logs</button>
+        <button type="button" data-action="cancel-render-job" data-job-id="${escapeHtml(job.job_id)}" ${job.status === "cancelling" ? "disabled" : ""}>Cancel</button>
+      </div>
+    </div>`;
+}
+
+function renderJobSummary(job) {
+  const active = ["queued", "running", "cancelling"].includes(job.status);
+  return `
+    <div class="render-job-item">
+      <div class="status-row"><strong class="mono">${escapeHtml(job.job_id)}</strong>${badge(job.status)}</div>
+      <div class="timestamp">${Math.round(Number(job.progress || 0) * 100)}% / ${formatDate(job.created_at)}</div>
+      ${job.error ? `<div class="error-banner">${escapeHtml(job.error)}</div>` : ""}
+      <div class="inline-actions">
+        <button type="button" data-action="show-render-log" data-job-id="${escapeHtml(job.job_id)}">Logs</button>
+        ${active ? `<button type="button" data-action="cancel-render-job" data-job-id="${escapeHtml(job.job_id)}" ${job.status === "cancelling" ? "disabled" : ""}>Cancel</button>` : ""}
+      </div>
+    </div>`;
+}
+
+function renderMediaValidation(validation) {
+  const checks = Object.entries(validation.checks || {});
+  return `
+    <div class="settings-section">
+      <div class="panel-heading"><h2>Media validation</h2>${badge(validation.status)}</div>
+      <div class="check-list">
+        ${checks.map(([key, passed]) => `<div class="check-item"><strong>${escapeHtml(key.replaceAll("_", " "))}</strong><span>${passed ? "Verified" : "Failed"}</span>${badge(passed ? "PASS" : "FAIL")}</div>`).join("")}
+      </div>
+      ${(validation.errors || []).length ? `<div class="error-banner">${validation.errors.map(escapeHtml).join("<br>")}</div>` : ""}
+      ${(validation.warnings || []).length ? `<div class="warning-banner">${validation.warnings.map(escapeHtml).join("<br>")}</div>` : ""}
     </div>`;
 }
 

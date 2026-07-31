@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+import io
+import wave
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,6 +17,7 @@ from core.domain.rendering import (
     VisualAllocation,
 )
 from core.production.video import RenderExecutionError, RenderExecutionResult
+from ui.backend.workspace_api import ROUTES, WorkspaceApi
 
 
 NOW = datetime(2026, 7, 31, tzinfo=timezone.utc)
@@ -265,3 +268,111 @@ def test_async_start_returns_pollable_job_and_waits_for_completion(tmp_path: Pat
     assert queued["status"] == "queued"
     assert completed["status"] == "succeeded"
     assert service.store.load_job("render_demo", queued["job_id"])["status"] == "succeeded"
+
+
+def test_background_music_is_selected_by_imported_asset_id(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    (service.workspace.data_dir / "render_demo").mkdir(parents=True)
+    stream = io.BytesIO()
+    with wave.open(stream, "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(8000)
+        audio.writeframes(b"\x00\x00" * 800)
+    asset = service.assets.import_asset(
+        "render_demo",
+        kind="background_music",
+        filename="licensed.wav",
+        content=stream.getvalue(),
+    )
+
+    request = service._request(
+        "render_demo",
+        {"background_music_asset_id": asset["asset_id"]},
+    )
+    workspace = service.get_workspace("render_demo")
+
+    assert Path(request.background_music_path).is_file()
+    assert workspace["music_assets"][0]["asset_id"] == asset["asset_id"]
+
+
+def test_render_api_routes_map_workspace_plan_start_cancel_and_log() -> None:
+    calls: list[tuple] = []
+
+    class RenderingApi:
+        def get_workspace(self, topic):
+            calls.append(("workspace", topic))
+            return {"topic": topic}
+
+        def preview_plan(self, topic, payload):
+            calls.append(("plan", topic, payload))
+            return {"plan_id": "render_plan_fixture"}
+
+        def start(self, topic, payload):
+            calls.append(("start", topic, payload))
+            return {"job_id": "render_job_fixture"}
+
+        def cancel(self, topic, job_id):
+            calls.append(("cancel", topic, job_id))
+            return {"status": "cancelling"}
+
+        def log(self, topic, job_id):
+            calls.append(("log", topic, job_id))
+            return {"log": "fixture"}
+
+    router = object.__new__(WorkspaceApi)
+    router.rendering = RenderingApi()
+    workspace, workspace_status = router._execute(
+        "render",
+        {"topic_id": "demo"},
+        {},
+        lambda: {},
+        lambda: b"",
+    )
+    planned, plan_status = router._execute(
+        "render_plan",
+        {"topic_id": "demo"},
+        {},
+        lambda: {"motion_preset": "slow_zoom"},
+        lambda: b"",
+    )
+    started, start_status = router._execute(
+        "render_start",
+        {"topic_id": "demo"},
+        {},
+        lambda: {"fps": 30},
+        lambda: b"",
+    )
+    cancelled, cancel_status = router._execute(
+        "render_cancel",
+        {"topic_id": "demo", "job_id": "render_job_fixture"},
+        {},
+        lambda: {},
+        lambda: b"",
+    )
+    logged, log_status = router._execute(
+        "render_job_log",
+        {"topic_id": "demo", "job_id": "render_job_fixture"},
+        {},
+        lambda: {},
+        lambda: b"",
+    )
+
+    actions = {route.action for route in ROUTES if route.action.startswith("render")}
+    assert {
+        "render",
+        "render_plan",
+        "render_start",
+        "render_cancel",
+        "render_job_log",
+        "render_video_current",
+        "render_video_revision",
+        "render_subtitle_current",
+        "render_subtitle_revision",
+    } <= actions
+    assert (workspace, workspace_status) == ({"topic": "demo"}, 200)
+    assert (planned, plan_status) == ({"plan_id": "render_plan_fixture"}, 200)
+    assert (started, start_status) == ({"job_id": "render_job_fixture"}, 202)
+    assert (cancelled, cancel_status) == ({"status": "cancelling"}, 200)
+    assert (logged, log_status) == ({"log": "fixture"}, 200)
+    assert calls[-1] == ("log", "demo", "render_job_fixture")

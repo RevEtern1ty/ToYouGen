@@ -494,7 +494,11 @@ class FirstVideoExportService:
             if asset["kind"] == "subtitle":
                 continue
             source = self.assets.asset_path(topic_id, asset)
-            if asset["kind"] in {"scene_audio", "final_voiceover"}:
+            if asset["kind"] in {
+                "scene_audio",
+                "final_voiceover",
+                "background_music",
+            }:
                 directory = root / "audio" / "imported"
             else:
                 directory = root / "visuals" / "imported"
