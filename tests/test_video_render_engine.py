@@ -186,6 +186,36 @@ def test_crossfade_uses_deterministic_video_and_audio_filters(tmp_path: Path) ->
     assert final[final.index("-t") + 1] == "7.65"
 
 
+def test_subtitle_track_and_burn_in_are_explicit_ffmpeg_stages(tmp_path: Path) -> None:
+    plan = _plan(tmp_path)
+    plan = RenderPlan(
+        topic=plan.topic,
+        final_script_revision_id=plan.final_script_revision_id,
+        scene_plan_revision_id=plan.scene_plan_revision_id,
+        request=RenderRequest(
+            topic=plan.topic,
+            burn_subtitles=True,
+            embed_subtitle_track=True,
+        ),
+        scenes=plan.scenes,
+        total_duration_sec=plan.total_duration_sec,
+        created_at=plan.created_at,
+    )
+    subtitle = tmp_path / "subtitle with spaces.srt"
+    subtitle.write_text("1\n00:00:00,000 --> 00:00:01,000\nText\n", encoding="utf-8")
+    result = RenderEngine(_Runner()).render(
+        plan,
+        tmp_path / "job",
+        subtitle_path=subtitle,
+    )
+    command = result.commands[-1]
+
+    assert command[-1].endswith("final_video.mp4")
+    assert command[command.index("-c:s") + 1] == "mov_text"
+    assert "subtitles=filename=" in command[command.index("-vf") + 1]
+    assert "subtitle_mux" in result.stage_timings_sec
+
+
 def test_ffmpeg_failure_keeps_actionable_diagnostics(tmp_path: Path) -> None:
     runner = _Runner(fail_at=2)
     with pytest.raises(RenderExecutionError, match="fixture encoder failed") as exc:

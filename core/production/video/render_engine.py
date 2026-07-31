@@ -58,6 +58,7 @@ class RenderEngine:
         plan: RenderPlan,
         work_root: Path,
         *,
+        subtitle_path: Path | None = None,
         cancel_requested: CancelCheck | None = None,
         resume: bool = True,
     ) -> RenderExecutionResult:
@@ -106,7 +107,17 @@ class RenderEngine:
             )
         self._check_cancel(cancel, "before final assembly")
         final_started = time.monotonic()
+        use_subtitle_stage = bool(
+            subtitle_path is not None
+            and (
+                plan.request.burn_subtitles
+                or plan.request.embed_subtitle_track
+            )
+        )
         output_path = root / "final_video.mp4"
+        assembly_path = (
+            root / "assembled_video.mp4" if use_subtitle_stage else output_path
+        )
         concat_path = root / "final-scenes.concat.txt"
         atomic_write_text(concat_path, _concat_manifest(scene_paths))
         temporary.append(str(concat_path))
@@ -114,14 +125,34 @@ class RenderEngine:
             plan,
             concat_path,
             scene_paths,
-            output_path,
+            assembly_path,
         )
         result = self._execute(command, root)
         commands.append(result.arguments)
         stdout.append(result.stdout)
         stderr.append(result.stderr)
-        _require_output(output_path, "final video")
+        _require_output(assembly_path, "assembled video")
         timings["final_assembly"] = round(time.monotonic() - final_started, 4)
+        if use_subtitle_stage:
+            self._check_cancel(cancel, "before subtitle mux")
+            subtitle_started = time.monotonic()
+            subtitle = _source_file(str(subtitle_path), "subtitle")
+            subtitle_command = self._subtitle_command(
+                plan,
+                assembly_path,
+                subtitle,
+                output_path,
+            )
+            subtitle_result = self._execute(subtitle_command, root)
+            commands.append(subtitle_result.arguments)
+            stdout.append(subtitle_result.stdout)
+            stderr.append(subtitle_result.stderr)
+            _require_output(output_path, "subtitled final video")
+            temporary.append(str(assembly_path))
+            timings["subtitle_mux"] = round(
+                time.monotonic() - subtitle_started,
+                4,
+            )
         atomic_write_json(
             root / "execution.json",
             {
@@ -249,6 +280,57 @@ class RenderEngine:
                 str(output_path),
             ]
         )
+        return tuple(args)
+
+    def _subtitle_command(
+        self,
+        plan: RenderPlan,
+        input_path: Path,
+        subtitle_path: Path,
+        output_path: Path,
+    ) -> tuple[str, ...]:
+        profile = plan.request.profile
+        args = [
+            self.runner.ffmpeg_executable(),
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "warning",
+            "-i",
+            str(input_path),
+        ]
+        if plan.request.embed_subtitle_track:
+            args.extend(["-i", str(subtitle_path)])
+        if plan.request.burn_subtitles:
+            args.extend(
+                [
+                    "-vf",
+                    f"subtitles=filename='{_subtitle_filter_path(subtitle_path)}'",
+                    "-c:v",
+                    profile.video_codec,
+                    "-preset",
+                    profile.preset,
+                    "-crf",
+                    str(profile.crf),
+                    "-pix_fmt",
+                    profile.pixel_format,
+                ]
+            )
+        else:
+            args.extend(["-c:v", "copy"])
+        args.extend(["-map", "0:v:0", "-map", "0:a:0", "-c:a", "copy"])
+        if plan.request.embed_subtitle_track:
+            args.extend(
+                [
+                    "-map",
+                    "1:0",
+                    "-c:s",
+                    "mov_text",
+                    "-metadata:s:s:0",
+                    "language=rus",
+                ]
+            )
+        args.extend(["-movflags", "+faststart", str(output_path)])
         return tuple(args)
 
     def _scene_command(
@@ -549,6 +631,13 @@ def _concat_escape(path: Path) -> str:
     if any(character in value for character in ("\r", "\n", "\x00")):
         raise ValidationError("concat path contains an unsafe character")
     return value.replace("'", "'\\''")
+
+
+def _subtitle_filter_path(path: Path) -> str:
+    value = path.resolve().as_posix()
+    if any(character in value for character in ("\r", "\n", "\x00")):
+        raise ValidationError("subtitle path contains an unsafe character")
+    return value.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
 
 
 def _sha256_file(path: Path) -> str:
