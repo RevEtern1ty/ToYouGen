@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+from typing import Any
 
 
 def derive_fact_report_status(
@@ -50,9 +51,17 @@ class Evidence:
     path: str | None
     snippet: str
     score: float = 0.0
+    source_date: str | None = None
+    author: str | None = None
+    url: str | None = None
+    trust: str = "unknown"
+    chunk_index: int | None = None
 
-    def to_dict(self) -> dict:
-        return asdict(self)
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            **asdict(self),
+            "source_excerpt": self.snippet,
+        }
 
 
 @dataclass
@@ -63,6 +72,8 @@ class ClaimCheckResult:
     confidence: float
     evidence: list[Evidence] = field(default_factory=list)
     reason: str = ""
+    support_type: str = "unsupported"
+    contradiction_state: str = "none"
 
     def to_dict(self) -> dict:
         return asdict(self)

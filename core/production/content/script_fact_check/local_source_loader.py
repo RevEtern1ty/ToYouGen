@@ -6,6 +6,7 @@ from typing import Any
 import yaml
 
 from core.infrastructure.storage.paths import DATA_DIR, OUTPUT_DIR
+from core.infrastructure.storage.source_store import SourceStore
 from core.production.content.script_fact_check.models import Evidence
 
 MAX_SNIPPET_CHARS = 700
@@ -47,6 +48,19 @@ def load_local_sources(
 
     sources_dir = data_root / topic / "sources"
     if sources_dir.exists() and sources_dir.is_dir():
+        source_store = SourceStore(data_root)
+        for record in source_store.list(topic):
+            if not record.enabled:
+                continue
+            text = source_store.content(topic, record)
+            evidence.extend(
+                _load_managed_source(
+                    text,
+                    record=record,
+                    path=sources_dir / record.content_path,
+                )
+            )
+
         source_paths = sorted(
             [
                 path
@@ -67,6 +81,27 @@ def load_local_sources(
                 )
             )
 
+    return evidence
+
+
+def _load_managed_source(text: str, *, record: Any, path: Path) -> list[Evidence]:
+    evidence = []
+    for index, chunk in enumerate(_split_text_source(text), start=1):
+        evidence.append(
+            Evidence(
+                source_id=record.source_id,
+                source_type=record.source_type,
+                title=record.title,
+                path=str(path),
+                snippet=_shorten(chunk),
+                score=0.0,
+                source_date=record.source_date,
+                author=record.author,
+                url=record.url,
+                trust=record.trust,
+                chunk_index=index,
+            )
+        )
     return evidence
 
 

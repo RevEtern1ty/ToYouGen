@@ -146,6 +146,7 @@ def match_claim_to_evidence(
             confidence=0.0,
             evidence=[],
             reason="No local evidence sources were available.",
+            support_type="unsupported",
         )
 
     claim_tokens = _tokens(claim.text)
@@ -157,6 +158,7 @@ def match_claim_to_evidence(
             confidence=0.0,
             evidence=[],
             reason="Claim has too few checkable terms for offline matching.",
+            support_type="unsupported",
         )
 
     scored = [
@@ -176,15 +178,23 @@ def match_claim_to_evidence(
     if contradiction:
         verdict = "contradicted"
         reason = contradiction
+        support_type = "contradicted"
+        contradiction_state = "detected"
     elif best_score >= SUPPORTED_THRESHOLD:
         verdict = "supported"
         reason = "Best local evidence has strong token overlap with the claim."
+        support_type = "direct"
+        contradiction_state = "none"
     elif best_score >= UNCERTAIN_THRESHOLD:
         verdict = "uncertain"
         reason = "Some local evidence overlaps, but coverage is not strong enough."
+        support_type = "partial"
+        contradiction_state = "none"
     else:
         verdict = "not_checkable"
         reason = "No local evidence had enough token overlap to cover the claim."
+        support_type = "unsupported"
+        contradiction_state = "none"
 
     return ClaimCheckResult(
         claim_id=claim.id,
@@ -193,6 +203,8 @@ def match_claim_to_evidence(
         confidence=round(best_score, 4),
         evidence=top_evidence,
         reason=reason,
+        support_type=support_type,
+        contradiction_state=contradiction_state,
     )
 
 

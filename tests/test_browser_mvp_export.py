@@ -332,6 +332,76 @@ def test_project_context_prompt_conflicts_and_safe_asset_import(
     assert stale["error"] == "Project data directory is missing."
 
 
+def test_project_sources_api_is_offline_deduplicated_and_toggleable(
+    browser_runtime: dict,
+) -> None:
+    base_url = browser_runtime["base_url"]
+    status, _ = _create_project(base_url)
+    assert status == 201
+
+    status, pasted = _http_json(
+        base_url,
+        "POST",
+        f"/api/topics/{TOPIC_ID}/sources/paste",
+        {
+            "title": "Mission notes",
+            "content": "The mission launched in 2025.",
+            "author": "Local researcher",
+            "trust": "high",
+            "enabled": True,
+        },
+    )
+    assert status == 201
+    assert pasted["source_type"] == "paste"
+
+    status, imported = _http_binary(
+        base_url,
+        f"/api/topics/{TOPIC_ID}/sources/import",
+        b"# Source\n\nA local Markdown reference.",
+        {"filename": "reference.md", "trust": "medium"},
+    )
+    assert status == 201
+    assert imported["source_type"] == "markdown"
+
+    status, duplicate = _http_json(
+        base_url,
+        "POST",
+        f"/api/topics/{TOPIC_ID}/sources/paste",
+        {
+            "title": "Duplicate",
+            "content": "The mission launched in 2025.",
+        },
+    )
+    assert status == 400
+    assert "duplicate source content" in duplicate["error"]["message"]
+
+    status, disabled = _http_json(
+        base_url,
+        "PUT",
+        f"/api/topics/{TOPIC_ID}/sources/{pasted['source_id']}",
+        {"enabled": False},
+    )
+    assert status == 200
+    assert disabled["enabled"] is False
+
+    status, sources = _http_json(
+        base_url,
+        "GET",
+        f"/api/topics/{TOPIC_ID}/sources",
+    )
+    assert status == 200
+    assert sources["network_crawling_enabled"] is False
+    assert len(sources["sources"]) == 2
+
+    status, detail = _http_json(
+        base_url,
+        "GET",
+        f"/api/topics/{TOPIC_ID}/sources/{imported['source_id']}",
+    )
+    assert status == 200
+    assert detail["content"].startswith("# Source")
+
+
 def test_complete_browser_backend_first_video_workflow(
     browser_runtime: dict,
 ) -> None:

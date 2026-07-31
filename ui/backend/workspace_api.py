@@ -13,6 +13,7 @@ from core.application.assets import ManualAssetService
 from core.application.export import FirstVideoExportService
 from core.application.projects import ProjectService
 from core.application.prompts import PromptWorkspaceService
+from core.application.sources import MAX_SOURCE_BYTES, SourceService
 from core.application.workspace import (
     ArtifactCompareService,
     TopicWorkspaceService,
@@ -158,6 +159,31 @@ ROUTES = (
         "PUT",
         r"/api/topics/(?P<topic_id>[^/]+)/provider-settings",
         "provider_settings_save",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/sources",
+        "sources",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/sources/paste",
+        "source_paste",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/sources/import",
+        "source_import",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/sources/(?P<source_id>[^/]+)",
+        "source",
+    ),
+    _route(
+        "PUT",
+        r"/api/topics/(?P<topic_id>[^/]+)/sources/(?P<source_id>[^/]+)",
+        "source_update",
     ),
     _route(
         "GET",
@@ -423,6 +449,7 @@ class WorkspaceApi:
         job_application: GenerationJobApplication | None = None,
         project_service: ProjectService | None = None,
         prompt_service: PromptWorkspaceService | None = None,
+        source_service: SourceService | None = None,
         asset_service: ManualAssetService | None = None,
         export_service: FirstVideoExportService | None = None,
         operator_settings: OperatorSettingsService | None = None,
@@ -474,6 +501,9 @@ class WorkspaceApi:
         )
         self.prompts = prompt_service or PromptWorkspaceService(
             self.workspace.prompt_service
+        )
+        self.sources = source_service or SourceService(
+            data_dir=self.workspace.data_dir
         )
         self.assets = asset_service or ManualAssetService(
             data_dir=self.workspace.data_dir,
@@ -600,10 +630,14 @@ class WorkspaceApi:
             lambda: read_binary_body(
                 handler,
                 max_bytes=(
-                    self.operator_settings.get_settings()["settings"]
-                    ["max_asset_size_mb"]
-                    * 1024
-                    * 1024
+                    MAX_SOURCE_BYTES
+                    if route.action == "source_import"
+                    else (
+                        self.operator_settings.get_settings()["settings"]
+                        ["max_asset_size_mb"]
+                        * 1024
+                        * 1024
+                    )
                 ),
             ),
         )
@@ -891,6 +925,74 @@ class WorkspaceApi:
                     minimum=0,
                     maximum=10,
                 ),
+            ), 200
+        if action == "sources":
+            return self.sources.list_sources(topic_id), 200
+        if action == "source":
+            return self.sources.get_source(topic_id, params["source_id"]), 200
+        if action == "source_paste":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {
+                    "content",
+                    "title",
+                    "source_date",
+                    "author",
+                    "url",
+                    "notes",
+                    "trust",
+                    "enabled",
+                },
+                "source paste request",
+            )
+            return self.sources.add_paste(
+                topic_id,
+                content=_required_string(data, "content"),
+                title=_required_string(data, "title"),
+                source_date=_optional_string(data, "source_date"),
+                author=_optional_string(data, "author"),
+                url=_optional_string(data, "url"),
+                notes=_optional_string(data, "notes", allow_empty=True),
+                trust=_default_string(data, "trust", "unknown"),
+                enabled=_default_bool(data, "enabled", True),
+            ), 201
+        if action == "source_import":
+            _reject_unknown_query_fields(
+                query,
+                {
+                    "filename",
+                    "title",
+                    "source_date",
+                    "author",
+                    "url",
+                    "notes",
+                    "trust",
+                },
+            )
+            metadata = {
+                key: value
+                for key in (
+                    "title",
+                    "source_date",
+                    "author",
+                    "url",
+                    "notes",
+                    "trust",
+                )
+                if (value := _optional_query_value(query, key)) is not None
+            }
+            return self.sources.import_file(
+                topic_id,
+                filename=_single_query_value(query, "filename"),
+                content=binary_loader(),
+                **metadata,
+            ), 201
+        if action == "source_update":
+            return self.sources.update_source(
+                topic_id,
+                params["source_id"],
+                body_loader(),
             ), 200
         if action == "prompts":
             return self.prompts.list_stages(topic_id), 200
@@ -1400,6 +1502,7 @@ def handle_workspace_request(
             or message.startswith("scene not found:")
             or message.startswith("active scene not found:")
             or message.startswith("asset not found:")
+            or message.startswith("source not found:")
             or message.startswith("export not found:")
             or message.startswith("generation job not found:")
         )
