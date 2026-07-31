@@ -44,7 +44,7 @@ class BackupService:
         self.topics_file = (
             Path(topics_file)
             if topics_file is not None
-            else self.settings.base_dir / "topics.yaml"
+            else self.settings.topics_file
         )
 
     def create_project_backup(

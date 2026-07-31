@@ -21,8 +21,8 @@ from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.domain.prompts import PromptStage
 from core.infrastructure.storage.atomic import atomic_publish_directory
 from core.infrastructure.storage.paths import (
-    BASE_DIR,
     DATA_DIR,
+    EXPORTS_DIR,
     OUTPUT_DIR,
     ensure_within_root,
 )
@@ -56,7 +56,7 @@ class FirstVideoExportService:
             Path(output_dir) if output_dir is not None else OUTPUT_DIR
         )
         self.exports_dir = (
-            Path(exports_dir) if exports_dir is not None else BASE_DIR / "exports"
+            Path(exports_dir) if exports_dir is not None else EXPORTS_DIR
         )
         if workspace_service is None:
             raise ValueError("workspace_service is required")

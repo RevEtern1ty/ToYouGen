@@ -5,6 +5,7 @@ import os
 from collections.abc import Sequence
 
 from ui.backend.server import run_server
+from core.application.operator import ReleaseService
 
 
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
@@ -26,6 +27,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    ReleaseService().ensure_compatible()
     os.environ["TOYOUGEN_ACTIVE_PORT"] = str(args.port)
     run_server(args.host, args.port)
     return 0

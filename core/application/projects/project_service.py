@@ -26,8 +26,8 @@ from core.domain.generation_job import TERMINAL_JOB_STATUSES
 from core.infrastructure.storage.atomic import atomic_write_text
 from core.infrastructure.storage.generation_job_store import GenerationJobStore
 from core.infrastructure.storage.paths import (
-    BASE_DIR,
     DATA_DIR,
+    EXPORTS_DIR,
     OUTPUT_DIR,
     TOPICS_FILE,
     ensure_within_root,
@@ -60,7 +60,7 @@ class ProjectService:
             Path(output_dir) if output_dir is not None else OUTPUT_DIR
         )
         self.exports_dir = (
-            Path(exports_dir) if exports_dir is not None else BASE_DIR / "exports"
+            Path(exports_dir) if exports_dir is not None else EXPORTS_DIR
         )
         self.topics_file = (
             Path(topics_file) if topics_file is not None else TOPICS_FILE

@@ -35,6 +35,8 @@ from core.application.workspace.dtos import (
 )
 from core.domain.artifacts.errors import ArtifactConflictError
 from exceptions.validation import ValidationError
+from core.infrastructure.storage.paths import RUNTIME_ROOT
+from core.version import release_metadata
 from ui.backend.response import (
     json_response,
     structured_error_response,
@@ -907,7 +909,12 @@ class WorkspaceApi:
         binary_loader: Callable[[], bytes],
     ) -> tuple[dict[str, Any], int]:
         if action == "operator_health":
-            return {"status": "READY", "service": "toyougen"}, 200
+            return {
+                "status": "READY",
+                "service": "toyougen",
+                "release": release_metadata(),
+                "runtime_root": str(RUNTIME_ROOT),
+            }, 200
         if action == "operator_diagnostics":
             return self.diagnostics.run(), 200
         if action == "operator_settings":

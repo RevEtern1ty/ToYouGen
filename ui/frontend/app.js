@@ -49,6 +49,7 @@ const elements = {
   main: document.querySelector("#main-view"),
   crumb: document.querySelector("#project-crumb"),
   connection: document.querySelector("#connection-state"),
+  appVersion: document.querySelector("#app-version"),
   saveStatus: document.querySelector("#save-status"),
   jobCount: document.querySelector("#job-count"),
   toastRegion: document.querySelector("#toast-region"),
@@ -76,6 +77,7 @@ const cache = {
   recovery: null,
   backups: [],
   selectedBackup: null,
+  health: null,
   finalSearch: "",
   audio: null,
   audioPreview: null,
@@ -209,10 +211,12 @@ elements.projectForm.addEventListener("submit", (event) => {
 void initialize();
 
 async function initialize() {
-  [cache.operatorSettings, cache.diagnostics] = await Promise.all([
+  [cache.operatorSettings, cache.diagnostics, cache.health] = await Promise.all([
     request("/api/operator/settings"),
     request("/api/operator/diagnostics"),
+    request("/api/operator/health"),
   ]);
+  elements.appVersion.textContent = `v${cache.health.release.version}`;
   await loadProjects();
   const remembered = restoreWorkspaceChoice();
   const rememberedProject = state.projects.find(

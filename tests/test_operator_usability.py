@@ -93,7 +93,7 @@ def test_first_run_diagnostics_are_actionable_and_secret_safe(
     result = DiagnosticsService(service).run()
 
     assert result["status"] == "READY_WITH_WARNINGS"
-    assert len(result["checks"]) == 11
+    assert len(result["checks"]) == 12
     assert all(
         {"key", "label", "status", "message", "action"} <= set(check)
         for check in result["checks"]
@@ -111,6 +111,7 @@ def test_first_run_diagnostics_are_actionable_and_secret_safe(
         "tts_provider",
         "application_port",
         "registry",
+        "release_compatibility",
     } == {check["key"] for check in result["checks"]}
 
 

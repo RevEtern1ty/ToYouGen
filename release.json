@@ -1,0 +1,10 @@
+{
+  "application": "ToYouGen",
+  "version": "1.0.0-rc.1",
+  "channel": "release-candidate",
+  "data_schema_version": 1,
+  "minimum_supported_data_schema_version": 1,
+  "release_model": "source-checkout-bootstrap",
+  "platform": "Windows 10/11",
+  "python": ">=3.10"
+}

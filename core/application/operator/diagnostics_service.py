@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from core.application.operator.settings_service import OperatorSettingsService
+from core.application.operator.release_service import ReleaseService
 from core.infrastructure.storage.topic_registry import load_registry
 from exceptions.validation import ValidationError
 
@@ -22,6 +23,27 @@ class DiagnosticsService:
         snapshot = self.settings.get_settings()
         values = snapshot["settings"]
         checks: list[dict[str, Any]] = []
+        try:
+            release = ReleaseService(self.settings).inspect()
+            release_status = (
+                "PASS" if release["status"] == "COMPATIBLE" else "WARN"
+            )
+            release_message = (
+                f"ToYouGen {release['version']} / data schema "
+                f"{release['data_schema_version']} / {release['status']}."
+            )
+        except ValidationError as exc:
+            release_status = "FAIL"
+            release_message = str(exc)
+        checks.append(
+            _check(
+                "release_compatibility",
+                "Release compatibility",
+                release_status,
+                release_message,
+                "Run update.ps1; do not open newer application data with this release.",
+            )
+        )
         checks.append(
             _check(
                 "python",
@@ -100,9 +122,7 @@ class DiagnosticsService:
         )
         checks.append(self._port_check(values["application_port"]))
         try:
-            registry = load_registry(
-                self.settings.base_dir / "topics.yaml"
-            )
+            registry = load_registry(self.settings.topics_file)
             registry_status = "PASS"
             registry_message = f"{len(registry)} registry entries are readable."
         except ValidationError as exc:
@@ -128,6 +148,7 @@ class DiagnosticsService:
             "first_run": not snapshot["initialized"],
             "checks": checks,
             "secret_status": snapshot["secret_status"],
+            "release": release if release_status != "FAIL" else None,
         }
 
     def _directory_check(
@@ -148,7 +169,7 @@ class DiagnosticsService:
                 label,
                 "FAIL",
                 f"Not writable: {exc}",
-                "Choose a writable directory inside the repository.",
+                "Choose a writable directory inside the application data root.",
             )
         return _check(
             field,

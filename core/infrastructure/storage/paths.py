@@ -1,12 +1,37 @@
+import os
 from pathlib import Path
 
 from exceptions.validation import ValidationError
 
-BASE_DIR = Path(__file__).resolve().parents[3]
+SOURCE_DIR = Path(__file__).resolve().parents[3]
+# BASE_DIR remains the source root for backwards-compatible imports and for
+# locating immutable application resources.
+BASE_DIR = SOURCE_DIR
 
-DATA_DIR = BASE_DIR / "data"
-OUTPUT_DIR = BASE_DIR / "output"
-TOPICS_FILE = BASE_DIR / "topics.yaml"
+
+def _runtime_root() -> Path:
+    configured = os.environ.get("TOYOUGEN_RUNTIME_ROOT")
+    if not configured:
+        return SOURCE_DIR
+    candidate = Path(configured).expanduser()
+    if not candidate.is_absolute():
+        raise RuntimeError("TOYOUGEN_RUNTIME_ROOT must be an absolute path")
+    return candidate.resolve(strict=False)
+
+
+RUNTIME_ROOT = _runtime_root()
+MANAGED_RUNTIME = RUNTIME_ROOT != SOURCE_DIR
+
+DATA_DIR = RUNTIME_ROOT / ("projects" if MANAGED_RUNTIME else "data")
+OUTPUT_DIR = RUNTIME_ROOT / ("outputs" if MANAGED_RUNTIME else "output")
+EXPORTS_DIR = RUNTIME_ROOT / "exports"
+BACKUPS_DIR = RUNTIME_ROOT / "backups"
+CACHE_DIR = RUNTIME_ROOT / "cache"
+LOGS_DIR = RUNTIME_ROOT / ("logs" if MANAGED_RUNTIME else "output/.toyougen/logs")
+CONFIG_DIR = RUNTIME_ROOT / ("config" if MANAGED_RUNTIME else "data/.toyougen")
+SECRETS_DIR = RUNTIME_ROOT / ("secrets" if MANAGED_RUNTIME else "data/.toyougen")
+STATE_DIR = RUNTIME_ROOT / ("runtime" if MANAGED_RUNTIME else "output/.toyougen")
+TOPICS_FILE = DATA_DIR / "topics.yaml" if MANAGED_RUNTIME else SOURCE_DIR / "topics.yaml"
 
 
 def ensure_within_root(path: Path, root: Path) -> Path:

@@ -130,6 +130,12 @@ select:focus-visible {
   padding-right: 12px;
 }
 
+.app-version {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
 .save-status {
   min-width: 74px;
   padding: 4px 8px;

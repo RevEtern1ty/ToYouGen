@@ -7,7 +7,13 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from core.infrastructure.storage.atomic import atomic_write_text
-from core.infrastructure.storage.paths import BASE_DIR, ensure_within_root
+from core.infrastructure.storage.paths import (
+    CONFIG_DIR,
+    MANAGED_RUNTIME,
+    RUNTIME_ROOT,
+    SECRETS_DIR,
+    ensure_within_root,
+)
 from exceptions.validation import ValidationError
 
 
@@ -47,29 +53,44 @@ class OperatorSettingsService:
         settings_path: Path | None = None,
         secrets_path: Path | None = None,
     ) -> None:
-        self.base_dir = Path(base_dir) if base_dir is not None else BASE_DIR
+        self.base_dir = Path(base_dir) if base_dir is not None else RUNTIME_ROOT
+        managed_defaults = base_dir is None and MANAGED_RUNTIME
+        self.managed_runtime = managed_defaults
         runtime = self.base_dir / "data" / SETTINGS_DIR_NAME
         self.settings_path = (
             Path(settings_path)
             if settings_path is not None
-            else runtime / "settings.json"
+            else (
+                CONFIG_DIR / "settings.json"
+                if managed_defaults
+                else runtime / "settings.json"
+            )
         )
         self.secrets_path = (
             Path(secrets_path)
             if secrets_path is not None
-            else runtime / "secrets.json"
+            else (
+                SECRETS_DIR / "secrets.json"
+                if managed_defaults
+                else runtime / "secrets.json"
+            )
         )
+        self.default_settings = deepcopy(DEFAULT_SETTINGS)
+        if managed_defaults:
+            self.default_settings.update(
+                {"data_dir": "projects", "output_dir": "outputs"}
+            )
 
     def get_settings(self) -> dict[str, Any]:
         initialized = self.settings_path.is_file()
         stored = self._read_json(self.settings_path, "operator settings")
-        unknown = sorted(set(stored) - set(DEFAULT_SETTINGS))
+        unknown = sorted(set(stored) - set(self.default_settings))
         if unknown:
             raise ValidationError(
                 "operator settings contain unknown fields: "
                 + ", ".join(unknown)
             )
-        merged = deepcopy(DEFAULT_SETTINGS)
+        merged = deepcopy(self.default_settings)
         merged.update(stored)
         validated = self._validate(merged)
         secrets = self._read_json(self.secrets_path, "operator secrets")
@@ -94,7 +115,7 @@ class OperatorSettingsService:
     def update_settings(self, payload: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(payload, dict):
             raise ValidationError("settings payload must be an object")
-        allowed = set(DEFAULT_SETTINGS) | {"secrets"}
+        allowed = set(self.default_settings) | {"secrets"}
         unknown = sorted(set(payload) - allowed)
         if unknown:
             raise ValidationError(
@@ -130,7 +151,8 @@ class OperatorSettingsService:
             return ensure_within_root(candidate, self.base_dir)
         except ValidationError as exc:
             raise ValidationError(
-                f"{field} must stay inside the repository root"
+                f"{field} must stay inside the repository root or managed "
+                "application data root"
             ) from exc
 
     def reveal_secret(self, field: str) -> str | None:
@@ -139,6 +161,15 @@ class OperatorSettingsService:
         secrets = self._read_json(self.secrets_path, "operator secrets")
         value = secrets.get(field)
         return str(value) if value else None
+
+    @property
+    def topics_file(self) -> Path:
+        if not self.managed_runtime:
+            return self.base_dir / "topics.yaml"
+        values = self.get_settings()["settings"]
+        return self.resolve_runtime_path(
+            values["data_dir"], "data_dir"
+        ) / "topics.yaml"
 
     def _validate(self, values: dict[str, Any]) -> dict[str, Any]:
         result = dict(values)

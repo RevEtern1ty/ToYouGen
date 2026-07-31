@@ -14,6 +14,7 @@ from core.infrastructure.storage.topic_registry import (
     validate_topic_registration,
 )
 from exceptions.validation import ValidationError
+from core.version import APP_DATA_SCHEMA_VERSION
 
 
 CONFIG_YAML_TEMPLATE = """\
@@ -236,6 +237,7 @@ def _write_topic_files(
 ) -> None:
     created_at = datetime.now(timezone.utc).isoformat()
     metadata = {
+        "schema_version": APP_DATA_SCHEMA_VERSION,
         "id": topic_id,
         "title": title,
         "status": status,
