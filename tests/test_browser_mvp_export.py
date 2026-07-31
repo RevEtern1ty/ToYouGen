@@ -468,6 +468,20 @@ def test_operator_api_settings_backup_and_recovery_are_local(
     status, health = _http_json(base_url, "GET", "/api/operator/health")
     assert status == 200
     assert health["status"] == "READY"
+    assert health["release"]["version"] == "1.0.0-rc.1"
+
+    status, logs = _http_json(base_url, "GET", "/api/operator/logs")
+    assert status == 200
+    assert logs["redacted"] is True
+    status, support = _http_json(
+        base_url,
+        "POST",
+        "/api/operator/support-bundle",
+        {},
+    )
+    assert status == 201
+    assert support["contains_secrets"] is False
+    assert Path(support["path"]).is_file()
 
     status, initial = _http_json(base_url, "GET", "/api/operator/settings")
     assert status == 200

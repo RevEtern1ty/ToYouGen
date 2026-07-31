@@ -78,6 +78,7 @@ const cache = {
   backups: [],
   selectedBackup: null,
   health: null,
+  operatorLogs: null,
   finalSearch: "",
   audio: null,
   audioPreview: null,
@@ -315,11 +316,16 @@ async function renderCurrentView() {
     return;
   }
   if (state.view === "doctor") {
-    [cache.diagnostics, cache.recovery] = await Promise.all([
+    [cache.diagnostics, cache.recovery, cache.operatorLogs] = await Promise.all([
       request("/api/operator/diagnostics"),
       request("/api/operator/recovery"),
+      request("/api/operator/logs"),
     ]);
-    elements.main.innerHTML = renderDoctor(cache.diagnostics, cache.recovery);
+    elements.main.innerHTML = renderDoctor(
+      cache.diagnostics,
+      cache.recovery,
+      cache.operatorLogs,
+    );
     return;
   }
   if (state.view === "app_settings") {
@@ -418,6 +424,7 @@ async function handleAction(action, button) {
     "save-app-settings": saveAppSettings,
     "save-project-settings": saveProjectSettings,
     "run-diagnostics": () => openGlobalView("doctor"),
+    "export-support-bundle": exportSupportBundle,
     "rebuild-registry": rebuildRegistry,
     "repair-issue": () => repairIssue(button.dataset.issueId),
     "archive-issue": () => archiveIssue(button.dataset.issueId),
@@ -553,6 +560,15 @@ function showProjects() {
   rememberWorkspace();
   renderChrome();
   renderProjectPage();
+}
+
+async function exportSupportBundle() {
+  const result = await request("/api/operator/support-bundle", {
+    method: "POST",
+    body: {},
+  });
+  toast(`Redacted support bundle created: ${result.path}`, "success");
+  await openGlobalView("doctor");
 }
 
 function renderProjectPage() {

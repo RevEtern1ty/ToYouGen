@@ -26,6 +26,7 @@ from core.application.operator import (
     BackupService,
     DiagnosticsService,
     OperatorSettingsService,
+    OperatorLogService,
     RecoveryService,
 )
 from core.application.workspace.artifact_editor import artifact_ref_from_api
@@ -75,6 +76,8 @@ def _route(method: str, pattern: str, action: str) -> _Route:
 ROUTES = (
     _route("GET", r"/api/operator/health", "operator_health"),
     _route("GET", r"/api/operator/diagnostics", "operator_diagnostics"),
+    _route("GET", r"/api/operator/logs", "operator_logs"),
+    _route("POST", r"/api/operator/support-bundle", "operator_support_bundle"),
     _route("GET", r"/api/operator/settings", "operator_settings"),
     _route("PUT", r"/api/operator/settings", "operator_settings_save"),
     _route("GET", r"/api/operator/recovery", "operator_recovery"),
@@ -645,6 +648,7 @@ class WorkspaceApi:
         diagnostics_service: DiagnosticsService | None = None,
         recovery_service: RecoveryService | None = None,
         backup_service: BackupService | None = None,
+        log_service: OperatorLogService | None = None,
         audio_service: AudioWorkflowService | None = None,
         visual_service: VisualWorkflowService | None = None,
         rendering_service: RenderWorkflowService | None = None,
@@ -729,6 +733,7 @@ class WorkspaceApi:
             self.operator_settings
         )
         self.backups = backup_service or BackupService(self.operator_settings)
+        self.logs = log_service or OperatorLogService(self.operator_settings)
 
     def _recovery_action(self, data: dict[str, Any]) -> dict[str, Any]:
         _reject_unknown_fields(
@@ -917,6 +922,15 @@ class WorkspaceApi:
             }, 200
         if action == "operator_diagnostics":
             return self.diagnostics.run(), 200
+        if action == "operator_logs":
+            return self.logs.recent(), 200
+        if action == "operator_support_bundle":
+            _reject_unknown_fields(
+                body_loader(),
+                set(),
+                "support bundle request",
+            )
+            return self.logs.export_support_bundle(), 201
         if action == "operator_settings":
             return self.operator_settings.get_settings(), 200
         if action == "operator_settings_save":

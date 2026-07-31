@@ -1499,12 +1499,13 @@ function contentQualityDetails(summary) {
     <div class="timestamp">Revision ${escapeHtml(summary.revision_id || "-")} / ${formatDate(summary.created_at)}</div>`;
 }
 
-export function renderDoctor(diagnostics, recovery) {
+export function renderDoctor(diagnostics, recovery, logs = null) {
   const issues = recovery?.issues || [];
   return `
     <section class="view wide">
       ${viewHeader("Doctor & Recovery", "First-run checks and reversible recovery", `
         <button type="button" data-action="run-diagnostics">Run again</button>
+        <button type="button" data-action="export-support-bundle">Export support bundle</button>
         <button type="button" data-action="open-global" data-view="app_settings">Open Settings</button>
       `)}
       ${diagnostics.first_run ? '<div class="warning-banner">First run: review these checks, save Settings, then create or open a project.</div>' : ""}
@@ -1516,6 +1517,17 @@ export function renderDoctor(diagnostics, recovery) {
             <p>${escapeHtml(check.message)}</p>
             ${check.status === "PASS" ? "" : `<p class="muted">Action: ${escapeHtml(check.action)}</p>`}
           </article>`).join("")}
+      </div>
+      <div class="panel-heading" style="margin-top: 22px">
+        <h2>Recent redacted logs</h2>
+        <span class="muted">${escapeHtml(logs?.log_root || "No log root")}</span>
+      </div>
+      <div class="diagnostic-list">
+        ${(logs?.entries || []).length ? logs.entries.map((entry) => `
+          <details class="diagnostic-item">
+            <summary>${escapeHtml(entry.source)} / ${escapeHtml(entry.size_bytes)} bytes</summary>
+            <pre>${escapeHtml((entry.lines || []).slice(-40).join("\n") || "No log lines")}</pre>
+          </details>`).join("") : '<div class="panel empty-state">No logs have been written yet.</div>'}
       </div>
       <div class="panel-heading" style="margin-top: 22px">
         <h2>Project recovery</h2>

@@ -36,6 +36,10 @@ def parse_args() -> argparse.Namespace:
     restore.add_argument("backup_id")
     restore.add_argument("--source-topic")
     restore.add_argument("--target-topic")
+    subparsers.add_parser("logs", help="Print a redacted recent log snapshot.")
+    subparsers.add_parser(
+        "support-bundle", help="Export a redacted local support bundle."
+    )
     return parser.parse_args()
 
 
@@ -78,6 +82,17 @@ def main() -> int:
             args.backup_id,
             source_topic_id=args.source_topic,
             target_topic_id=args.target_topic,
+        )
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0
+    if args.command in {"logs", "support-bundle"}:
+        from core.application.operator import OperatorLogService
+
+        logs = OperatorLogService(settings)
+        result = (
+            logs.recent()
+            if args.command == "logs"
+            else logs.export_support_bundle()
         )
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0

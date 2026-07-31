@@ -4,12 +4,19 @@ import json
 import os
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
 import yaml
 
-from core.application.operator import OperatorSettingsService, ReleaseService
+from core.application.operator import (
+    OperatorLogService,
+    OperatorSettingsService,
+    ReleaseService,
+)
+from core.infrastructure.logging.logger import redact_sensitive_text
+from core.infrastructure.storage.generation_job_store import GenerationJobStore
 from core.infrastructure.storage.atomic import atomic_write_json
 from core.version import APP_DATA_SCHEMA_VERSION, APP_VERSION
 from exceptions.validation import ValidationError
@@ -117,3 +124,39 @@ def test_release_refuses_newer_data_schema(tmp_path: Path, location: str) -> Non
 
     with pytest.raises(ValidationError, match="newer ToYouGen release"):
         service.ensure_compatible()
+
+
+def test_recent_logs_and_support_bundle_are_bounded_and_redacted(
+    tmp_path: Path,
+) -> None:
+    settings = _settings(tmp_path)
+    app_log = tmp_path / "output" / ".toyougen" / "logs" / "app.log"
+    job_log = tmp_path / "output" / ".jobs" / "logs" / "job-1.log"
+    app_log.parent.mkdir(parents=True)
+    job_log.parent.mkdir(parents=True)
+    app_log.write_text("api_key=private-value\nnormal line\n", encoding="utf-8")
+    job_log.write_text(
+        "Authorization: Bearer private-token-value\njob complete\n",
+        encoding="utf-8",
+    )
+    service = OperatorLogService(settings)
+
+    recent = service.recent()
+    bundle = service.export_support_bundle()
+
+    serialized = json.dumps(recent)
+    assert "private-value" not in serialized
+    assert "private-token-value" not in serialized
+    assert "[REDACTED]" in serialized
+    with zipfile.ZipFile(bundle["path"], "r") as archive:
+        exported = "\n".join(
+            archive.read(name).decode("utf-8") for name in archive.namelist()
+        )
+    assert "private-value" not in exported
+    assert "private-token-value" not in exported
+    assert bundle["contains_secrets"] is False
+    assert redact_sensitive_text("Bearer token-value") == "Bearer [REDACTED]"
+
+    job_store = GenerationJobStore(tmp_path / "outputs")
+    persisted = job_store.append_log("job-safe", "api_key=never-persist-this")
+    assert "never-persist-this" not in persisted.read_text(encoding="utf-8")

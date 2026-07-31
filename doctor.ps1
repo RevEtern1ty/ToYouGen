@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$DataRoot = "",
+    [switch]$ExportSupport,
     [switch]$DevelopmentMode
 )
 
@@ -24,7 +25,14 @@ try {
         exit $LASTEXITCODE
     }
     & $Context.Python -m ui.operator_cli doctor
-    exit $LASTEXITCODE
+    $doctorExit = $LASTEXITCODE
+    if ($ExportSupport) {
+        & $Context.Python -m ui.operator_cli support-bundle
+        if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+        }
+    }
+    exit $doctorExit
 } finally {
     Pop-Location
 }

@@ -7,6 +7,7 @@ from core.domain.generation_job import GenerationJob
 from core.infrastructure.storage.artifact_paths import validate_storage_id
 from core.infrastructure.storage.atomic import atomic_write_json
 from core.infrastructure.storage.paths import OUTPUT_DIR, ensure_within_root
+from core.infrastructure.logging.logger import redact_sensitive_text
 from core.production.content.text_generation.io import read_json
 
 
@@ -74,7 +75,7 @@ class GenerationJobStore:
         path = self.log_path(job_id)
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as stream:
-            stream.write(line.rstrip() + "\n")
+            stream.write(redact_sensitive_text(line).rstrip() + "\n")
         return path
 
     def job_path(self, job_id: str) -> Path:
