@@ -73,6 +73,7 @@ This project is developed with **three clear purposes**:
 - Hash-bound validation and fact-check reports
 - Managed local sources and revision-bound content-quality reports
 - Versioned scene TTS with mock, manual, and ElevenLabs provider paths
+- Versioned scene visuals, manual image/video import, and thumbnail approval
 - Persistent local generation jobs for HTTP polling
 - Full pipeline execution report in JSON
 - Controlled and observable error handling
@@ -197,9 +198,12 @@ local HTTP text provider without entering mock-only asset steps.
     Video runs video/shorts/metadata steps; Etsy runs Markdown/PDF steps.
 
 The legacy CLI video product still uses its deterministic mock asset steps.
-The browser **Audio** workspace is a separate production-capable scene workflow
-with mock generation, manual import, and ElevenLabs TTS. Image, video, and shorts
-generation remain mock-only in the current pipeline.
+The browser **Audio** and **Visuals** workspaces are separate scene workflows.
+Audio supports mock generation, manual import, and ElevenLabs TTS. Visuals
+supports editable prompts, immutable image/video import, deterministic mock
+generation, an optional loopback local HTTP image adapter, scene coverage,
+thumbnail approval, and license-aware export. The legacy CLI image, video, and
+shorts steps remain mock-only.
 
 Pipeline mode and provider selection are strict. `--mock` always selects the
 deterministic mock provider. A run without `--mock` is `REAL` and requires
@@ -526,9 +530,9 @@ python -m cli.main jobs list --topic demo_topic
 
 Validation and fact-check commands target an exact artifact revision. See
 [Selective Regeneration, Quality Reports, and Jobs](docs/SELECTIVE_REGENERATION.md)
-
-[Scene Audio Pipeline](docs/AUDIO_PIPELINE.md)
-for dependency, stale, polling, retry, and cancellation semantics.
+for dependency, stale, polling, retry, and cancellation semantics. Production
+media details are in the [Scene Audio Pipeline](docs/AUDIO_PIPELINE.md) and the
+[Scene Visual and Thumbnail Pipeline](docs/VISUAL_PIPELINE.md).
 
 ---
 

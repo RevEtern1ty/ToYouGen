@@ -34,9 +34,11 @@ must not be exposed to an untrusted network.
 11. Edit, approve, validate, and fact-check the final script.
 12. Generate, import, validate, listen to, and approve scene narration in
     **Audio**, then build the final audio manifest.
-13. Import optional visuals, subtitles, and a thumbnail.
-14. Save YouTube and background-music metadata.
-15. Review publish readiness and create an immutable export package.
+13. In **Visuals**, generate or edit scene prompts, generate or import each
+    required primary visual, approve coverage, and build the visual manifest.
+14. Generate or import, validate, and approve a 16:9 thumbnail.
+15. Import optional subtitles and save YouTube/background-music metadata.
+16. Review publish readiness and create an immutable export package.
 
 Every editor warns before navigation or reload when it has unsaved changes.
 The last project and view are stored in browser local storage. Persisted jobs
@@ -60,6 +62,9 @@ transitions.
 - **Quality**: run validation and fact-check jobs and inspect stale/report state.
 - **Audio**: configure a voice, edit pronunciation, generate or import scene
   narration, inspect diagnostics and cost, approve revisions, and build timing.
+- **Visuals**: version scene prompts, generate locally or import images/videos,
+  assign four stable slot types, inspect validation and heuristic consistency,
+  approve primary coverage, manage a thumbnail, and build the visual manifest.
 - **History**: inspect any managed artifact, compare revisions, and restore one
   as a new draft.
 - **Jobs**: inspect progress and persisted logs or request cancellation.

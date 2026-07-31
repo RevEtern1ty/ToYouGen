@@ -60,6 +60,19 @@ requires no endpoint or key. `local_http` requires a loopback HTTP endpoint.
 Transient network failures are retried; validation and authorization failures
 require a configuration change.
 
+## A visual import is rejected
+
+Confirm the filename has no directory components and the extension matches the
+real file signature. Scene images support PNG, JPEG, and WebP; clips support
+MP4, MOV, and WebM and require readable `ffprobe` metadata. A thumbnail must be
+an image, approximately 16:9, and at least 1280x720. Low-resolution scene
+visuals, duplicates, transparency, and missing license notes are warnings shown
+before approval.
+
+The optional `local_http` visual provider accepts only a loopback URL from
+`TOYOUGEN_VISUAL_ENDPOINT`. If it is unavailable, switch back to `mock` or use
+manual import; saved originals and approvals are unaffected.
+
 ## Unsaved or conflicting text appears
 
 Wait for the top-bar indicator to reach `Saved`. If a recovery dialog opens,

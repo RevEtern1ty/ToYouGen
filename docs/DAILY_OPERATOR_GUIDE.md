@@ -62,6 +62,12 @@ do not block text drafting. Mock WAV generation and manual WAV import remain
 available without a paid provider; compressed normalization and AAC delivery
 require FFmpeg.
 
+Use **Visuals** only after scene scripts and the final script are approved.
+Generate editable prompts, then import owned/licensed images or clips or use the
+local mock generator. Approve one primary slot per active scene, review license
+warnings, approve a 16:9 thumbnail, and build the visual manifest before export.
+Set `TOYOUGEN_VISUAL_ENDPOINT` only for a trusted loopback image service.
+
 ## Back up important work
 
 Use **Backup** on a project card before a risky edit or use top-bar **Backups**

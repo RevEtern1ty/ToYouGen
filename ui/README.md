@@ -2,6 +2,11 @@
 
 Small standard-library web UI for local ToYouGen administration.
 
+The current project workspace includes revisioned text production, scene audio,
+scene visual slots, thumbnail approval, readiness checks, and immutable export
+packages. Visual originals remain untouched; the UI uses separate generated
+previews and preserves slot history across replacement or detachment.
+
 The UI uses the existing CLI as its backend contract. It does not import or call pipeline functions directly.
 The active topic is frontend state only: the browser chooses a topic, confirms it, and sends that topic with every topic-specific command.
 

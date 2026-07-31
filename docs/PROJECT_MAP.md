@@ -86,6 +86,11 @@ pipeline, and infrastructure modules without being the low-level pipeline engine
 - `workspace/` provides the backend-first editable text workspace query model,
   draft editors, stable scene identity, approval operations, history/compare,
   and final-script assembly. See `docs/TEXT_WORKSPACE.md`.
+- `audio/` owns immutable scene narration revisions, approval pointers,
+  pronunciation data, validation, and the final timing manifest.
+- `visuals/` owns structured visual prompt revisions, immutable image/video and
+  thumbnail revisions, scene-slot coverage, validation, approval, and export
+  manifests. See `docs/VISUAL_PIPELINE.md`.
 
 ### `core/infrastructure/`
 
@@ -115,6 +120,8 @@ execution:
   provenance, identity, source, status, and integrity contracts.
 - `generation_job.py` defines the persistent local job state machine.
 - `quality.py` defines immutable, hash-bound validation and fact-check reports.
+- `audio.py` and `visuals.py` define schema-versioned production-media
+  contracts independent of provider and filesystem implementations.
 
 ### `core/production/`
 
@@ -123,7 +130,10 @@ This folder contains concrete pipeline step implementations.
 - `content/` validates topic input, creates `facts.yaml`, and generates
   versioned outline, scene plan, scene, scene script, and final script records.
   Legacy JSON and `script.txt` files remain compatibility mirrors.
-- `assets/` creates audio and images.
+- `assets/` contains legacy pipeline audio/image steps.
+- `audio/` and `visuals/` contain provider and media-processing adapters for the
+  browser production workspaces. Visual generation includes offline mock and
+  opt-in loopback local HTTP implementations.
 - `products/video/` creates video, shorts, and metadata outputs.
 - `products/etsy/` creates Markdown and PDF outputs.
 
