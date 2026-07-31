@@ -1025,7 +1025,7 @@ async function generateVisuals(mode) {
       scene_ids: sceneIds,
       slot_kind: "primary",
       mode,
-      provider: "mock",
+      provider: value("#visual-provider"),
     },
   });
   await refreshVisuals();

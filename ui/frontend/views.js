@@ -1147,9 +1147,15 @@ export function renderVisuals(visuals, promptPreviews = {}) {
           ${metric("Provider", diagnostics.provider || "mock")}
           ${metric("Model", diagnostics.model || "-")}
         </div>
+        <label>Generation provider
+          <select id="visual-provider">
+            ${(diagnostics.available_providers || ["mock", "manual"]).map((provider) => `<option value="${escapeHtml(provider)}">${escapeHtml(provider)}</option>`).join("")}
+          </select>
+        </label>
         <div class="${diagnostics.ready ? "info-banner" : "warning-banner"}">
           ${diagnostics.ready ? "Local visual generation is ready." : "Visual generation is not configured."}
           Manual image and video import remains available.
+          ${diagnostics.local_http_configured ? " Local HTTP generation is configured." : " Set TOYOUGEN_VISUAL_ENDPOINT to enable the loopback local HTTP adapter."}
         </div>
         <div class="visual-check-list">
           ${(visuals.consistency || []).map((check) => `

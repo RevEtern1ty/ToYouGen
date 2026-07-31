@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
@@ -111,6 +112,10 @@ class VisualWorkflowService:
                 "network_required": False,
                 "manual_import_available": True,
                 "supported_media": ["image", "video"],
+                "available_providers": ["mock", "local_http", "manual"],
+                "local_http_configured": bool(
+                    os.getenv("TOYOUGEN_VISUAL_ENDPOINT")
+                ),
             },
             "scenes": scenes,
             "coverage": self._coverage(scenes),
