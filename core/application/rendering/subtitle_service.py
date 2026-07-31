@@ -20,11 +20,13 @@ class SubtitleService:
         self._clock = clock or (lambda: datetime.now(timezone.utc))
 
     def generate(self, plan: RenderPlan, render_root: Path) -> SubtitleRevision:
-        segments = tuple(
+        source_segments = tuple(
             segment
             for scene in plan.scenes
             for segment in scene.subtitle_segments
         )
+        self.validate(plan, source_segments)
+        segments = _expand_segments(source_segments)
         self.validate(plan, segments)
         content = segments_to_srt(segments)
         payload = content.encode("utf-8")
@@ -114,13 +116,68 @@ class SubtitleService:
 def segments_to_srt(segments: tuple[SubtitleSegment, ...]) -> str:
     blocks: list[str] = []
     for segment in segments:
-        text = segment.text.replace("\r\n", "\n").replace("\r", "\n").strip()
+        text = " ".join(segment.text.split())
         blocks.append(
             f"{segment.sequence}\n"
             f"{srt_time(segment.start_sec)} --> {srt_time(segment.end_sec)}\n"
             f"{text}\n"
         )
     return "\n".join(blocks)
+
+
+def _expand_segments(
+    segments: tuple[SubtitleSegment, ...],
+) -> tuple[SubtitleSegment, ...]:
+    expanded: list[SubtitleSegment] = []
+    sequence = 1
+    for segment in segments:
+        chunks = _cue_chunks(segment.text)
+        weights = [max(1, len(chunk.replace(" ", ""))) for chunk in chunks]
+        total_weight = sum(weights)
+        elapsed_weight = 0
+        duration = segment.end_sec - segment.start_sec
+        for index, (chunk, weight) in enumerate(zip(chunks, weights, strict=True)):
+            start = segment.start_sec + duration * elapsed_weight / total_weight
+            elapsed_weight += weight
+            end = (
+                segment.end_sec
+                if index == len(chunks) - 1
+                else segment.start_sec + duration * elapsed_weight / total_weight
+            )
+            expanded.append(
+                SubtitleSegment(
+                    sequence=sequence,
+                    scene_id=segment.scene_id,
+                    start_sec=start,
+                    end_sec=end,
+                    text=chunk,
+                    text_sha256=hashlib.sha256(chunk.encode("utf-8")).hexdigest(),
+                    timing_source=segment.timing_source,
+                )
+            )
+            sequence += 1
+    return tuple(expanded)
+
+
+def _cue_chunks(text: str, *, preferred_chars: int = 72, max_chars: int = 92) -> tuple[str, ...]:
+    words = " ".join(text.split()).split(" ")
+    chunks: list[str] = []
+    current: list[str] = []
+    for word in words:
+        candidate = " ".join((*current, word))
+        if current and len(candidate) > max_chars:
+            chunks.append(" ".join(current))
+            current = [word]
+        else:
+            current.append(word)
+        if len(" ".join(current)) >= preferred_chars and current[-1].endswith(
+            (".", "!", "?", "\u2026", ":", ";")
+        ):
+            chunks.append(" ".join(current))
+            current = []
+    if current:
+        chunks.append(" ".join(current))
+    return tuple(chunks)
 
 
 def srt_time(seconds: float) -> str:

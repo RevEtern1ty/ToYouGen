@@ -128,6 +128,39 @@ def test_srt_is_revision_bound_and_uses_millisecond_timing(tmp_path: Path) -> No
     assert (path.parent / "revision.json").is_file()
 
 
+def test_multiline_narration_becomes_valid_readable_srt_cues(tmp_path: Path) -> None:
+    plan = _plan(tmp_path)
+    text = (
+        "The first paragraph contains enough approved narration to require a readable "
+        "subtitle break instead of one oversized cue.\n\n"
+        "The second paragraph must remain complete without creating an invalid blank "
+        "line inside an SRT cue."
+    )
+    source = replace(
+        plan.scenes[0].subtitle_segments[0],
+        text=text,
+        text_sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(),
+    )
+    first_scene = replace(plan.scenes[0], subtitle_segments=(source,))
+    plan = replace(plan, scenes=(first_scene, plan.scenes[1]))
+
+    revision = SubtitleService(clock=lambda: NOW).generate(plan, tmp_path / "render")
+    content = (tmp_path / "render" / revision.source_path).read_text(encoding="utf-8")
+    blocks = content.strip().split("\n\n")
+    expected = " ".join(
+        segment.text
+        for scene in plan.scenes
+        for segment in scene.subtitle_segments
+    )
+    actual = " ".join(segment.text for segment in revision.segments)
+
+    assert len(blocks) == len(revision.segments) > len(plan.scenes)
+    assert all(len(block.splitlines()) == 3 for block in blocks)
+    assert all(" --> " in block for block in blocks)
+    assert " ".join(expected.split()) == " ".join(actual.split())
+    assert max(len(segment.text) for segment in revision.segments) <= 92
+
+
 def test_crossfade_overlap_is_allowed_only_within_transition(tmp_path: Path) -> None:
     plan = _plan(tmp_path, crossfade=True)
     SubtitleService.validate(
