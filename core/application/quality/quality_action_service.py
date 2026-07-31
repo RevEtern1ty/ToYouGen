@@ -14,12 +14,17 @@ from core.domain.artifacts.revision import (
 from core.domain.artifacts.stale import StaleReason
 from core.domain.quality import (
     ArtifactFactCheckReport,
+    ContentQualityReport,
     ValidationReport,
+)
+from core.application.config.generation_config_loader import (
+    load_generation_config,
 )
 from core.infrastructure.storage.paths import DATA_DIR, OUTPUT_DIR
 from core.infrastructure.storage.quality_report_store import (
     QualityReportStore,
 )
+from core.infrastructure.storage.source_store import SourceStore
 from core.infrastructure.storage.revision_store import RevisionStore
 from core.production.content.script_fact_check.fact_check_script import (
     _build_report,
@@ -45,6 +50,10 @@ from core.production.content.text_generation.validators import (
     validate_outline,
     validate_scene_scripts,
     validate_scenes,
+)
+from core.production.content.content_quality_analyzer import (
+    ANALYZER_VERSION,
+    analyze_content_quality,
 )
 from core.production.content.validate_script import MIN_SCRIPT_CHARS
 from exceptions.validation import ValidationError
@@ -117,6 +126,7 @@ class QualityActionService:
             topic_id,
             data_dir=self.data_dir,
             output_dir=self.output_dir,
+            include_output_facts=False,
         )
         results = [
             match_claim_to_evidence(claim, evidence)
@@ -168,6 +178,56 @@ class QualityActionService:
         self.report_store.save_fact_check(bound)
         return bound
 
+    def analyze_content_quality(
+        self,
+        topic_id: str,
+        artifact_ref: ArtifactRef,
+        revision_id: str,
+    ) -> ContentQualityReport:
+        revision = self._revision(topic_id, artifact_ref, revision_id)
+        text = _quality_text(revision)
+        config = load_generation_config(self.data_dir / topic_id)
+        evidence = load_local_sources(
+            topic_id,
+            data_dir=self.data_dir,
+            output_dir=self.output_dir,
+            include_output_facts=False,
+        )
+        source_store = SourceStore(self.data_dir)
+        valid_source_ids = {
+            source.source_id
+            for source in source_store.list(topic_id)
+            if source.enabled
+        }
+        analysis = analyze_content_quality(
+            text,
+            config=config.script.quality,
+            target_duration_sec=config.script.target_duration_sec,
+            scene_mode=config.script.scene_mode,
+            fixed_scene_count=config.script.fixed_scene_count,
+            max_scenes=config.script.max_scenes,
+            evidence_items=evidence,
+            valid_source_ids=valid_source_ids,
+        )
+        report = ContentQualityReport(
+            report_id=_report_id("content"),
+            topic_id=topic_id,
+            artifact_ref=artifact_ref,
+            revision_id=revision.revision_id,
+            content_sha256=revision.content_sha256,
+            validator_version=ANALYZER_VERSION,
+            created_at=_timestamp(),
+            status=analysis.status,
+            blockers=analysis.blockers,
+            warnings=analysis.warnings,
+            metrics=analysis.metrics,
+            recommendations=analysis.recommendations,
+            evidence=analysis.evidence,
+            unresolved_claims=analysis.unresolved_claims,
+        )
+        self.report_store.save_content_quality(report)
+        return report
+
     def validation_status(
         self,
         topic_id: str,
@@ -183,6 +243,7 @@ class QualityActionService:
             ),
             revision_id=revision_id,
             content_sha256=content_sha256,
+            stale_reason=StaleReason.VALIDATION_OUTDATED,
         )
 
     def fact_check_status(
@@ -200,6 +261,22 @@ class QualityActionService:
             ),
             revision_id=revision_id,
             content_sha256=content_sha256,
+            stale_reason=StaleReason.VALIDATION_OUTDATED,
+        )
+
+    def content_quality_status(
+        self,
+        topic_id: str,
+        artifact_ref: ArtifactRef,
+        *,
+        revision_id: str | None,
+        content_sha256: str | None,
+    ) -> dict[str, Any]:
+        return self._status(
+            self.report_store.list_content_quality(topic_id, artifact_ref),
+            revision_id=revision_id,
+            content_sha256=content_sha256,
+            stale_reason=StaleReason.CONTENT_QUALITY_OUTDATED,
         )
 
     @staticmethod
@@ -208,6 +285,7 @@ class QualityActionService:
         *,
         revision_id: str | None,
         content_sha256: str | None,
+        stale_reason: StaleReason,
     ) -> dict[str, Any]:
         if not reports:
             return {"available": False, "stale": False}
@@ -225,7 +303,7 @@ class QualityActionService:
             "available": True,
             "stale": stale,
             "stale_reason": (
-                StaleReason.VALIDATION_OUTDATED.value
+                stale_reason.value
                 if stale
                 else None
             ),
@@ -309,6 +387,24 @@ def _content_text(content: Any) -> str:
         content,
         ensure_ascii=False,
         sort_keys=True,
+    )
+
+
+def _quality_text(revision: ArtifactRevision) -> str:
+    if revision.artifact_ref.kind == ArtifactKind.FINAL_SCRIPT:
+        if not isinstance(revision.content, str):
+            raise ValidationError("final script quality input must be text")
+        return revision.content
+    if revision.artifact_ref.kind == ArtifactKind.SCENE_SCRIPT:
+        if not isinstance(revision.content, dict):
+            raise ValidationError("scene script quality input must be an object")
+        narration = revision.content.get("narration")
+        if not isinstance(narration, str):
+            raise ValidationError("scene script narration must be text")
+        title = str(revision.content.get("title") or "Scene")
+        return f"Scene 1: {title}\n{narration}\n"
+    raise ValidationError(
+        "content quality supports final_script and scene_script artifacts"
     )
 
 

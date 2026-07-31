@@ -7,6 +7,7 @@ from core.application.topic.validation import validate_topic_id
 from core.domain.artifacts.revision import ArtifactRef
 from core.domain.quality import (
     ArtifactFactCheckReport,
+    ContentQualityReport,
     ValidationReport,
 )
 from core.infrastructure.storage import artifact_paths
@@ -16,8 +17,10 @@ from core.production.content.text_generation.io import read_json
 from exceptions.validation import ValidationError
 
 
-ReportKind = Literal["validation", "fact_check"]
-QualityReport = ValidationReport | ArtifactFactCheckReport
+ReportKind = Literal["validation", "fact_check", "content_quality"]
+QualityReport = (
+    ValidationReport | ArtifactFactCheckReport | ContentQualityReport
+)
 
 
 class QualityReportStore:
@@ -34,6 +37,12 @@ class QualityReportStore:
         report: ArtifactFactCheckReport,
     ) -> Path:
         return self._save("fact_check", report)
+
+    def save_content_quality(
+        self,
+        report: ContentQualityReport,
+    ) -> Path:
+        return self._save("content_quality", report)
 
     def list_validation(
         self,
@@ -63,6 +72,21 @@ class QualityReportStore:
                 artifact_ref,
             )
             if isinstance(report, ArtifactFactCheckReport)
+        ]
+
+    def list_content_quality(
+        self,
+        topic_id: str,
+        artifact_ref: ArtifactRef,
+    ) -> list[ContentQualityReport]:
+        return [
+            report
+            for report in self._list(
+                "content_quality",
+                topic_id,
+                artifact_ref,
+            )
+            if isinstance(report, ContentQualityReport)
         ]
 
     def _save(
@@ -102,11 +126,12 @@ class QualityReportStore:
                 continue
             for path in sorted(revision_dir.glob("*.json")):
                 data = read_json(path)
-                reports.append(
-                    ValidationReport.from_dict(data)
-                    if report_kind == "validation"
-                    else ArtifactFactCheckReport.from_dict(data)
-                )
+                if report_kind == "validation":
+                    reports.append(ValidationReport.from_dict(data))
+                elif report_kind == "fact_check":
+                    reports.append(ArtifactFactCheckReport.from_dict(data))
+                else:
+                    reports.append(ContentQualityReport.from_dict(data))
         return sorted(
             reports,
             key=lambda report: (report.created_at, report.report_id),
@@ -136,7 +161,11 @@ class QualityReportStore:
         artifact_ref: ArtifactRef,
     ) -> Path:
         validate_topic_id(topic_id)
-        if report_kind not in {"validation", "fact_check"}:
+        if report_kind not in {
+            "validation",
+            "fact_check",
+            "content_quality",
+        }:
             raise ValidationError("unsupported quality report kind")
         artifact_root = artifact_paths.artifact_root(
             self.output_dir,

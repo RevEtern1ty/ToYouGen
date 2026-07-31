@@ -386,6 +386,11 @@ ROUTES = (
         "fact_check_job",
     ),
     _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/content-quality",
+        "content_quality_job",
+    ),
+    _route(
         "GET",
         r"/api/topics/(?P<topic_id>[^/]+)/assets",
         "assets",
@@ -892,6 +897,10 @@ class WorkspaceApi:
                     "timeout_sec",
                     "temperature",
                     "retry_count",
+                    "quality",
+                    "scene_mode",
+                    "fixed_scene_count",
+                    "max_scenes",
                 },
                 "provider settings request",
             )
@@ -925,6 +934,13 @@ class WorkspaceApi:
                     minimum=0,
                     maximum=10,
                 ),
+                quality=_optional_mapping(data, "quality"),
+                scene_mode=_optional_string(data, "scene_mode"),
+                fixed_scene_count=_optional_integer(
+                    data,
+                    "fixed_scene_count",
+                ),
+                max_scenes=_optional_integer(data, "max_scenes"),
             ), 200
         if action == "sources":
             return self.sources.list_sources(topic_id), 200
@@ -1386,7 +1402,11 @@ class WorkspaceApi:
                 ),
             )
             return job.to_dict(), 202
-        if action in {"validate_job", "fact_check_job"}:
+        if action in {
+            "validate_job",
+            "fact_check_job",
+            "content_quality_job",
+        }:
             data = body_loader()
             _reject_unknown_fields(
                 data,
@@ -1398,19 +1418,24 @@ class WorkspaceApi:
                 _required_string(data, "artifact_id"),
             )
             revision_id = _required_string(data, "revision_id")
-            job = (
-                self.jobs.submit_validation(
+            if action == "validate_job":
+                job = self.jobs.submit_validation(
                     topic_id,
                     artifact_ref,
                     revision_id,
                 )
-                if action == "validate_job"
-                else self.jobs.submit_fact_check(
+            elif action == "fact_check_job":
+                job = self.jobs.submit_fact_check(
                     topic_id,
                     artifact_ref,
                     revision_id,
                 )
-            )
+            else:
+                job = self.jobs.submit_content_quality(
+                    topic_id,
+                    artifact_ref,
+                    revision_id,
+                )
             return job.to_dict(), 202
         if action == "assets":
             return self.assets.list_assets(topic_id), 200
@@ -1732,6 +1757,18 @@ def _required_mapping(
     return dict(value)
 
 
+def _optional_mapping(
+    data: Mapping[str, Any],
+    field_name: str,
+) -> dict[str, Any] | None:
+    value = data.get(field_name)
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        raise ValidationError(f"{field_name} must be an object or null")
+    return dict(value)
+
+
 def _required_bool(data: Mapping[str, Any], field: str) -> bool:
     value = data.get(field)
     if not isinstance(value, bool):
@@ -1744,6 +1781,18 @@ def _required_number(data: Mapping[str, Any], field: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValidationError(f"{field} must be a number")
     return float(value)
+
+
+def _optional_integer(
+    data: Mapping[str, Any],
+    field: str,
+) -> int | None:
+    value = data.get(field)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValidationError(f"{field} must be an integer or null")
+    return value
 
 
 def _required_string_list(

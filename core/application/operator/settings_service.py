@@ -162,6 +162,15 @@ class OperatorSettingsService:
         result["text_endpoint"] = _endpoint(
             result.get("text_endpoint"), "text_endpoint"
         )
+        if (
+            provider == "openai"
+            and result["text_endpoint"]
+            != "https://api.openai.com/v1/responses"
+        ):
+            raise ValidationError(
+                "OpenAI text_endpoint must be "
+                "https://api.openai.com/v1/responses"
+            )
         result["text_timeout_sec"] = _integer(
             result.get("text_timeout_sec"),
             "text_timeout_sec",

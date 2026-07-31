@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import shutil
+from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -174,6 +175,7 @@ class ProjectService:
             "fixed_scene_count": config.script.fixed_scene_count,
             "max_scenes": config.script.max_scenes,
             "retry_count": config.pipeline.retry_count,
+            "quality": _content_quality_settings(config.script.quality),
             "mock_available": True,
             "secrets_exposed": False,
         }
@@ -192,6 +194,10 @@ class ProjectService:
         timeout_sec: int,
         temperature: float,
         retry_count: int,
+        quality: dict[str, Any] | None = None,
+        scene_mode: str | None = None,
+        fixed_scene_count: int | None = None,
+        max_scenes: int | None = None,
     ) -> dict[str, Any]:
         topic_dir = self._topic_path(topic_id)
         config_path = topic_dir / "config.yaml"
@@ -212,6 +218,9 @@ class ProjectService:
         pipeline = raw.setdefault("pipeline", {})
         if not isinstance(pipeline, dict):
             raise ValidationError("project pipeline config must be an object")
+        quality_config = script.setdefault("quality", {})
+        if not isinstance(quality_config, dict):
+            raise ValidationError("project quality config must be an object")
         script.update(
             {
                 "language": _required_text(language, "language"),
@@ -225,6 +234,19 @@ class ProjectService:
                 ),
             }
         )
+        if scene_mode is not None:
+            script.update(
+                {
+                    "scene_mode": _required_text(scene_mode, "scene_mode"),
+                    "fixed_scene_count": fixed_scene_count,
+                    "max_scenes": _bounded_int(
+                        max_scenes,
+                        "max_scenes",
+                        1,
+                        500,
+                    ),
+                }
+            )
         generation.update(
             {
                 "provider": _required_text(provider, "provider"),
@@ -250,6 +272,10 @@ class ProjectService:
             0,
             10,
         )
+        if quality is not None:
+            if not isinstance(quality, dict):
+                raise ValidationError("quality settings must be an object")
+            quality_config.update(quality)
         try:
             GenerationConfig.from_dict(raw)
         except ValueError as exc:
@@ -351,6 +377,7 @@ class ProjectService:
                     "timeout_sec": config.script.generation.timeout_sec,
                     "temperature": config.script.generation.temperature,
                 },
+                "quality": _content_quality_settings(config.script.quality),
             },
             "tts": {
                 "enabled": config.tts.enabled,
@@ -516,6 +543,10 @@ def _current_stage(workspace: dict[str, Any]) -> str:
     if workspace["outline"]["summary"]["available"]:
         return "outline"
     return "context"
+
+
+def _content_quality_settings(config: Any) -> dict[str, Any]:
+    return asdict(config)
 
 
 def _latest_modified(*roots: Path) -> str | None:

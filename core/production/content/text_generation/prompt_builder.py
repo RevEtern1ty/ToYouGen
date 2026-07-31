@@ -8,6 +8,26 @@ from core.domain.prompts import PromptStage, combine_prompt_sections
 from core.infrastructure.storage.prompt_store import PromptTemplateStore
 
 
+STYLE_PRESET_INSTRUCTIONS = {
+    "science_documentary": (
+        "Use precise, evidence-led documentary narration: concrete claims, "
+        "clear causal transitions, restrained imagery, and an earned conclusion."
+    ),
+    "noir_narrative": (
+        "Use atmospheric noir narration with controlled suspense, concise "
+        "sensory detail, and no invented factual claims."
+    ),
+    "educational_explainer": (
+        "Teach step by step with plain definitions, examples, signposting, "
+        "and a concise recap."
+    ),
+    "custom": (
+        "Follow the configured style and tone without adding an implicit "
+        "brand, channel voice, or unsupported factual detail."
+    ),
+}
+
+
 def build_outline_prompt(
     *,
     topic: str,
@@ -183,7 +203,11 @@ def build_scene_script_prompt_variables(
     config: object | None = None,
 ) -> dict[str, str]:
     profile = _generation_profile(config)
-    words_per_minute = get_config_value(config, "script.words_per_minute", 145)
+    words_per_minute = get_config_value(
+        config,
+        "script.quality.words_per_minute",
+        get_config_value(config, "script.words_per_minute", 145),
+    )
     return {
         "topic": _clean_text(topic) or "unknown",
         "profile_block": _profile_block(profile),
@@ -245,6 +269,12 @@ def get_config_value(config: object | None, dotted_path: str, default: Any) -> A
 
 def _generation_profile(config: object | None) -> dict[str, Any]:
     return {
+        "quality_enabled": get_config_value(
+            config,
+            "script.quality",
+            None,
+        )
+        is not None,
         "language": _first_config_value(
             config,
             ("script.language", "content.language", "language"),
@@ -269,6 +299,24 @@ def _generation_profile(config: object | None) -> dict[str, Any]:
             ),
             1800,
         ),
+        "target_audience": _first_config_value(
+            config,
+            ("script.quality.target_audience",),
+            "general audience",
+        ),
+        "style_preset": _first_config_value(
+            config,
+            ("script.quality.style_preset",),
+            "custom",
+        ),
+        "pacing": _first_config_value(
+            config,
+            ("script.quality.pacing",),
+            "balanced",
+        ),
+        "require_cta": bool(
+            get_config_value(config, "script.quality.require_cta", False)
+        ),
     }
 
 
@@ -285,12 +333,42 @@ def _first_config_value(
 
 
 def _profile_block(profile: dict[str, Any]) -> str:
+    legacy_lines = [
+        f"Language: {profile['language']}",
+        f"Style: {profile['style']}",
+        f"Tone: {profile['tone']}",
+        f"Target duration seconds: {profile['target_duration_sec']}",
+    ]
+    if not profile["quality_enabled"]:
+        return "\n".join(legacy_lines)
+    configured_preset = str(profile["style_preset"])
+    preset = (
+        configured_preset
+        if configured_preset in STYLE_PRESET_INSTRUCTIONS
+        else "custom"
+    )
+    preset_instruction = STYLE_PRESET_INSTRUCTIONS[preset]
     return "\n".join(
         [
-            f"Language: {profile['language']}",
-            f"Style: {profile['style']}",
-            f"Tone: {profile['tone']}",
-            f"Target duration seconds: {profile['target_duration_sec']}",
+            *legacy_lines,
+            f"Target audience: {profile['target_audience']}",
+            f"Style preset: {preset}",
+            f"Pacing: {profile['pacing']}",
+            f"Style guidance: {preset_instruction}",
+            (
+                "Conclusion guidance: resolve the central question"
+                + (
+                    " and include a relevant call to action."
+                    if profile["require_cta"]
+                    else "."
+                )
+            ),
+            (
+                "Evidence policy: use only supplied local source statements "
+                "as factual evidence. Never treat model output or an "
+                "unsupported inference as evidence; retain valid "
+                "[source:source_id] references when provided."
+            ),
         ]
     )
 

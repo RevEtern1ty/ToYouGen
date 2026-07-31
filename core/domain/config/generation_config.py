@@ -21,6 +21,103 @@ class SceneMode(str, Enum):
     AUTO = "auto"
     FIXED = "fixed"
 
+
+STYLE_PRESETS = frozenset(
+    {
+        "science_documentary",
+        "noir_narrative",
+        "educational_explainer",
+        "custom",
+    }
+)
+
+
+@dataclass
+class ContentQualityConfig:
+    target_audience: str = "general audience"
+    style_preset: str = "science_documentary"
+    pacing: str = "balanced"
+    words_per_minute: int = 150
+    min_scene_words: int = 8
+    max_scene_words: int = 500
+    duration_tolerance_ratio: float = 0.35
+    max_repeated_sentence_occurrences: int = 1
+    repeated_ngram_size: int = 4
+    max_repeated_ngram_occurrences: int = 3
+    require_hook: bool = True
+    require_transitions: bool = True
+    require_conclusion: bool = True
+    require_cta: bool = False
+    min_factual_claims_per_100_words: float = 0.5
+    prohibited_filler: list[str] = field(
+        default_factory=lambda: [
+            "as an ai language model",
+            "in today's fast-paced world",
+            "delve into",
+            "it is important to note",
+        ]
+    )
+
+    def validate(self) -> None:
+        _require_text(self.target_audience, "script.quality.target_audience")
+        if self.style_preset not in STYLE_PRESETS:
+            raise ValueError(
+                "script.quality.style_preset must be one of: "
+                + ", ".join(sorted(STYLE_PRESETS))
+            )
+        if self.pacing not in {"slow", "balanced", "fast"}:
+            raise ValueError(
+                "script.quality.pacing must be slow, balanced, or fast"
+            )
+        _require_int(self.words_per_minute, "script.quality.words_per_minute")
+        _require_int(self.min_scene_words, "script.quality.min_scene_words")
+        _require_int(self.max_scene_words, "script.quality.max_scene_words")
+        if self.min_scene_words > self.max_scene_words:
+            raise ValueError(
+                "script.quality.min_scene_words must be <= max_scene_words"
+            )
+        _require_ratio(
+            self.duration_tolerance_ratio,
+            "script.quality.duration_tolerance_ratio",
+        )
+        _require_int(
+            self.max_repeated_sentence_occurrences,
+            "script.quality.max_repeated_sentence_occurrences",
+        )
+        _require_int(
+            self.repeated_ngram_size,
+            "script.quality.repeated_ngram_size",
+        )
+        _require_int(
+            self.max_repeated_ngram_occurrences,
+            "script.quality.max_repeated_ngram_occurrences",
+        )
+        for value, label in (
+            (self.require_hook, "require_hook"),
+            (self.require_transitions, "require_transitions"),
+            (self.require_conclusion, "require_conclusion"),
+            (self.require_cta, "require_cta"),
+        ):
+            _require_bool(value, f"script.quality.{label}")
+        _require_number(
+            self.min_factual_claims_per_100_words,
+            "script.quality.min_factual_claims_per_100_words",
+            allow_zero=True,
+        )
+        if not isinstance(self.prohibited_filler, list) or not all(
+            isinstance(item, str) and item.strip()
+            for item in self.prohibited_filler
+        ):
+            raise ValueError(
+                "script.quality.prohibited_filler must be a list of strings"
+            )
+
+    @classmethod
+    def from_dict(cls, data: dict | None) -> "ContentQualityConfig":
+        data = _require_mapping(data, "script.quality")
+        _reject_unknown_fields(data, cls, "script.quality")
+        return cls(**data)
+
 @dataclass
 class ScriptGenerationConfig:
     provider: str = "mock"
@@ -78,10 +175,13 @@ class ScriptConfig:
     tone: str = "serious, narrative"
     target_duration_sec: int = 1800
     generation: ScriptGenerationConfig = field(default_factory=ScriptGenerationConfig)
+    quality: ContentQualityConfig = field(default_factory=ContentQualityConfig)
 
     def validate(self) -> None:
         if isinstance(self.generation, dict):
             self.generation = ScriptGenerationConfig.from_dict(self.generation)
+        if isinstance(self.quality, dict):
+            self.quality = ContentQualityConfig.from_dict(self.quality)
 
         _require_text(self.scene_mode, "script.scene_mode")
         if self.scene_mode not in {"auto", "fixed"}:
@@ -111,6 +211,7 @@ class ScriptConfig:
             )
 
         self.generation.validate()
+        self.quality.validate()
 
     @classmethod
     def from_dict(cls, data: dict | None) -> "ScriptConfig":
@@ -125,6 +226,7 @@ class ScriptConfig:
             tone=data.get("tone", "serious, narrative"),
             target_duration_sec=data.get("target_duration_sec", 1800),
             generation=ScriptGenerationConfig.from_dict(data.get("generation")),
+            quality=ContentQualityConfig.from_dict(data.get("quality")),
         )
 
 
@@ -307,6 +409,13 @@ def _require_number(value: object, label: str, *, allow_zero: bool = False) -> N
     if value < 0 or (value == 0 and not allow_zero):
         operator = ">= 0" if allow_zero else "> 0"
         raise ValueError(f"{label} must be {operator}")
+
+
+def _require_ratio(value: object, label: str) -> None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{label} must be a number")
+    if not 0 <= value <= 1:
+        raise ValueError(f"{label} must be between 0 and 1")
 
 
 def _require_text(value: object, label: str) -> None:

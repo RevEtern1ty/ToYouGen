@@ -246,6 +246,32 @@ class GenerationJobApplication:
             auto_start=auto_start,
         )
 
+    def submit_content_quality(
+        self,
+        topic_id: str,
+        artifact_ref: ArtifactRef,
+        revision_id: str,
+        *,
+        auto_start: bool = True,
+    ) -> GenerationJob:
+        return self._submit(
+            topic_id,
+            "analyze_content_quality",
+            artifact_ref,
+            lambda control: _quality_operation(
+                control,
+                lambda: self.quality.analyze_content_quality(
+                    topic_id,
+                    artifact_ref,
+                    revision_id,
+                ),
+            ),
+            target_scene=artifact_ref.item_id,
+            metadata={"revision_id": revision_id, "max_attempts": 1},
+            max_attempts=1,
+            auto_start=auto_start,
+        )
+
     def execute_queued_job(self, job_id: str) -> GenerationJob:
         job = self.job_service.get_job(job_id)
         metadata = job.metadata
@@ -331,6 +357,18 @@ class GenerationJobApplication:
             operation = lambda control: _quality_operation(
                 control,
                 lambda: self.quality.fact_check_artifact(
+                    job.topic_id,
+                    job.target_artifact,
+                    _required_metadata_string(
+                        metadata,
+                        "revision_id",
+                    ),
+                ),
+            )
+        elif job.operation == "analyze_content_quality":
+            operation = lambda control: _quality_operation(
+                control,
+                lambda: self.quality.analyze_content_quality(
                     job.topic_id,
                     job.target_artifact,
                     _required_metadata_string(

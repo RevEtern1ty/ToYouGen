@@ -16,6 +16,7 @@ from core.application.topic.validation import (
 )
 from core.application.workspace.artifact_editor import ArtifactEditorService
 from core.application.workspace.dtos import (
+    ContentQualitySummaryDTO,
     FactCheckSummaryDTO,
     TopicWorkspaceDTO,
     ValidationSummaryDTO,
@@ -120,6 +121,14 @@ class TopicWorkspaceService:
                 final_script.summary.approved_content_sha256
             ),
         )
+        content_quality_status = self.quality_service.content_quality_status(
+            topic_id,
+            self.final_script_editor.artifact_ref,
+            revision_id=final_script.summary.approved_revision_id,
+            content_sha256=(
+                final_script.summary.approved_content_sha256
+            ),
+        )
         approved_text_sha256 = self._approved_text_sha256(
             topic_id,
             final_script.summary.approved_revision_id,
@@ -143,6 +152,9 @@ class TopicWorkspaceService:
                 output_root,
                 fact_status,
                 approved_text_sha256,
+            ),
+            content_quality_summary=_content_quality_summary(
+                content_quality_status,
             ),
             generation_status=_generation_status(output_root),
             artifact_summaries=tuple(summaries),
@@ -348,6 +360,38 @@ def _fact_check_summary(
     )
 
 
+def _content_quality_summary(
+    bound_status: dict[str, Any],
+) -> ContentQualitySummaryDTO:
+    if not bound_status.get("available"):
+        return ContentQualitySummaryDTO(available=False)
+    report = bound_status["report"]
+    return ContentQualitySummaryDTO(
+        available=True,
+        status=_optional_string(report.get("status")),
+        artifact_kind=_optional_string(report.get("artifact_kind")),
+        artifact_id=_optional_string(report.get("artifact_id")),
+        revision_id=_optional_string(report.get("revision_id")),
+        content_sha256=_optional_string(report.get("content_sha256")),
+        validator_version=_optional_string(report.get("validator_version")),
+        created_at=_optional_string(report.get("created_at")),
+        stale=bool(bound_status.get("stale")),
+        stale_reason=_optional_string(bound_status.get("stale_reason")),
+        blockers=_string_tuple(report.get("blockers")),
+        warnings=_string_tuple(report.get("warnings")),
+        metrics=(
+            dict(report["metrics"])
+            if isinstance(report.get("metrics"), dict)
+            else {}
+        ),
+        recommendations=_string_tuple(report.get("recommendations")),
+        evidence=_mapping_tuple(report.get("evidence")),
+        unresolved_claims=_mapping_tuple(
+            report.get("unresolved_claims")
+        ),
+    )
+
+
 def _generation_status(output_root: Path) -> dict[str, Any]:
     data = _load_optional_json(output_root / "pipeline_result.json")
     if data is None:
@@ -416,3 +460,9 @@ def _string_tuple(value: Any) -> tuple[str, ...]:
     if not isinstance(value, list):
         return ()
     return tuple(item for item in value if isinstance(item, str))
+
+
+def _mapping_tuple(value: Any) -> tuple[dict[str, Any], ...]:
+    if not isinstance(value, list):
+        return ()
+    return tuple(dict(item) for item in value if isinstance(item, dict))

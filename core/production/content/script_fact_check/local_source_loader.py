@@ -18,6 +18,7 @@ def load_local_sources(
     *,
     data_dir: Path | None = None,
     output_dir: Path | None = None,
+    include_output_facts: bool = True,
 ) -> list[Evidence]:
     """
     Load local offline evidence sources for a topic.
@@ -32,7 +33,7 @@ def load_local_sources(
         _artifact_path(artifacts.get("facts_path"))
         or output_root / topic / "facts.yaml"
     )
-    if facts_path.exists() and facts_path.is_file():
+    if include_output_facts and facts_path.exists() and facts_path.is_file():
         evidence.extend(_load_facts_yaml(facts_path))
 
     context_path = data_root / topic / "context.txt"

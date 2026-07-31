@@ -274,6 +274,48 @@ class FactCheckSummaryDTO:
 
 
 @dataclass(frozen=True)
+class ContentQualitySummaryDTO:
+    available: bool
+    status: str | None = None
+    artifact_kind: str | None = None
+    artifact_id: str | None = None
+    revision_id: str | None = None
+    content_sha256: str | None = None
+    validator_version: str | None = None
+    created_at: str | None = None
+    stale: bool = False
+    stale_reason: str | None = None
+    blockers: tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
+    metrics: dict[str, Any] = field(default_factory=dict)
+    recommendations: tuple[str, ...] = ()
+    evidence: tuple[dict[str, Any], ...] = ()
+    unresolved_claims: tuple[dict[str, Any], ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "available": self.available,
+            "status": self.status,
+            "artifact_kind": self.artifact_kind,
+            "artifact_id": self.artifact_id,
+            "revision_id": self.revision_id,
+            "content_sha256": self.content_sha256,
+            "validator_version": self.validator_version,
+            "created_at": self.created_at,
+            "stale": self.stale,
+            "stale_reason": self.stale_reason,
+            "blockers": list(self.blockers),
+            "warnings": list(self.warnings),
+            "metrics": dict(self.metrics),
+            "recommendations": list(self.recommendations),
+            "evidence": [dict(item) for item in self.evidence],
+            "unresolved_claims": [
+                dict(item) for item in self.unresolved_claims
+            ],
+        }
+
+
+@dataclass(frozen=True)
 class TopicWorkspaceDTO:
     topic_id: str
     topic_metadata: dict[str, Any]
@@ -286,6 +328,7 @@ class TopicWorkspaceDTO:
     final_script: FinalScriptDTO
     validation_summary: ValidationSummaryDTO
     fact_check_summary: FactCheckSummaryDTO
+    content_quality_summary: ContentQualitySummaryDTO
     generation_status: dict[str, Any]
     artifact_summaries: tuple[ArtifactSummaryDTO, ...]
 
@@ -306,6 +349,7 @@ class TopicWorkspaceDTO:
             "final_script": self.final_script.to_dict(),
             "validation_summary": self.validation_summary.to_dict(),
             "fact_check_summary": self.fact_check_summary.to_dict(),
+            "content_quality_summary": self.content_quality_summary.to_dict(),
             "generation_status": dict(self.generation_status),
             "artifact_summaries": [
                 summary.to_dict() for summary in self.artifact_summaries

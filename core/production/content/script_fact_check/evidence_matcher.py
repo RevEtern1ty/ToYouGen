@@ -138,6 +138,20 @@ def match_claim_to_evidence(
     Compare a claim against local evidence using simple token overlap.
     """
 
+    if claim.claim_class in {"opinion", "creative"}:
+        return ClaimCheckResult(
+            claim_id=claim.id,
+            claim=claim.text,
+            verdict="not_checkable",
+            confidence=1.0,
+            evidence=[],
+            reason=(
+                "Statement is classified as non-factual "
+                f"{claim.claim_class} content."
+            ),
+            support_type=claim.claim_class,
+        )
+
     if not evidence_items:
         return ClaimCheckResult(
             claim_id=claim.id,

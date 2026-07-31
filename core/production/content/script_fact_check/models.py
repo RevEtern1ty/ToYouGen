@@ -4,6 +4,18 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 
+SUPPORT_TYPES = frozenset(
+    {
+        "direct",
+        "partial",
+        "unsupported",
+        "contradicted",
+        "opinion",
+        "creative",
+    }
+)
+
+
 def derive_fact_report_status(
     *,
     claims_checked: int,
@@ -38,6 +50,7 @@ class Claim:
     detected_entities: list[str] = field(default_factory=list)
     detected_numbers: list[str] = field(default_factory=list)
     detected_dates: list[str] = field(default_factory=list)
+    claim_class: str = "factual"
 
     def to_dict(self) -> dict:
         return asdict(self)

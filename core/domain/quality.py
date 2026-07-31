@@ -86,6 +86,80 @@ class ArtifactFactCheckReport:
         return cls(**values)
 
 
+@dataclass(frozen=True)
+class ContentQualityReport:
+    report_id: str
+    topic_id: str
+    artifact_ref: ArtifactRef
+    revision_id: str
+    content_sha256: str
+    validator_version: str
+    created_at: str
+    status: str
+    blockers: tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
+    metrics: dict[str, Any] = field(default_factory=dict)
+    recommendations: tuple[str, ...] = ()
+    evidence: tuple[dict[str, Any], ...] = ()
+    unresolved_claims: tuple[dict[str, Any], ...] = ()
+    schema_version: int = QUALITY_SCHEMA_VERSION
+
+    @property
+    def errors(self) -> tuple[str, ...]:
+        return self.blockers
+
+    def __post_init__(self) -> None:
+        _validate_common_report(self)
+        if self.status not in {"passed", "warning", "blocked"}:
+            raise ValidationError("content quality report status is invalid")
+        if not all(isinstance(item, str) for item in self.recommendations):
+            raise ValidationError(
+                "content quality recommendations must contain strings"
+            )
+        if not all(isinstance(item, dict) for item in self.evidence):
+            raise ValidationError("content quality evidence must contain objects")
+        if not all(isinstance(item, dict) for item in self.unresolved_claims):
+            raise ValidationError(
+                "content quality unresolved_claims must contain objects"
+            )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            **_report_to_dict(self),
+            "blockers": list(self.blockers),
+            "recommendations": list(self.recommendations),
+            "evidence": [dict(item) for item in self.evidence],
+            "unresolved_claims": [
+                dict(item) for item in self.unresolved_claims
+            ],
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "ContentQualityReport":
+        extra_fields = {
+            "blockers",
+            "recommendations",
+            "evidence",
+            "unresolved_claims",
+        }
+        common = {
+            key: value for key, value in data.items() if key not in extra_fields
+        }
+        values = _report_from_dict(common)
+        blockers = _string_tuple(data, "blockers")
+        if values["errors"] != blockers:
+            raise ValidationError("content quality blockers must match errors")
+        values.pop("errors")
+        values["blockers"] = blockers
+        values["recommendations"] = _string_tuple(data, "recommendations")
+        values["evidence"] = _mapping_tuple(data, "evidence")
+        values["unresolved_claims"] = _mapping_tuple(
+            data,
+            "unresolved_claims",
+        )
+        return cls(**values)
+
+
 def _validate_common_report(report: Any) -> None:
     if report.schema_version != QUALITY_SCHEMA_VERSION:
         raise ValidationError("unsupported quality report schema version")
@@ -216,3 +290,15 @@ def _string_tuple(
     ):
         raise ValidationError(f"{field_name} must be a list of strings")
     return tuple(value)
+
+
+def _mapping_tuple(
+    data: dict[str, Any],
+    field_name: str,
+) -> tuple[dict[str, Any], ...]:
+    value = data.get(field_name)
+    if not isinstance(value, list) or not all(
+        isinstance(item, dict) for item in value
+    ):
+        raise ValidationError(f"{field_name} must be a list of objects")
+    return tuple(dict(item) for item in value)

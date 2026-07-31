@@ -27,6 +27,27 @@ script:
     model: llama3.1:8b
     timeout_sec: 30
     temperature: 0.7
+  quality:
+    target_audience: general audience
+    style_preset: science_documentary
+    pacing: balanced
+    words_per_minute: 150
+    min_scene_words: 8
+    max_scene_words: 500
+    duration_tolerance_ratio: 0.35
+    max_repeated_sentence_occurrences: 1
+    repeated_ngram_size: 4
+    max_repeated_ngram_occurrences: 3
+    require_hook: true
+    require_transitions: true
+    require_conclusion: true
+    require_cta: false
+    min_factual_claims_per_100_words: 0.5
+    prohibited_filler:
+      - as an ai language model
+      - in today's fast-paced world
+      - delve into
+      - it is important to note
 
 images:
   images_per_scene: 2
