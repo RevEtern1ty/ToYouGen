@@ -101,7 +101,7 @@ def atomic_publish_files(
 
 def _temporary_sibling(path: Path, purpose: str) -> Path:
     suffix = ".tmp" if purpose == "tmp" else ""
-    return path.parent / f".{purpose}-{uuid4().hex}{suffix}"
+    return path.parent / f".{purpose}-{uuid4().hex[:16]}{suffix}"
 
 
 def atomic_publish_directory(
@@ -113,7 +113,7 @@ def atomic_publish_directory(
     """Build a directory off-path and swap it into place with rollback."""
     path.parent.mkdir(parents=True, exist_ok=True)
     staging_path = Path(
-        tempfile.mkdtemp(prefix=f".{path.name}.publish-", dir=path.parent)
+        tempfile.mkdtemp(prefix=".publish-", dir=path.parent)
     )
     backup_path: Path | None = None
     try:
@@ -125,7 +125,7 @@ def atomic_publish_directory(
                 )
             if not path.is_dir():
                 raise NotADirectoryError(f"Artifact target is not a directory: {path}")
-            backup_path = path.parent / f".{path.name}.backup-{uuid4().hex}"
+            backup_path = path.parent / f".backup-{uuid4().hex[:16]}"
             path.replace(backup_path)
         staging_path.replace(path)
     except Exception:

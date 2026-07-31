@@ -57,11 +57,13 @@ def test_revision_store_lists_revisions_for_artifact_ref(tmp_path):
     service = ArtifactRevisionService(store, id_factory=lambda: "rev_a")
     ref = ArtifactRef(ArtifactKind.SCENE_SCRIPT, item_id="scene_004")
 
+    assert store.has_revisions("demo", ref) is False
     service.create_revision("demo", ref, {"narration": "First"})
 
     revisions = store.list_revisions("demo", ref)
 
     assert [revision.revision_id for revision in revisions] == ["rev_a"]
+    assert store.has_revisions("demo", ref) is True
     assert (
         tmp_path
         / "output"

@@ -415,7 +415,7 @@ def _mapping(content: Any) -> dict[str, Any]:
 
 
 def _report_id(prefix: str) -> str:
-    return f"{prefix}_{uuid4().hex}"
+    return f"{prefix}_{uuid4().hex[:20]}"
 
 
 def _timestamp() -> str:

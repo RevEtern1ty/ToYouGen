@@ -12,6 +12,7 @@ from core.application.workspace.dtos import (
     ApprovalResult,
     DraftSaveRequest,
     DraftSaveResult,
+    SceneDTO,
     SceneScriptDTO,
 )
 from core.application.workspace.scene_editor import SceneEditorService
@@ -56,7 +57,21 @@ class SceneScriptEditorService:
         topic_id: str,
         scene_id: str,
     ) -> SceneScriptDTO:
-        self.scene_editor.get_scene(topic_id, scene_id)
+        scene = self.scene_editor.get_scene(topic_id, scene_id)
+        return self.get_scene_script_for_active_scene(topic_id, scene)
+
+    def get_scene_script_for_active_scene(
+        self,
+        topic_id: str,
+        scene: SceneDTO,
+    ) -> SceneScriptDTO:
+        if (
+            scene.topic_id != topic_id
+            or scene.soft_deleted
+            or scene.scene is None
+        ):
+            raise ValidationError("active scene does not match the workspace")
+        scene_id = scene.scene_id
         state = self.editor.get_state(
             topic_id,
             _scene_script_ref(scene_id),

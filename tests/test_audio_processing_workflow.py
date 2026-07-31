@@ -211,6 +211,30 @@ def test_generation_cache_preserves_approved_revision(audio_service) -> None:
     ]
 
 
+def test_audio_revision_checksum_streams_file(
+    audio_service,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    generated = audio_service.generate(
+        "audio_demo",
+        scene_ids=["scene_one"],
+        mode="missing",
+    )["generated"][0]
+    revision_id = generated["revision"]["audio_revision_id"]
+
+    def refuse_read_bytes(path: Path) -> bytes:
+        raise AssertionError(f"audio checksum must stream: {path}")
+
+    monkeypatch.setattr(Path, "read_bytes", refuse_read_bytes)
+
+    revision = audio_service.store.load_revision(
+        "audio_demo",
+        revision_id,
+    )
+
+    assert revision.audio_revision_id == revision_id
+
+
 def test_manual_replacement_and_pronunciation_preview(audio_service) -> None:
     audio_service.save_pronunciation(
         "audio_demo",

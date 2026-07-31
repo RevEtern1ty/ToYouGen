@@ -47,6 +47,7 @@ class VisualStore:
     def list_workspace(self, topic: str) -> dict[str, Any]:
         topic = self._require_topic(topic)
         index = self._load_index(topic)
+        visual_root = self._visual_root(topic)
         scenes: dict[str, Any] = {}
         for scene_id, value in index["scenes"].items():
             prompts = value.get("prompts", _empty_prompt_selection())
@@ -63,7 +64,13 @@ class VisualStore:
                     slot_kind: {
                         **selection,
                         "revisions": [
-                            self.load_asset(topic, revision_id).to_dict()
+                            self._load_indexed_asset(
+                                topic,
+                                visual_root,
+                                scene_id,
+                                slot_kind,
+                                revision_id,
+                            ).to_dict()
                             for revision_id in selection["revision_ids"]
                         ],
                     }
@@ -219,22 +226,104 @@ class VisualStore:
     def load_asset(self, topic: str, revision_id: str) -> VisualAssetRevision:
         topic = self._require_topic(topic)
         revision_id = _safe_storage_id(revision_id, "revision_id")
+        visual_root = self._visual_root(topic)
         matches = list(
-            self._visual_root(topic).glob(
+            visual_root.glob(
                 f"revisions/*/*/{revision_id}/revision.json"
             )
         )
         if len(matches) != 1:
             raise ValidationError(f"visual asset not found: {revision_id}")
+        return self._load_asset_record(
+            topic,
+            visual_root,
+            revision_id,
+            matches[0],
+        )
+
+    def _load_indexed_asset(
+        self,
+        topic: str,
+        visual_root: Path,
+        scene_id: str,
+        slot_kind: str,
+        revision_id: str,
+    ) -> VisualAssetRevision:
+        scene_id = validate_topic_id(scene_id)
+        if slot_kind not in VISUAL_SLOT_KINDS:
+            raise ValidationError("visual slot_kind is invalid")
+        revision_id = _safe_storage_id(revision_id, "revision_id")
+        metadata_path = (
+            visual_root
+            / "revisions"
+            / scene_id
+            / slot_kind
+            / revision_id
+            / "revision.json"
+        )
+        return self._load_asset_record(
+            topic,
+            visual_root,
+            revision_id,
+            metadata_path,
+            expected_scene_id=scene_id,
+            expected_slot_kind=slot_kind,
+            indexed_directory=metadata_path.parent,
+        )
+
+    def _load_asset_record(
+        self,
+        topic: str,
+        visual_root: Path,
+        revision_id: str,
+        metadata_path: Path,
+        *,
+        expected_scene_id: str | None = None,
+        expected_slot_kind: str | None = None,
+        indexed_directory: Path | None = None,
+    ) -> VisualAssetRevision:
+        if not metadata_path.is_file():
+            raise ValidationError(f"visual asset not found: {revision_id}")
         try:
-            value = json.loads(matches[0].read_text(encoding="utf-8"))
+            value = json.loads(metadata_path.read_text(encoding="utf-8"))
             revision = VisualAssetRevision.from_dict(value)
         except (OSError, UnicodeError, json.JSONDecodeError, TypeError) as exc:
             raise ValidationError(f"invalid visual asset: {exc}") from exc
-        if revision.topic != topic:
-            raise ValidationError("visual asset topic does not match path")
-        path = self.asset_path(topic, revision)
-        if hashlib.sha256(path.read_bytes()).hexdigest() != revision.content_sha256:
+        if revision.topic != topic or revision.asset_revision_id != revision_id:
+            raise ValidationError("visual asset identity does not match path")
+        if (
+            expected_scene_id is not None
+            and revision.scene_id != expected_scene_id
+        ):
+            raise ValidationError("visual asset scene does not match index")
+        if (
+            expected_slot_kind is not None
+            and revision.slot_kind != expected_slot_kind
+        ):
+            raise ValidationError("visual asset slot does not match index")
+        if indexed_directory is not None:
+            source_path = indexed_directory / (
+                f"original{_safe_extension(revision.original_filename)}"
+            )
+            preview_path = indexed_directory / "preview.png"
+            if revision.stored_path != source_path.relative_to(
+                visual_root
+            ).as_posix():
+                raise ValidationError("visual asset stored_path is not canonical")
+            if revision.preview_path != preview_path.relative_to(
+                visual_root
+            ).as_posix():
+                raise ValidationError("visual asset preview_path is not canonical")
+            if not source_path.is_file():
+                raise ValidationError("visual asset file is missing")
+            path = source_path
+        else:
+            path = self._revision_file_from_root(
+                visual_root,
+                revision.stored_path,
+                "visual asset",
+            )
+        if _sha256_file(path) != revision.content_sha256:
             raise ValidationError("visual asset file checksum mismatch")
         return revision
 
@@ -333,8 +422,10 @@ class VisualStore:
             raise ValidationError(f"invalid thumbnail: {exc}") from exc
         if revision.topic != topic:
             raise ValidationError("thumbnail topic does not match path")
-        content = self.thumbnail_path(topic, revision).read_bytes()
-        if hashlib.sha256(content).hexdigest() != revision.content_sha256:
+        if (
+            _sha256_file(self.thumbnail_path(topic, revision))
+            != revision.content_sha256
+        ):
             raise ValidationError("thumbnail file checksum mismatch")
         return revision
 
@@ -521,11 +612,23 @@ class VisualStore:
 
     def _revision_file(self, topic: str, relative: str, label: str) -> Path:
         topic = self._require_topic(topic)
+        return self._revision_file_from_root(
+            self._visual_root(topic),
+            relative,
+            label,
+        )
+
+    @staticmethod
+    def _revision_file_from_root(
+        visual_root: Path,
+        relative: str,
+        label: str,
+    ) -> Path:
         if not isinstance(relative, str) or not relative:
             raise ValidationError(f"{label} path is invalid")
         path = ensure_within_root(
-            self._visual_root(topic) / relative,
-            self._visual_root(topic),
+            visual_root / relative,
+            visual_root,
         )
         if not path.is_file():
             raise ValidationError(f"{label} file is missing")
@@ -693,6 +796,14 @@ def _safe_storage_id(value: str, name: str) -> str:
     if not all(character.isalnum() or character in "_.-" for character in value):
         raise ValidationError(f"{name} must be storage-safe")
     return value
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _json_text(value: dict[str, Any]) -> str:

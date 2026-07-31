@@ -184,7 +184,7 @@ class AudioStore:
         if revision.topic != topic:
             raise ValidationError("audio revision topic does not match path")
         path = self.audio_path(topic, revision)
-        if hashlib.sha256(path.read_bytes()).hexdigest() != revision.audio_sha256:
+        if _sha256_file(path) != revision.audio_sha256:
             raise ValidationError("audio revision file checksum mismatch")
         return revision
 
@@ -443,6 +443,14 @@ def _audio_extension(audio_format: str) -> str:
     if value not in extensions:
         raise ValidationError(f"unsupported audio format: {audio_format}")
     return extensions[value]
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _safe_storage_id(value: str, name: str) -> str:

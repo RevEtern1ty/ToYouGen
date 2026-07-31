@@ -52,6 +52,20 @@ class RevisionStore:
         revision_id: str,
     ) -> ArtifactRevision:
         path = self.revision_path(topic, artifact_ref, revision_id)
+        return self._load_revision_path(
+            topic,
+            artifact_ref,
+            revision_id,
+            path,
+        )
+
+    def _load_revision_path(
+        self,
+        topic: str,
+        artifact_ref: ArtifactRef,
+        revision_id: str,
+        path: Path,
+    ) -> ArtifactRevision:
         revision = ArtifactRevision.from_dict(read_json(path))
         self._validate_record_context(topic, artifact_ref, revision.topic_id)
         if revision.artifact_ref != artifact_ref:
@@ -79,6 +93,10 @@ class RevisionStore:
         for revision_dir in sorted(root.iterdir()):
             if not revision_dir.is_dir() or revision_dir.name.startswith("."):
                 continue
+            artifact_paths.validate_storage_id(
+                revision_dir.name,
+                "revision_id",
+            )
             path = revision_dir / REVISION_FILE_NAME
             if not path.is_file():
                 raise ArtifactIntegrityError(
@@ -86,12 +104,38 @@ class RevisionStore:
                     f"{revision_dir}"
                 )
             revisions.append(
-                self.load_revision(topic, artifact_ref, revision_dir.name)
+                self._load_revision_path(
+                    topic,
+                    artifact_ref,
+                    revision_dir.name,
+                    path,
+                )
             )
         return sorted(
             revisions,
             key=_revision_sort_key,
         )
+
+    def has_revisions(
+        self,
+        topic: str,
+        artifact_ref: ArtifactRef,
+    ) -> bool:
+        root = self.revisions_root(topic, artifact_ref)
+        if not root.exists():
+            return False
+        if not root.is_dir():
+            raise ValidationError(f"Revision root is not a directory: {root}")
+        for revision_dir in sorted(root.iterdir()):
+            if not revision_dir.is_dir() or revision_dir.name.startswith("."):
+                continue
+            if not (revision_dir / REVISION_FILE_NAME).is_file():
+                raise ArtifactIntegrityError(
+                    f"revision directory is missing {REVISION_FILE_NAME}: "
+                    f"{revision_dir}"
+                )
+            return True
+        return False
 
     def revision_path(
         self,

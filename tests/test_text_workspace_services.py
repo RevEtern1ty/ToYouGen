@@ -166,6 +166,27 @@ def test_workspace_loads_safe_complete_summary(
     assert str(workspace_runtime["output_dir"]) not in json.dumps(payload)
 
 
+def test_workspace_does_not_relist_scenes_for_each_script(
+    workspace_runtime: dict,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service = workspace_runtime["service"]
+    original = service.scene_editor.list_scenes
+    calls = 0
+
+    def counted(topic_id: str):
+        nonlocal calls
+        calls += 1
+        return original(topic_id)
+
+    monkeypatch.setattr(service.scene_editor, "list_scenes", counted)
+
+    workspace = service.get_workspace(TOPIC_ID)
+
+    assert len(workspace.scene_scripts) == 2
+    assert calls == 1
+
+
 def test_workspace_rejects_unknown_topic(
     workspace_runtime: dict,
 ) -> None:

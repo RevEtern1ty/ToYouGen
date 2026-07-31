@@ -193,6 +193,7 @@ def test_content_quality_job_runs_without_paid_provider(tmp_path):
         FINAL_SCRIPT,
     )
     assert len(reports) == 1
+    assert len(reports[0].report_id) == len("content_") + 20
 
 
 def test_quality_prompt_profile_uses_preset_and_safe_custom_fallback():

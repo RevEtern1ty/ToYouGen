@@ -202,6 +202,41 @@ def test_manual_image_validation_duplicate_and_safety(
         )
 
 
+def test_visual_workspace_uses_indexed_paths_and_streaming_hashes(
+    visual_service: VisualWorkflowService,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    visual_service.generate_prompts("visual_demo")
+    imported = visual_service.import_scene_asset(
+        "visual_demo",
+        "scene_one",
+        "primary",
+        filename="indexed.png",
+        content=_png(),
+    )
+    original_glob = Path.glob
+
+    def guarded_glob(path: Path, pattern: str):
+        if pattern.startswith("revisions/*/*/"):
+            raise AssertionError("indexed visual lookup must not glob")
+        return original_glob(path, pattern)
+
+    def refuse_read_bytes(path: Path) -> bytes:
+        raise AssertionError(f"visual checksum must stream: {path}")
+
+    monkeypatch.setattr(Path, "glob", guarded_glob)
+    monkeypatch.setattr(Path, "read_bytes", refuse_read_bytes)
+
+    workspace = visual_service.store.list_workspace("visual_demo")
+
+    revisions = workspace["scenes"]["scene_one"]["slots"]["primary"][
+        "revisions"
+    ]
+    assert revisions[0]["asset_revision_id"] == imported["asset"][
+        "asset_revision_id"
+    ]
+
+
 def test_manual_video_import_uses_probe_and_preview(
     visual_service: VisualWorkflowService,
 ) -> None:

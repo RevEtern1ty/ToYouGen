@@ -91,9 +91,9 @@ class TopicWorkspaceService:
         outline = self.outline_editor.get_outline(topic_id)
         scenes = self.scene_editor.list_scenes(topic_id)
         scene_scripts = tuple(
-            self.scene_script_editor.get_scene_script(
+            self.scene_script_editor.get_scene_script_for_active_scene(
                 topic_id,
-                scene.scene_id,
+                scene,
             )
             for scene in scenes.scenes
         )

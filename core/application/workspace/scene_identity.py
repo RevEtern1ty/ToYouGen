@@ -128,11 +128,10 @@ class SceneIdentityService:
         for scene in document["scenes"]:
             scene_id = scene["id"]
             artifact_ref = ArtifactRef(ArtifactKind.SCENE, scene_id)
-            revisions = self.editor.revision_store.list_revisions(
+            if self.editor.revision_store.has_revisions(
                 topic_id,
                 artifact_ref,
-            )
-            if revisions:
+            ):
                 continue
             revision = self.editor.revision_service.create_revision(
                 topic_id,
@@ -189,11 +188,10 @@ class SceneIdentityService:
                 ArtifactKind.SCENE_SCRIPT,
                 scene_id,
             )
-            revisions = self.editor.revision_store.list_revisions(
+            if not self.editor.revision_store.has_revisions(
                 topic_id,
                 artifact_ref,
-            )
-            if not revisions:
+            ):
                 revision = self.editor.revision_service.create_revision(
                     topic_id,
                     artifact_ref,

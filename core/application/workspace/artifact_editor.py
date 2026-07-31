@@ -113,42 +113,68 @@ class ArtifactEditorService:
                 revision_count=len(revisions),
             )
 
-        try:
-            resolved = self.resolution_service.resolve(
-                topic_id,
-                artifact_ref,
-                allow_legacy_fallback=True,
-                allow_stale_approval=True,
+        if approval is not None:
+            revision = next(
+                (
+                    item
+                    for item in revisions
+                    if item.revision_id == approval.approved_revision_id
+                ),
+                None,
             )
-        except ValidationError as exc:
-            if allow_missing and str(exc).startswith(
-                "no content is available"
-            ):
-                return ArtifactEditorState(
-                    artifact_ref=artifact_ref,
-                    content=None,
-                    content_sha256=None,
-                    active_source="missing",
-                    target_id=None,
-                    draft=None,
-                    approval=approval,
-                    revision_count=len(revisions),
+            if revision is None:
+                revision = self.revision_store.load_revision(
+                    topic_id,
+                    artifact_ref,
+                    approval.approved_revision_id,
                 )
-            raise
-
-        source = (
-            "legacy"
-            if resolved.legacy_fallback
-            else "approved"
-            if resolved.approved
-            else "revision"
-        )
+            if revision.content_sha256 != approval.approved_content_sha256:
+                raise ValidationError(
+                    "approved content hash does not match the referenced revision"
+                )
+            content = revision.content
+            content_sha256 = revision.content_sha256
+            source = "approved"
+            target_id = revision.revision_id
+        elif revisions:
+            revision = revisions[-1]
+            content = revision.content
+            content_sha256 = revision.content_sha256
+            source = "revision"
+            target_id = revision.revision_id
+        else:
+            try:
+                resolved = self.resolution_service.resolve(
+                    topic_id,
+                    artifact_ref,
+                    allow_legacy_fallback=True,
+                    allow_stale_approval=True,
+                )
+            except ValidationError as exc:
+                if allow_missing and str(exc).startswith(
+                    "no content is available"
+                ):
+                    return ArtifactEditorState(
+                        artifact_ref=artifact_ref,
+                        content=None,
+                        content_sha256=None,
+                        active_source="missing",
+                        target_id=None,
+                        draft=None,
+                        approval=approval,
+                        revision_count=0,
+                    )
+                raise
+            content = resolved.content
+            content_sha256 = resolved.content_sha256
+            source = "legacy"
+            target_id = resolved.target_id
         return ArtifactEditorState(
             artifact_ref=artifact_ref,
-            content=resolved.content,
-            content_sha256=resolved.content_sha256,
+            content=content,
+            content_sha256=content_sha256,
             active_source=source,
-            target_id=resolved.target_id,
+            target_id=target_id,
             draft=None,
             approval=approval,
             revision_count=len(revisions),

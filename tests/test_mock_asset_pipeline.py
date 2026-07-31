@@ -499,7 +499,7 @@ def test_mock_tts_metadata_publish_failure_restores_audio_pair(
         "state": "previous"
     }
     assert not list(topic_dir.glob(".*.tmp"))
-    assert not list(topic_dir.glob(".*.backup-*"))
+    assert not list(topic_dir.glob(".backup-*"))
 
 
 def test_mock_images_follow_configured_pipeline_plan(tmp_path, monkeypatch):
@@ -581,8 +581,8 @@ def test_mock_image_failure_preserves_previous_collection(tmp_path, monkeypatch)
 
     assert previous_path.read_bytes() == b"previous"
     assert sorted(path.name for path in images_dir.iterdir()) == ["previous.png"]
-    assert not list(topic_dir.glob(".images.publish-*"))
-    assert not list(topic_dir.glob(".images.backup-*"))
+    assert not list(topic_dir.glob(".publish-*"))
+    assert not list(topic_dir.glob(".backup-*"))
 
 
 def test_mock_shorts_failure_preserves_previous_collection(tmp_path, monkeypatch):
@@ -624,8 +624,8 @@ def test_mock_shorts_failure_preserves_previous_collection(tmp_path, monkeypatch
 
     assert previous_path.read_bytes() == b"previous"
     assert sorted(path.name for path in shorts_dir.iterdir()) == ["previous.mp4"]
-    assert not list(topic_dir.glob(".shorts.publish-*"))
-    assert not list(topic_dir.glob(".shorts.backup-*"))
+    assert not list(topic_dir.glob(".publish-*"))
+    assert not list(topic_dir.glob(".backup-*"))
 
 
 def test_markdown_rejects_missing_script_validation_before_writing(
