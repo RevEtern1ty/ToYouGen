@@ -85,6 +85,9 @@ class ProjectService:
         title: str,
         context: str | None = None,
         niche: str | None = None,
+        language: str | None = None,
+        style: str | None = None,
+        target_duration_sec: int | None = None,
     ) -> dict[str, Any]:
         title = _required_text(title, "title")
         topic_dir = init_topic(
@@ -92,6 +95,20 @@ class ProjectService:
             title=title,
             status="draft",
             niche=_optional_text(niche),
+            language=(
+                _required_text(language, "language")
+                if language is not None
+                else None
+            ),
+            style=(
+                _required_text(style, "style")
+                if style is not None
+                else None
+            ),
+            target_duration_sec=_optional_positive_int(
+                target_duration_sec,
+                "target_duration_sec",
+            ),
             data_dir=self.data_dir,
             topics_file=self.topics_file,
         )
@@ -141,6 +158,10 @@ class ProjectService:
         generation = config.script.generation
         return {
             "topic_id": topic_id,
+            "language": config.script.language,
+            "style": config.script.style,
+            "tone": config.script.tone,
+            "target_duration_sec": config.script.target_duration_sec,
             "provider": generation.provider,
             "model": generation.model,
             "timeout_sec": generation.timeout_sec,
@@ -159,6 +180,10 @@ class ProjectService:
                 "scene_mode": config.script.scene_mode,
                 "fixed_scene_count": config.script.fixed_scene_count,
                 "max_scenes": config.script.max_scenes,
+                "language": config.script.language,
+                "style": config.script.style,
+                "tone": config.script.tone,
+                "target_duration_sec": config.script.target_duration_sec,
                 "generation": {
                     "provider": config.script.generation.provider,
                     "model": config.script.generation.model,
@@ -366,3 +391,11 @@ def _optional_text(value: Any) -> str | None:
     if not isinstance(value, str):
         raise ValidationError("optional text values must be strings")
     return value.strip() or None
+
+
+def _optional_positive_int(value: Any, field: str) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise ValidationError(f"{field} must be a positive integer")
+    return value

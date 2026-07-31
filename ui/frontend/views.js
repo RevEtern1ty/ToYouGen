@@ -801,6 +801,9 @@ export function renderSettings(settings) {
     <section class="view">
       ${viewHeader("Provider Settings", "Effective text-generation configuration")}
       <div class="metrics">
+        ${metric("Language", settings.language)}
+        ${metric("Style", settings.style)}
+        ${metric("Duration", `${Math.round(settings.target_duration_sec / 60)} min`)}
         ${metric("Provider", settings.provider)}
         ${metric("Model", settings.model)}
         ${metric("Timeout", `${settings.timeout_sec}s`)}
@@ -812,6 +815,7 @@ export function renderSettings(settings) {
             <tr><th>Scene mode</th><td>${escapeHtml(settings.scene_mode)}</td></tr>
             <tr><th>Fixed scene count</th><td>${escapeHtml(settings.fixed_scene_count ?? "Automatic")}</td></tr>
             <tr><th>Maximum scenes</th><td>${escapeHtml(settings.max_scenes)}</td></tr>
+            <tr><th>Tone</th><td>${escapeHtml(settings.tone)}</td></tr>
             <tr><th>Mock provider</th><td>${settings.mock_available ? "Available" : "Unavailable"}</td></tr>
             <tr><th>Secrets</th><td>${settings.secrets_exposed ? "Visible" : "Hidden"}</td></tr>
           </tbody>

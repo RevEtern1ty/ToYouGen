@@ -62,6 +62,10 @@ class ScriptConfig:
     scene_mode: str = "auto"
     fixed_scene_count: int | None = None
     max_scenes: int = 50
+    language: str = "en"
+    style: str = "documentary"
+    tone: str = "serious, narrative"
+    target_duration_sec: int = 1800
     generation: ScriptGenerationConfig = field(default_factory=ScriptGenerationConfig)
 
     def validate(self) -> None:
@@ -82,6 +86,10 @@ class ScriptConfig:
                 raise ValueError("script.fixed_scene_count must be > 0")
 
         _require_int(self.max_scenes, "script.max_scenes")
+        _require_text(self.language, "script.language")
+        _require_text(self.style, "script.style")
+        _require_text(self.tone, "script.tone")
+        _require_int(self.target_duration_sec, "script.target_duration_sec")
         if (
             self.scene_mode == "fixed"
             and self.fixed_scene_count is not None
@@ -101,6 +109,10 @@ class ScriptConfig:
             scene_mode=data.get("scene_mode", "auto"),
             fixed_scene_count=data.get("fixed_scene_count"),
             max_scenes=data.get("max_scenes", 50),
+            language=data.get("language", "en"),
+            style=data.get("style", "documentary"),
+            tone=data.get("tone", "serious, narrative"),
+            target_duration_sec=data.get("target_duration_sec", 1800),
             generation=ScriptGenerationConfig.from_dict(data.get("generation")),
         )
 

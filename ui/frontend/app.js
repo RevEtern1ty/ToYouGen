@@ -334,6 +334,12 @@ async function createProject() {
       topic_id: form.get("topic_id"),
       title: form.get("title"),
       niche: form.get("niche") || null,
+      language: form.get("language"),
+      style: form.get("style"),
+      target_duration_sec: integerValue(
+        form.get("target_duration_minutes"),
+        "Target duration",
+      ) * 60,
       context: form.get("context"),
     },
   });

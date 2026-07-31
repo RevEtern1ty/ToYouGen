@@ -476,7 +476,15 @@ class WorkspaceApi:
             data = body_loader()
             _reject_unknown_fields(
                 data,
-                {"topic_id", "title", "context", "niche"},
+                {
+                    "topic_id",
+                    "title",
+                    "context",
+                    "niche",
+                    "language",
+                    "style",
+                    "target_duration_sec",
+                },
                 "project create request",
             )
             return self.projects.create_project(
@@ -488,6 +496,15 @@ class WorkspaceApi:
                     allow_empty=False,
                 ),
                 niche=_optional_string(data, "niche"),
+                language=_default_string(data, "language", "en"),
+                style=_default_string(data, "style", "documentary"),
+                target_duration_sec=_default_integer(
+                    data,
+                    "target_duration_sec",
+                    1800,
+                    minimum=60,
+                    maximum=6 * 60 * 60,
+                ),
             ), 201
         if action == "project_delete":
             data = body_loader()
