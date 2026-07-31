@@ -72,6 +72,7 @@ This project is developed with **three clear purposes**:
 - Artifact-level regeneration with explicit downstream stale state
 - Hash-bound validation and fact-check reports
 - Managed local sources and revision-bound content-quality reports
+- Versioned scene TTS with mock, manual, and ElevenLabs provider paths
 - Persistent local generation jobs for HTTP polling
 - Full pipeline execution report in JSON
 - Controlled and observable error handling
@@ -195,9 +196,10 @@ local HTTP text provider without entering mock-only asset steps.
 10. Remaining product steps
     Video runs video/shorts/metadata steps; Etsy runs Markdown/PDF steps.
 
-Text generation supports mock and configured local HTTP providers. TTS, image,
-video, and shorts generation are mock-only in the current MVP and fail clearly
-in real mode instead of returning incomplete artifacts.
+The legacy CLI video product still uses its deterministic mock asset steps.
+The browser **Audio** workspace is a separate production-capable scene workflow
+with mock generation, manual import, and ElevenLabs TTS. Image, video, and shorts
+generation remain mock-only in the current pipeline.
 
 Pipeline mode and provider selection are strict. `--mock` always selects the
 deterministic mock provider. A run without `--mock` is `REAL` and requires
@@ -524,6 +526,8 @@ python -m cli.main jobs list --topic demo_topic
 
 Validation and fact-check commands target an exact artifact revision. See
 [Selective Regeneration, Quality Reports, and Jobs](docs/SELECTIVE_REGENERATION.md)
+
+[Scene Audio Pipeline](docs/AUDIO_PIPELINE.md)
 for dependency, stale, polling, retry, and cancellation semantics.
 
 ---

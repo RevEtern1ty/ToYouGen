@@ -57,8 +57,10 @@ as configured, never as its original value. Leave the text provider set to
 `mock` for deterministic local work without paid calls. `local_http` requires a
 local HTTP endpoint.
 
-FFmpeg and TTS fields are placeholders for later production stages. Their
-warnings do not block text drafting.
+FFmpeg and TTS fields configure the project **Audio** workflow. Their warnings
+do not block text drafting. Mock WAV generation and manual WAV import remain
+available without a paid provider; compressed normalization and AAC delivery
+require FFmpeg.
 
 ## Back up important work
 

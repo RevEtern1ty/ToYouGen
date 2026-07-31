@@ -32,9 +32,11 @@ must not be exposed to an untrusted network.
 10. Keep the current final draft, create a draft from the generated assembly,
     or explicitly replace the draft. Assembly never silently discards edits.
 11. Edit, approve, validate, and fact-check the final script.
-12. Import optional visuals, audio, subtitles, and a thumbnail.
-13. Save YouTube and background-music metadata.
-14. Review publish readiness and create an immutable export package.
+12. Generate, import, validate, listen to, and approve scene narration in
+    **Audio**, then build the final audio manifest.
+13. Import optional visuals, subtitles, and a thumbnail.
+14. Save YouTube and background-music metadata.
+15. Review publish readiness and create an immutable export package.
 
 Every editor warns before navigation or reload when it has unsaved changes.
 The last project and view are stored in browser local storage. Persisted jobs
@@ -56,6 +58,8 @@ transitions.
 - **Final Script**: edit and search text, assemble, compare versions, restore,
   and approve.
 - **Quality**: run validation and fact-check jobs and inspect stale/report state.
+- **Audio**: configure a voice, edit pronunciation, generate or import scene
+  narration, inspect diagnostics and cost, approve revisions, and build timing.
 - **History**: inspect any managed artifact, compare revisions, and restore one
   as a new draft.
 - **Jobs**: inspect progress and persisted logs or request cancellation.

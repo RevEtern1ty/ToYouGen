@@ -48,9 +48,10 @@ script targets only the PID recorded in `output\.toyougen\server.json`.
 
 ## FFmpeg or TTS shows a warning
 
-This is expected during text-only production. Configure an FFmpeg executable or
-TTS provider later when those production stages are enabled. Do not paste TTS
-API keys into project fields; use Application Settings secrets.
+This is expected during text-only work. For the **Audio** workspace, configure
+FFmpeg when importing compressed audio or encoding AAC, or use WAV output for a
+tool-free local mock workflow. Configure TTS secrets only in Application
+Settings; never paste API keys into project fields.
 
 ## A provider request fails
 
