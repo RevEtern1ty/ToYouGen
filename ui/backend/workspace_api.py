@@ -1117,6 +1117,13 @@ def read_json_body(
             400,
         )
     if length > MAX_JSON_BODY_BYTES:
+        # On Windows, closing a socket with a small unread request body can
+        # reset the connection before the client receives the structured 413
+        # response. Drain only bytes that are immediately available for a
+        # tightly bounded overage; a header-only or very large request still
+        # fails promptly without an unbounded read.
+        if length <= MAX_JSON_BODY_BYTES + 64 * 1024:
+            _drain_available_body(handler, length)
         raise ApiError(
             "PAYLOAD_TOO_LARGE",
             f"JSON body exceeds {MAX_JSON_BODY_BYTES} bytes",
@@ -1147,6 +1154,26 @@ def read_json_body(
             400,
         )
     return data
+
+
+def _drain_available_body(
+    handler: BaseHTTPRequestHandler,
+    length: int,
+) -> None:
+    connection = handler.connection
+    previous_timeout = connection.gettimeout()
+    remaining = length
+    try:
+        connection.settimeout(0.1)
+        while remaining > 0:
+            chunk = handler.rfile.read1(min(64 * 1024, remaining))
+            if not chunk:
+                break
+            remaining -= len(chunk)
+    except OSError:
+        pass
+    finally:
+        connection.settimeout(previous_timeout)
 
 
 def read_binary_body(handler: BaseHTTPRequestHandler) -> bytes:

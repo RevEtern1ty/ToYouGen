@@ -16,6 +16,7 @@ from ui.backend.command_runner import run_command
 from ui.backend.response import (
     error_response,
     json_response,
+    structured_error_response,
     text_response,
     write_response,
 )
@@ -53,6 +54,12 @@ def get_default_workspace_api() -> WorkspaceApi:
 class UIHandler(BaseHTTPRequestHandler):
     workspace_api_factory = staticmethod(get_default_workspace_api)
 
+    def __getattr__(self, name: str):
+        if name.startswith("do_"):
+            method = name.removeprefix("do_")
+            return lambda: self.handle_unsupported_method(method)
+        raise AttributeError(name)
+
     def do_GET(self) -> None:
         path = urlparse(self.path).path
 
@@ -72,7 +79,7 @@ class UIHandler(BaseHTTPRequestHandler):
         if self.handle_workspace_api("GET"):
             return
 
-        error_response(self, "Not found", status=404)
+        self.write_not_found(path)
 
     def do_POST(self) -> None:
         path = urlparse(self.path).path
@@ -80,7 +87,7 @@ class UIHandler(BaseHTTPRequestHandler):
         if path not in {"/api/command", "/api/run"}:
             if self.handle_workspace_api("POST"):
                 return
-            error_response(self, "Not found", status=404)
+            self.write_not_found(path)
             return
 
         payload = self.read_json()
@@ -97,10 +104,30 @@ class UIHandler(BaseHTTPRequestHandler):
     def do_PUT(self) -> None:
         if self.handle_workspace_api("PUT"):
             return
-        error_response(self, "Not found", status=404)
+        self.write_not_found(urlparse(self.path).path)
 
     def do_DELETE(self) -> None:
         if self.handle_workspace_api("DELETE"):
+            return
+        self.write_not_found(urlparse(self.path).path)
+
+    def handle_unsupported_method(self, method: str) -> None:
+        path = urlparse(self.path).path
+        if path.startswith("/api/"):
+            if self.handle_workspace_api(method):
+                return
+            self.write_not_found(path)
+            return
+        error_response(self, "Method not allowed", status=405)
+
+    def write_not_found(self, path: str) -> None:
+        if path.startswith("/api/"):
+            structured_error_response(
+                self,
+                code="NOT_FOUND",
+                message="Requested API endpoint was not found",
+                status=404,
+            )
             return
         error_response(self, "Not found", status=404)
 
