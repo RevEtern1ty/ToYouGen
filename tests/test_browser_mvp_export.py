@@ -25,7 +25,7 @@ from core.application.workspace import TopicWorkspaceService
 from core.infrastructure.storage.prompt_store import PromptTemplateStore
 from core.infrastructure.storage.topic_registry import get_topic, register_topic
 from ui.backend.routes import UIHandler
-from ui.backend.workspace_api import WorkspaceApi
+from ui.backend.workspace_api import MAX_JSON_BODY_BYTES, WorkspaceApi
 
 
 TOPIC_ID = "browser_demo"
@@ -106,6 +106,40 @@ def browser_runtime(tmp_path: Path) -> dict:
         server.shutdown()
         thread.join(timeout=5)
         server.server_close()
+
+
+def test_browser_api_errors_are_structured(browser_runtime: dict) -> None:
+    base_url = browser_runtime["base_url"]
+
+    status, method_error = _http_json(
+        base_url,
+        "PATCH",
+        "/api/projects",
+        {},
+    )
+    assert status == 405
+    assert method_error["error"]["code"] == "METHOD_NOT_ALLOWED"
+    assert method_error["error"]["details"]["allowed_methods"] == [
+        "GET",
+        "POST",
+    ]
+
+    status, missing_error = _http_json(
+        base_url,
+        "GET",
+        "/api/does-not-exist",
+    )
+    assert status == 404
+    assert missing_error["error"]["code"] == "NOT_FOUND"
+
+    status, size_error = _http_json(
+        base_url,
+        "POST",
+        "/api/projects",
+        {"topic_id": "x" * (MAX_JSON_BODY_BYTES + 1)},
+    )
+    assert status == 413
+    assert size_error["error"]["code"] == "PAYLOAD_TOO_LARGE"
 
 
 def test_project_context_prompt_conflicts_and_safe_asset_import(
