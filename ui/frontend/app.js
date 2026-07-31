@@ -2268,6 +2268,7 @@ async function pollJobs() {
   polling = true;
   try {
     const payload = await request(`/api/jobs?topic_id=${encodeURIComponent(state.topicId)}`);
+    const jobsChanged = JSON.stringify(payload.jobs) !== JSON.stringify(state.jobs);
     const newTerminal = payload.jobs.filter(
       (job) => isTerminalJob(job) && !state.lastTerminalJobIds.has(job.job_id),
     );
@@ -2276,7 +2277,7 @@ async function pollJobs() {
       state.lastTerminalJobIds.add(job.job_id);
     }
     setConnection(true);
-    renderChrome();
+    if (jobsChanged) renderChrome();
     if (state.view === "jobs" && !state.dirty) {
       elements.main.innerHTML = renderJobs(state.jobs, cache.jobLog);
     }
