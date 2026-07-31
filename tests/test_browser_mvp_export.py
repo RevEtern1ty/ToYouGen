@@ -736,6 +736,65 @@ def test_complete_browser_backend_first_video_workflow(
     )
     assert status == 200, unapproved_saved
 
+    status, visual_prompts = _http_json(
+        base_url,
+        "POST",
+        f"/api/topics/{TOPIC_ID}/visuals/prompts/generate",
+        {"scene_ids": order},
+    )
+    assert status == 201
+    assert len(visual_prompts["prompts"]) == len(order)
+    status, generated_visuals = _http_json(
+        base_url,
+        "POST",
+        f"/api/topics/{TOPIC_ID}/visuals/generate",
+        {
+            "scene_ids": order,
+            "slot_kind": "primary",
+            "mode": "selected",
+            "provider": "mock",
+        },
+    )
+    assert status == 201
+    for asset in generated_visuals["assets"]:
+        status, _ = _http_json(
+            base_url,
+            "POST",
+            f"/api/topics/{TOPIC_ID}/visuals/scenes/"
+            f"{asset['scene_id']}/slots/primary/approve",
+            {
+                "revision_id": asset["asset_revision_id"],
+                "approved_by": "browser-test",
+            },
+        )
+        assert status == 200
+    status, generated_thumbnail = _http_json(
+        base_url,
+        "POST",
+        f"/api/topics/{TOPIC_ID}/visuals/thumbnail/generate",
+        {"prompt": "Evidence changes the story", "provider": "mock"},
+    )
+    assert status == 201
+    thumbnail_revision = generated_thumbnail["thumbnail"][
+        "thumbnail_revision_id"
+    ]
+    status, _ = _http_json(
+        base_url,
+        "POST",
+        f"/api/topics/{TOPIC_ID}/visuals/thumbnail/approve",
+        {"revision_id": thumbnail_revision},
+    )
+    assert status == 200
+    status, visual_manifest = _http_json(
+        base_url,
+        "POST",
+        f"/api/topics/{TOPIC_ID}/visuals/manifest",
+        {},
+    )
+    assert status == 201
+    assert visual_manifest["coverage_ready"] is True
+    assert len(visual_manifest["assets"]) == len(order)
+
     for scene_id in order:
         status, imported = _http_binary(
             base_url,
@@ -816,6 +875,10 @@ def test_complete_browser_backend_first_video_workflow(
         "audio/README.txt",
         "visuals/README.txt",
         "visuals/scene_manifest.json",
+        "visuals/visual_asset_manifest.json",
+        "visuals/licenses.json",
+        "visuals/thumbnail/thumbnail.png",
+        "visuals/thumbnail/preview.png",
         "subtitles/subtitles.srt",
         "metadata/youtube_metadata.json",
         "metadata/sources.json",
@@ -849,7 +912,17 @@ def test_complete_browser_backend_first_video_workflow(
         prompt["active"]["prompt_revision_id"]
     )
     assert manifest["publish_readiness_status"] == readiness["status"]
+    assert manifest["visual_asset_manifest_id"] == visual_manifest[
+        "manifest_id"
+    ]
     assert all(".." not in path for path in manifest["included_files"])
+    exported_visuals = json.loads(
+        (export_root / "visuals" / "visual_asset_manifest.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert len(exported_visuals["assets"]) == len(order)
+    assert all(item["license"]["license_name"] for item in exported_visuals["assets"])
 
     status, reloaded = _http_json(
         base_url,
@@ -892,6 +965,8 @@ def test_frontend_mvp_route_and_state_contract() -> None:
         "scripts",
         "final",
         "quality",
+        "audio",
+        "visuals",
         "history",
         "jobs",
         "export",
@@ -912,6 +987,9 @@ def test_frontend_mvp_route_and_state_contract() -> None:
     assert '"generate_scenes"' in routes
     assert '"content_quality_job"' in routes
     assert "renderSources" in app
+    assert "renderVisuals" in app
+    assert "uploadVisual" in app
+    assert '"visual_manifest"' in routes
     assert "analyze-content-quality" in views
     assert '"openai"' in views
     assert "job.retry_count" in views
