@@ -15,6 +15,7 @@ from core.application.export import FirstVideoExportService
 from core.application.projects import ProjectService
 from core.application.prompts import PromptWorkspaceService
 from core.application.sources import MAX_SOURCE_BYTES, SourceService
+from core.application.visuals import VisualWorkflowService
 from core.application.workspace import (
     ArtifactCompareService,
     TopicWorkspaceService,
@@ -209,6 +210,91 @@ ROUTES = (
         "GET",
         r"/api/topics/(?P<topic_id>[^/]+)/audio/final/content",
         "audio_final_content",
+    ),
+    _route("GET", r"/api/topics/(?P<topic_id>[^/]+)/visuals", "visuals"),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/visuals/prompts/generate",
+        "visual_prompts_generate",
+    ),
+    _route(
+        "PUT",
+        r"/api/topics/(?P<topic_id>[^/]+)/visuals/scenes/"
+        r"(?P<scene_id>[^/]+)/prompt",
+        "visual_prompt_save",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/visuals/scenes/"
+        r"(?P<scene_id>[^/]+)/prompt/preview",
+        "visual_prompt_preview",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/visuals/generate",
+        "visual_generate",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/visuals/scenes/"
+        r"(?P<scene_id>[^/]+)/slots/(?P<slot_kind>[^/]+)/import",
+        "visual_import",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/visuals/scenes/"
+        r"(?P<scene_id>[^/]+)/slots/(?P<slot_kind>[^/]+)/approve",
+        "visual_approve",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/visuals/scenes/"
+        r"(?P<scene_id>[^/]+)/slots/(?P<slot_kind>[^/]+)/detach",
+        "visual_detach",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/visuals/revisions/"
+        r"(?P<revision_id>[^/]+)/content",
+        "visual_content",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/visuals/revisions/"
+        r"(?P<revision_id>[^/]+)/preview",
+        "visual_preview",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/visuals/manifest",
+        "visual_manifest",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/visuals/thumbnail/import",
+        "thumbnail_import",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/visuals/thumbnail/generate",
+        "thumbnail_generate",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/visuals/thumbnail/approve",
+        "thumbnail_approve",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/visuals/thumbnail/"
+        r"(?P<revision_id>[^/]+)/content",
+        "thumbnail_content",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/visuals/thumbnail/"
+        r"(?P<revision_id>[^/]+)/preview",
+        "thumbnail_preview",
     ),
     _route(
         "GET",
@@ -512,6 +598,7 @@ class WorkspaceApi:
         recovery_service: RecoveryService | None = None,
         backup_service: BackupService | None = None,
         audio_service: AudioWorkflowService | None = None,
+        visual_service: VisualWorkflowService | None = None,
     ) -> None:
         operator_base_dir = (
             workspace_service.data_dir.parent
@@ -577,6 +664,9 @@ class WorkspaceApi:
         self.audio = audio_service or AudioWorkflowService(
             workspace_service=self.workspace,
             operator_settings=self.operator_settings,
+        )
+        self.visuals = visual_service or VisualWorkflowService(
+            workspace_service=self.workspace,
         )
         self.diagnostics = diagnostics_service or DiagnosticsService(
             self.operator_settings
@@ -679,6 +769,27 @@ class WorkspaceApi:
             else:
                 payload, content_type = self.audio.final_content(
                     params["topic_id"]
+                )
+            write_response(handler, payload, content_type, 200)
+            return True
+        if route.action in {
+            "visual_content",
+            "visual_preview",
+            "thumbnail_content",
+            "thumbnail_preview",
+        }:
+            preview = route.action in {"visual_preview", "thumbnail_preview"}
+            if route.action.startswith("thumbnail_"):
+                payload, content_type = self.visuals.thumbnail_content(
+                    params["topic_id"],
+                    params["revision_id"],
+                    preview=preview,
+                )
+            else:
+                payload, content_type = self.visuals.asset_content(
+                    params["topic_id"],
+                    params["revision_id"],
+                    preview=preview,
                 )
             write_response(handler, payload, content_type, 200)
             return True
@@ -1086,6 +1197,171 @@ class WorkspaceApi:
             data = body_loader()
             _reject_unknown_fields(data, set(), "audio manifest request")
             return self.audio.build_manifest(topic_id), 201
+        if action == "visuals":
+            return self.visuals.get_workspace(topic_id), 200
+        if action == "visual_prompts_generate":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"scene_ids"},
+                "visual prompt generation request",
+            )
+            scene_ids = data.get("scene_ids")
+            if scene_ids is not None:
+                scene_ids = _required_string_list(data, "scene_ids")
+            return self.visuals.generate_prompts(topic_id, scene_ids), 201
+        if action == "visual_prompt_save":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"prompt", "updated_by"},
+                "visual prompt save request",
+            )
+            return self.visuals.save_prompt(
+                topic_id,
+                params["scene_id"],
+                _required_mapping(data, "prompt"),
+                updated_by=_default_string(data, "updated_by", "workspace"),
+            ), 201
+        if action == "visual_prompt_preview":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"prompt"},
+                "visual prompt preview request",
+            )
+            prompt = data.get("prompt")
+            if prompt is not None and not isinstance(prompt, dict):
+                raise ValidationError("prompt must be an object")
+            return self.visuals.preview_prompt(
+                topic_id,
+                params["scene_id"],
+                prompt,
+            ), 200
+        if action == "visual_generate":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"scene_ids", "slot_kind", "mode", "provider"},
+                "visual generation request",
+            )
+            scene_ids = data.get("scene_ids")
+            if scene_ids is not None:
+                scene_ids = _required_string_list(data, "scene_ids")
+            return self.visuals.generate(
+                topic_id,
+                scene_ids=scene_ids,
+                slot_kind=_default_string(data, "slot_kind", "primary"),
+                mode=_default_string(data, "mode", "selected"),
+                provider=_default_string(data, "provider", "mock"),
+            ), 201
+        if action == "visual_import":
+            _reject_unknown_query_fields(
+                query,
+                {
+                    "filename",
+                    "license_name",
+                    "license_author",
+                    "license_url",
+                    "license_notes",
+                },
+            )
+            return self.visuals.import_scene_asset(
+                topic_id,
+                params["scene_id"],
+                params["slot_kind"],
+                filename=_single_query_value(query, "filename"),
+                content=binary_loader(),
+                license_metadata=_visual_license_from_query(query),
+            ), 201
+        if action == "visual_approve":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"revision_id", "approved_by"},
+                "visual approval request",
+            )
+            return self.visuals.approve(
+                topic_id,
+                params["scene_id"],
+                params["slot_kind"],
+                _optional_string(data, "revision_id"),
+                approved_by=_default_string(data, "approved_by", "workspace"),
+            ), 200
+        if action == "visual_detach":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"confirm_approved"},
+                "visual detach request",
+            )
+            return self.visuals.detach(
+                topic_id,
+                params["scene_id"],
+                params["slot_kind"],
+                confirm_approved=_default_bool(
+                    data,
+                    "confirm_approved",
+                    False,
+                ),
+            ), 200
+        if action == "visual_manifest":
+            data = body_loader()
+            _reject_unknown_fields(data, set(), "visual manifest request")
+            return self.visuals.build_manifest(topic_id), 201
+        if action == "thumbnail_import":
+            _reject_unknown_query_fields(
+                query,
+                {
+                    "filename",
+                    "prompt",
+                    "license_name",
+                    "license_author",
+                    "license_url",
+                    "license_notes",
+                },
+            )
+            return self.visuals.import_thumbnail(
+                topic_id,
+                filename=_single_query_value(query, "filename"),
+                content=binary_loader(),
+                prompt=_optional_query_value(query, "prompt") or "",
+                license_metadata=_visual_license_from_query(query),
+            ), 201
+        if action == "thumbnail_generate":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"prompt", "provider", "seed", "title_safe_area"},
+                "thumbnail generation request",
+            )
+            seed = data.get("seed")
+            if seed is not None and (
+                isinstance(seed, bool) or not isinstance(seed, int)
+            ):
+                raise ValidationError("seed must be an integer or null")
+            safe_area = data.get("title_safe_area")
+            if safe_area is not None and not isinstance(safe_area, dict):
+                raise ValidationError("title_safe_area must be an object")
+            return self.visuals.generate_thumbnail(
+                topic_id,
+                prompt=_required_string(data, "prompt"),
+                provider=_default_string(data, "provider", "mock"),
+                seed=seed,
+                title_safe_area=safe_area,
+            ), 201
+        if action == "thumbnail_approve":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"revision_id", "approved_by"},
+                "thumbnail approval request",
+            )
+            return self.visuals.approve_thumbnail(
+                topic_id,
+                _optional_string(data, "revision_id"),
+                approved_by=_default_string(data, "approved_by", "workspace"),
+            ), 200
         if action == "sources":
             return self.sources.list_sources(topic_id), 200
         if action == "source":
@@ -2039,3 +2315,16 @@ def _optional_query_value(
             f"{field} must be provided at most once"
         )
     return values[0]
+
+
+def _visual_license_from_query(
+    query: Mapping[str, list[str]],
+) -> dict[str, Any]:
+    return {
+        "license_name": _optional_query_value(query, "license_name") or "",
+        "author": _optional_query_value(query, "license_author") or "",
+        "source_url": _optional_query_value(query, "license_url") or "",
+        "usage_notes": _optional_query_value(query, "license_notes") or "",
+        "attribution_required": None,
+        "commercial_use_allowed": None,
+    }

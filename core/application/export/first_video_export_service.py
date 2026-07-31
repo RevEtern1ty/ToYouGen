@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from core.application.assets import ManualAssetService
 from core.application.projects import ProjectService
+from core.application.visuals import VisualStore
 from core.application.workspace.topic_workspace_service import (
     TopicWorkspaceService,
 )
@@ -44,6 +45,7 @@ class FirstVideoExportService:
         workspace_service: TopicWorkspaceService | None = None,
         project_service: ProjectService | None = None,
         asset_service: ManualAssetService | None = None,
+        visual_store: VisualStore | None = None,
     ) -> None:
         self.data_dir = Path(data_dir) if data_dir is not None else DATA_DIR
         self.output_dir = (
@@ -65,11 +67,16 @@ class FirstVideoExportService:
             output_dir=self.output_dir,
             workspace_service=self.workspace,
         )
+        self.visuals = visual_store or VisualStore(
+            data_dir=self.data_dir,
+            output_dir=self.output_dir,
+        )
         self.reports = QualityReportStore(self.output_dir)
 
     def readiness(self, topic_id: str) -> dict[str, Any]:
         workspace = self.workspace.get_workspace(topic_id).to_dict()
         assets = self.assets.list_assets(topic_id)
+        visual_manifest = self.visuals.load_manifest(topic_id)
         approved_final_text = self._approved_final_text(
             topic_id,
             workspace,
@@ -85,6 +92,7 @@ class FirstVideoExportService:
             assets,
             approved_final_text=approved_final_text or "",
             scene_ids=scene_ids,
+            visual_manifest=visual_manifest,
         )
         required_failures = [
             check
@@ -216,6 +224,7 @@ class FirstVideoExportService:
         final_text = self._selected_final_text(topic_id, workspace)
         scenes = self._selected_scenes(topic_id, workspace)
         scripts = self._selected_scene_scripts(topic_id, workspace, scenes)
+        visual_manifest = self.visuals.load_manifest(topic_id)
         _write_text(root / "script" / "final_script.txt", final_text)
         _write_text(
             root / "script" / "final_script.md",
@@ -239,8 +248,15 @@ class FirstVideoExportService:
             approved.get("final_script"),
         )
         self._write_assets(root, topic_id, assets, scenes)
+        self._write_visual_assets(root, topic_id, visual_manifest)
         self._write_subtitles(root, topic_id, assets, scripts)
-        self._write_metadata(root, topic_id, workspace, assets)
+        self._write_metadata(
+            root,
+            topic_id,
+            workspace,
+            assets,
+            visual_manifest,
+        )
         _write_json(
             root / "project" / "topic.json",
             self.projects.topic_document(topic_id),
@@ -282,6 +298,11 @@ class FirstVideoExportService:
             ),
             "publish_readiness_status": readiness["status"],
             "readiness": readiness,
+            "visual_asset_manifest_id": (
+                visual_manifest.get("manifest_id")
+                if visual_manifest
+                else None
+            ),
         }
         _write_json(root / "manifest.json", manifest)
 
@@ -495,6 +516,102 @@ class FirstVideoExportService:
             scene_manifest,
         )
 
+    def _write_visual_assets(
+        self,
+        root: Path,
+        topic_id: str,
+        manifest: dict[str, Any] | None,
+    ) -> None:
+        if manifest is None:
+            _write_json(
+                root / "visuals" / "visual_asset_manifest.json",
+                {"available": False},
+            )
+            return
+        exported_assets: list[dict[str, Any]] = []
+        for item in manifest.get("assets", []):
+            if not isinstance(item, dict):
+                continue
+            revision_id = item.get("asset_revision_id")
+            if not isinstance(revision_id, str):
+                continue
+            revision = self.visuals.load_asset(topic_id, revision_id)
+            source = self.visuals.asset_path(topic_id, revision)
+            preview = self.visuals.asset_preview_path(topic_id, revision)
+            directory = (
+                root
+                / "visuals"
+                / "scenes"
+                / revision.scene_id
+                / revision.slot_kind
+            )
+            destination = directory / f"original{source.suffix.lower()}"
+            preview_destination = directory / "preview.png"
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+            shutil.copy2(preview, preview_destination)
+            exported_assets.append(
+                {
+                    **revision.to_dict(),
+                    "exported_path": destination.relative_to(root).as_posix(),
+                    "exported_preview_path": preview_destination.relative_to(
+                        root
+                    ).as_posix(),
+                }
+            )
+        thumbnail_id = manifest.get("thumbnail_revision_id")
+        exported_thumbnail: dict[str, Any] | None = None
+        if isinstance(thumbnail_id, str):
+            revision = self.visuals.load_thumbnail(topic_id, thumbnail_id)
+            source = self.visuals.thumbnail_path(topic_id, revision)
+            preview = self.visuals.thumbnail_preview_path(topic_id, revision)
+            destination = root / "visuals" / "thumbnail" / (
+                f"thumbnail{source.suffix.lower()}"
+            )
+            preview_destination = root / "visuals" / "thumbnail" / "preview.png"
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+            shutil.copy2(preview, preview_destination)
+            exported_thumbnail = {
+                **revision.to_dict(),
+                "exported_path": destination.relative_to(root).as_posix(),
+                "exported_preview_path": preview_destination.relative_to(
+                    root
+                ).as_posix(),
+            }
+        _write_json(
+            root / "visuals" / "visual_asset_manifest.json",
+            {
+                **manifest,
+                "assets": exported_assets,
+                "thumbnail": exported_thumbnail,
+            },
+        )
+        _write_json(
+            root / "visuals" / "licenses.json",
+            {
+                "assets": [
+                    {
+                        "asset_revision_id": item["asset_revision_id"],
+                        "scene_id": item["scene_id"],
+                        "slot_kind": item["slot_kind"],
+                        "license": item["license"],
+                    }
+                    for item in exported_assets
+                ],
+                "thumbnail": (
+                    {
+                        "thumbnail_revision_id": exported_thumbnail[
+                            "thumbnail_revision_id"
+                        ],
+                        "license": exported_thumbnail["license"],
+                    }
+                    if exported_thumbnail
+                    else None
+                ),
+            },
+        )
+
     def _write_subtitles(
         self,
         root: Path,
@@ -533,16 +650,30 @@ class FirstVideoExportService:
         topic_id: str,
         workspace: dict[str, Any],
         listing: dict[str, Any],
+        visual_manifest: dict[str, Any] | None,
     ) -> None:
         youtube = dict(listing["youtube_metadata"])
         youtube.setdefault("title", workspace["topic_metadata"]["title"])
-        youtube["thumbnail"] = next(
+        legacy_thumbnail = next(
             (
                 f"../visuals/imported/{Path(asset['stored_path']).name}"
                 for asset in listing["assets"]
                 if asset["kind"] == "thumbnail"
             ),
             None,
+        )
+        youtube["thumbnail"] = (
+            "../visuals/thumbnail/thumbnail"
+            + self.visuals.thumbnail_path(
+                topic_id,
+                self.visuals.load_thumbnail(
+                    topic_id,
+                    visual_manifest["thumbnail_revision_id"],
+                ),
+            ).suffix.lower()
+            if visual_manifest
+            and isinstance(visual_manifest.get("thumbnail_revision_id"), str)
+            else legacy_thumbnail
         )
         _write_json(
             root / "metadata" / "youtube_metadata.json",
@@ -623,6 +754,7 @@ def _readiness_checks(
     *,
     approved_final_text: str,
     scene_ids: list[str],
+    visual_manifest: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     final = workspace["final_script"]
     validation = workspace["validation_summary"]
@@ -638,6 +770,16 @@ def _readiness_checks(
         for asset in assets
         if asset["kind"] == "scene_image"
     }
+    versioned_visual_ready = bool(
+        visual_manifest
+        and visual_manifest.get("coverage_ready") is True
+        and {
+            item.get("scene_id")
+            for item in visual_manifest.get("assets", [])
+            if isinstance(item, dict) and item.get("slot_kind") == "primary"
+        }
+        >= set(scene_ids)
+    )
     youtube = listing["youtube_metadata"]
     checks = [
         _check(
@@ -680,7 +822,10 @@ def _readiness_checks(
             "Visuals",
             "Every active scene has a visual",
             bool(scene_ids)
-            and all(scene_id in visuals for scene_id in scene_ids),
+            and (
+                versioned_visual_ready
+                or all(scene_id in visuals for scene_id in scene_ids)
+            ),
         ),
         _check(
             "subtitles.present",
@@ -710,7 +855,11 @@ def _readiness_checks(
             "metadata.thumbnail",
             "Metadata",
             "Thumbnail attached",
-            any(asset["kind"] == "thumbnail" for asset in assets),
+            bool(
+                visual_manifest
+                and visual_manifest.get("thumbnail_revision_id")
+            )
+            or any(asset["kind"] == "thumbnail" for asset in assets),
         ),
         _check(
             "metadata.sources",
