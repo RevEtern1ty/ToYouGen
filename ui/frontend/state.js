@@ -55,6 +55,11 @@ export function restoreWorkspaceChoice() {
 export function artifactStatus(summary) {
   if (!summary) return "NOT_GENERATED";
   if (summary.approval_stale || summary.draft_stale) return "STALE";
+  if (
+    summary.approved_revision_id
+    && summary.draft_content_sha256
+    && summary.draft_content_sha256 === summary.approved_content_sha256
+  ) return "APPROVED";
   if (summary.draft_exists) return "DRAFT";
   if (summary.approved_revision_id) return "APPROVED";
   if (summary.available) return "GENERATED";
