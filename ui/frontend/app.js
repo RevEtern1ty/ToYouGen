@@ -1,4 +1,10 @@
-import { ApiError, request, topicPath, uploadAsset } from "./api.js";
+import {
+  ApiError,
+  request,
+  topicPath,
+  uploadAsset,
+  uploadSource,
+} from "./api.js";
 import {
   GLOBAL_VIEWS,
   artifactStatus,
@@ -28,6 +34,7 @@ import {
   renderScenes,
   renderScripts,
   renderSettings,
+  renderSources,
 } from "./views.js";
 
 const elements = {
@@ -57,6 +64,7 @@ const cache = {
   jobLog: null,
   export: null,
   settings: null,
+  sources: null,
   operatorSettings: null,
   diagnostics: null,
   recovery: null,
@@ -97,11 +105,39 @@ document.addEventListener("change", (event) => {
     void runAction(() => loadHistory(event.target.value));
   }
   if (event.target.id === "asset-kind") syncAssetSceneControl();
+  if (["setting-text-provider", "project-setting-provider"].includes(event.target.id)) {
+    syncTextProviderDefaults(event.target.id);
+  }
+  if (event.target.id === "project-setting-scene-mode") {
+    const fixed = document.querySelector("#project-setting-fixed-scenes");
+    if (fixed) fixed.disabled = event.target.value !== "fixed";
+  }
   if (event.target.id === "project-status-filter") {
     state.projectStatusFilter = event.target.value;
     renderProjectPage();
   }
 });
+
+function syncTextProviderDefaults(providerControlId) {
+  const project = providerControlId === "project-setting-provider";
+  const provider = value(`#${providerControlId}`);
+  const endpoint = document.querySelector(
+    project ? "#project-setting-endpoint" : "#setting-text-endpoint",
+  );
+  const model = document.querySelector(
+    project ? "#project-setting-model" : "#setting-text-model",
+  );
+  if (!endpoint || !model) return;
+  if (provider === "openai") {
+    endpoint.value = "https://api.openai.com/v1/responses";
+    if (!model.value || model.value.startsWith("llama")) model.value = "gpt-5.6-sol";
+  } else if (provider === "local_http") {
+    if (endpoint.value.includes("api.openai.com")) {
+      endpoint.value = "http://localhost:11434/api/generate";
+    }
+    if (!model.value || model.value.startsWith("gpt-")) model.value = "llama3.1:8b";
+  }
+}
 
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-action]");
@@ -252,6 +288,9 @@ async function renderCurrentView() {
     if (state.view === "context") {
       cache.context = await request(topicPath(state.topicId, "/context"));
       elements.main.innerHTML = renderContext(cache.context);
+    } else if (state.view === "sources") {
+      cache.sources = await request(topicPath(state.topicId, "/sources"));
+      elements.main.innerHTML = renderSources(cache.sources);
     } else if (state.view === "prompts") {
       await loadPrompt();
     } else if (state.view === "outline") {
@@ -328,6 +367,9 @@ async function handleAction(action, button) {
     refresh: refreshAll,
     "open-jobs": () => navigate("jobs"),
     "save-context": saveContext,
+    "add-paste-source": addPasteSource,
+    "import-source": importSourceFile,
+    "save-source": () => saveSource(button.dataset.sourceId),
     "select-prompt-stage": () => selectPromptStage(button.dataset.stage),
     "save-prompt": savePrompt,
     "preview-prompt": previewPrompt,
@@ -363,6 +405,7 @@ async function handleAction(action, button) {
     "search-final": searchFinal,
     "validate-final": () => submitQuality("validate"),
     "fact-check-final": () => submitQuality("fact-check"),
+    "analyze-content-quality": () => submitQuality("content-quality"),
     "load-inline-history": () => loadInlineHistory(button.dataset.kind, button.dataset.artifactId),
     "view-inline-revision": () => viewInlineRevision(
       button.dataset.kind,
@@ -604,6 +647,7 @@ async function saveAppSettings() {
 }
 
 async function saveProjectSettings() {
+  const sceneMode = value("#project-setting-scene-mode");
   cache.settings = await request(topicPath(state.topicId, "/provider-settings"), {
     method: "PUT",
     body: {
@@ -617,6 +661,42 @@ async function saveProjectSettings() {
       timeout_sec: integerValue(value("#project-setting-timeout"), "Timeout"),
       retry_count: integerValue(value("#project-setting-retries"), "Retry count"),
       temperature: Number(value("#project-setting-temperature")),
+      scene_mode: sceneMode,
+      fixed_scene_count: sceneMode === "fixed"
+        ? integerValue(value("#project-setting-fixed-scenes"), "Fixed scene count")
+        : null,
+      max_scenes: integerValue(value("#project-setting-max-scenes"), "Maximum scenes"),
+      quality: {
+        target_audience: value("#quality-target-audience"),
+        style_preset: value("#quality-style-preset"),
+        pacing: value("#quality-pacing"),
+        words_per_minute: integerValue(value("#quality-wpm"), "Words per minute"),
+        min_scene_words: integerValue(value("#quality-min-scene-words"), "Minimum scene words"),
+        max_scene_words: integerValue(value("#quality-max-scene-words"), "Maximum scene words"),
+        duration_tolerance_ratio: Number(value("#quality-duration-tolerance")),
+        max_repeated_sentence_occurrences: integerValue(
+          value("#quality-repeated-sentences"),
+          "Repeated sentence limit",
+        ),
+        repeated_ngram_size: integerValue(value("#quality-ngram-size"), "N-gram size"),
+        max_repeated_ngram_occurrences: integerValue(
+          value("#quality-ngram-occurrences"),
+          "Repeated n-gram limit",
+        ),
+        require_hook: Boolean(document.querySelector("#quality-require-hook")?.checked),
+        require_transitions: Boolean(
+          document.querySelector("#quality-require-transitions")?.checked,
+        ),
+        require_conclusion: Boolean(
+          document.querySelector("#quality-require-conclusion")?.checked,
+        ),
+        require_cta: Boolean(document.querySelector("#quality-require-cta")?.checked),
+        min_factual_claims_per_100_words: Number(value("#quality-factual-density")),
+        prohibited_filler: value("#quality-prohibited-filler")
+          .split("\n")
+          .map((item) => item.trim())
+          .filter(Boolean),
+      },
     },
   });
   setDirty(false);
@@ -739,6 +819,62 @@ async function saveContext() {
   elements.main.innerHTML = renderContext(cache.context);
   await refreshWorkspace(false);
   if (!autosaving) toast("Context saved.", "success");
+}
+
+async function refreshSources() {
+  cache.sources = await request(topicPath(state.topicId, "/sources"));
+  elements.main.innerHTML = renderSources(cache.sources);
+}
+
+async function addPasteSource() {
+  await request(topicPath(state.topicId, "/sources/paste"), {
+    method: "POST",
+    body: {
+      title: value("#source-new-title"),
+      content: value("#source-new-content"),
+      source_date: value("#source-new-date") || null,
+      author: value("#source-new-author") || null,
+      url: value("#source-new-url") || null,
+      notes: value("#source-new-notes") || null,
+      trust: value("#source-new-trust"),
+      enabled: true,
+    },
+  });
+  await refreshSources();
+  toast("Local source added.", "success");
+}
+
+async function importSourceFile() {
+  const file = document.querySelector("#source-import-file")?.files?.[0];
+  if (!file) throw new ApiError("Choose a .txt, .md, or .pdf source file.");
+  await uploadSource(state.topicId, {
+    file,
+    title: value("#source-import-title"),
+    trust: value("#source-import-trust"),
+  });
+  await refreshSources();
+  toast("Source file imported locally.", "success");
+}
+
+async function saveSource(sourceId) {
+  const prefix = `#source-${CSS.escape(sourceId)}-`;
+  await request(
+    topicPath(state.topicId, `/sources/${encodeURIComponent(sourceId)}`),
+    {
+      method: "PUT",
+      body: {
+        title: value(`${prefix}title`),
+        source_date: value(`${prefix}date`) || null,
+        author: value(`${prefix}author`) || null,
+        url: value(`${prefix}url`) || null,
+        notes: value(`${prefix}notes`) || null,
+        trust: value(`${prefix}trust`),
+        enabled: Boolean(document.querySelector(`${prefix}enabled`)?.checked),
+      },
+    },
+  );
+  await refreshSources();
+  toast("Source metadata saved.", "success");
 }
 
 async function loadPrompt() {

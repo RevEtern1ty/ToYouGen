@@ -401,6 +401,49 @@ def test_project_sources_api_is_offline_deduplicated_and_toggleable(
     assert status == 200
     assert detail["content"].startswith("# Source")
 
+    status, settings = _http_json(
+        base_url,
+        "GET",
+        f"/api/topics/{TOPIC_ID}/provider-settings",
+    )
+    assert status == 200
+    quality = dict(settings["quality"])
+    quality.update(
+        {
+            "target_audience": "curious adults",
+            "style_preset": "educational_explainer",
+            "pacing": "fast",
+        }
+    )
+    status, saved_settings = _http_json(
+        base_url,
+        "PUT",
+        f"/api/topics/{TOPIC_ID}/provider-settings",
+        {
+            "language": settings["language"],
+            "style": settings["style"],
+            "tone": settings["tone"],
+            "target_duration_sec": settings["target_duration_sec"],
+            "provider": "openai",
+            "model": "gpt-5.6-sol",
+            "endpoint": "https://api.openai.com/v1/responses",
+            "timeout_sec": settings["timeout_sec"],
+            "temperature": settings["temperature"],
+            "retry_count": settings["retry_count"],
+            "scene_mode": "auto",
+            "fixed_scene_count": None,
+            "max_scenes": 24,
+            "quality": quality,
+        },
+    )
+    assert status == 200
+    assert saved_settings["provider"] == "openai"
+    assert saved_settings["quality"]["target_audience"] == "curious adults"
+    assert saved_settings["quality"]["style_preset"] == (
+        "educational_explainer"
+    )
+    assert saved_settings["max_scenes"] == 24
+
 
 def test_complete_browser_backend_first_video_workflow(
     browser_runtime: dict,
@@ -662,8 +705,14 @@ def test_complete_browser_backend_first_video_workflow(
         "fact-check",
         final_revision,
     )
+    content_job = _submit_quality_job(
+        base_url,
+        "content-quality",
+        final_revision,
+    )
     assert _wait_for_job(base_url, validation_job)["status"] == "SUCCEEDED"
     assert _wait_for_job(base_url, fact_job)["status"] == "SUCCEEDED"
+    assert _wait_for_job(base_url, content_job)["status"] == "SUCCEEDED"
 
     status, current_final = _http_json(
         base_url,
@@ -816,6 +865,8 @@ def test_complete_browser_backend_first_video_workflow(
     )
     assert reloaded["validation_summary"]["stale"] is False
     assert reloaded["fact_check_summary"]["stale"] is False
+    assert reloaded["content_quality_summary"]["stale"] is False
+    assert reloaded["content_quality_summary"]["available"] is True
 
 
 def test_frontend_mvp_route_and_state_contract() -> None:
@@ -834,6 +885,7 @@ def test_frontend_mvp_route_and_state_contract() -> None:
     assert "assembly-dialog" in index
     for view in (
         "context",
+        "sources",
         "prompts",
         "outline",
         "scenes",
@@ -858,6 +910,10 @@ def test_frontend_mvp_route_and_state_contract() -> None:
     assert '"asset_import"' in routes
     assert '"export_create"' in routes
     assert '"generate_scenes"' in routes
+    assert '"content_quality_job"' in routes
+    assert "renderSources" in app
+    assert "analyze-content-quality" in views
+    assert '"openai"' in views
     assert "job.retry_count" in views
     assert "job.result_revision_ids" in views
     assert "job.target_artifact" in views

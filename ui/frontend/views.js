@@ -156,6 +156,75 @@ export function renderContext(context) {
     </section>`;
 }
 
+export function renderSources(payload) {
+  const sources = payload.sources || [];
+  return `
+    <section class="view wide">
+      ${viewHeader("Sources", "Local evidence library; URL fields are metadata only")}
+      <div class="split-layout">
+        <div>
+          <div class="panel">
+            <div class="panel-heading"><h2>Paste source text</h2></div>
+            <div class="field-grid three" style="margin-top: 12px">
+              <label>Title<input id="source-new-title" placeholder="Source title"></label>
+              <label>Date<input id="source-new-date" type="date"></label>
+              <label>Author<input id="source-new-author"></label>
+              <label class="full-span">URL (metadata only)<input id="source-new-url" type="url" placeholder="https://..."></label>
+              <label>Trust
+                <select id="source-new-trust">${trustOptions("unknown")}</select>
+              </label>
+              <label class="full-span">Notes<input id="source-new-notes"></label>
+              <label class="full-span">Text<textarea id="source-new-content" rows="10" placeholder="Paste factual source material here"></textarea></label>
+            </div>
+            <button class="primary" type="button" data-action="add-paste-source">Add local source</button>
+          </div>
+          <div class="panel">
+            <div class="panel-heading"><h2>Import file</h2></div>
+            <div class="field-grid three" style="margin-top: 12px">
+              <label>Title (optional)<input id="source-import-title"></label>
+              <label>Trust<select id="source-import-trust">${trustOptions("unknown")}</select></label>
+              <label>Text, Markdown, or PDF<input id="source-import-file" type="file" accept=".txt,.md,.pdf,text/plain,text/markdown,application/pdf"></label>
+            </div>
+            <button type="button" data-action="import-source">Import locally</button>
+          </div>
+        </div>
+        <aside class="source-list">
+          ${sources.length ? sources.map(renderSourceCard).join("") : '<div class="panel empty-state">No managed sources yet.</div>'}
+        </aside>
+      </div>
+      <div class="info-banner">Checksums prevent duplicate content. Disabled sources stay stored but are excluded from factual evidence. No crawling or URL downloads are performed.</div>
+    </section>`;
+}
+
+function renderSourceCard(source) {
+  const id = escapeHtml(source.source_id);
+  return `
+    <article class="panel source-card">
+      <div class="panel-heading">
+        <div><strong>${escapeHtml(source.title)}</strong><div class="mono">${id}</div></div>
+        ${badge(source.enabled ? source.trust : "DISABLED")}
+      </div>
+      <div class="timestamp">${escapeHtml(source.source_type)} / ${escapeHtml(source.char_count)} chars / ${shortHash(source.checksum)}</div>
+      <p>${escapeHtml(source.content_preview)}</p>
+      <div class="field-grid">
+        <label>Title<input id="source-${id}-title" value="${escapeHtml(source.title)}"></label>
+        <label>Date<input id="source-${id}-date" type="date" value="${escapeHtml(source.source_date || "")}"></label>
+        <label>Author<input id="source-${id}-author" value="${escapeHtml(source.author || "")}"></label>
+        <label>URL<input id="source-${id}-url" type="url" value="${escapeHtml(source.url || "")}"></label>
+        <label>Trust<select id="source-${id}-trust">${trustOptions(source.trust)}</select></label>
+        <label><input id="source-${id}-enabled" type="checkbox" ${source.enabled ? "checked" : ""}> Enabled for evidence</label>
+        <label class="full-span">Notes<input id="source-${id}-notes" value="${escapeHtml(source.notes || "")}"></label>
+      </div>
+      <button type="button" data-action="save-source" data-source-id="${id}">Save source metadata</button>
+    </article>`;
+}
+
+function trustOptions(selected) {
+  return ["unknown", "low", "medium", "high"]
+    .map((value) => `<option value="${value}" ${selected === value ? "selected" : ""}>${value}</option>`)
+    .join("");
+}
+
 export function renderPrompts(prompt, preview = null) {
   const active = prompt.active;
   const schema = active.variable_schema || {};
@@ -549,11 +618,13 @@ export function renderFinal(finalScript, revisions = [], search = "") {
 export function renderQuality(workspace) {
   const validation = workspace.validation_summary;
   const facts = workspace.fact_check_summary;
+  const content = workspace.content_quality_summary || { available: false };
   const final = workspace.final_script.summary;
   return `
     <section class="view">
       ${viewHeader("Quality", "Revision-bound checks", `
         <button type="button" data-action="validate-final" ${final.approved_revision_id ? "" : "disabled"}>Validate</button>
+        <button type="button" data-action="analyze-content-quality" ${final.approved_revision_id ? "" : "disabled"}>Analyze content</button>
         <button class="primary" type="button" data-action="fact-check-final" ${final.approved_revision_id ? "" : "disabled"}>Fact-check</button>
       `)}
       <div class="panel">
@@ -562,6 +633,13 @@ export function renderQuality(workspace) {
           ${badge(qualityStatus(validation))}
         </div>
         ${qualityDetails(validation)}
+      </div>
+      <div class="panel">
+        <div class="panel-heading">
+          <h2>Content quality</h2>
+          ${badge(qualityStatus(content))}
+        </div>
+        ${contentQualityDetails(content)}
       </div>
       <div class="panel">
         <div class="panel-heading">
@@ -838,6 +916,7 @@ function musicFields(music) {
 }
 
 export function renderSettings(settings) {
+  const quality = settings.quality || {};
   return `
     <section class="view">
       ${viewHeader("Project Settings", "Validated configuration for this project", `
@@ -858,7 +937,7 @@ export function renderSettings(settings) {
         </label>
         <label>Text provider
           <select id="project-setting-provider" data-dirty="true">
-            ${["mock", "local_http"].map((value) => `<option value="${value}" ${settings.provider === value ? "selected" : ""}>${value}</option>`).join("")}
+            ${["mock", "local_http", "openai"].map((value) => `<option value="${value}" ${settings.provider === value ? "selected" : ""}>${value}</option>`).join("")}
           </select>
         </label>
         <label>Model
@@ -876,9 +955,95 @@ export function renderSettings(settings) {
         <label>Temperature
           <input id="project-setting-temperature" data-dirty="true" type="number" min="0" max="2" step="0.1" value="${escapeHtml(settings.temperature)}">
         </label>
+        <label>Scene mode
+          <select id="project-setting-scene-mode" data-dirty="true">
+            ${["auto", "fixed"].map((value) => `<option value="${value}" ${settings.scene_mode === value ? "selected" : ""}>${value}</option>`).join("")}
+          </select>
+        </label>
+        <label>Fixed scene count
+          <input id="project-setting-fixed-scenes" data-dirty="true" type="number" min="1" max="500" value="${escapeHtml(settings.fixed_scene_count || 1)}" ${settings.scene_mode === "fixed" ? "" : "disabled"}>
+        </label>
+        <label>Maximum scenes
+          <input id="project-setting-max-scenes" data-dirty="true" type="number" min="1" max="500" value="${escapeHtml(settings.max_scenes)}">
+        </label>
+      </div>
+      <div class="settings-section">
+        <h2>Content quality policy</h2>
+        <div class="field-grid three">
+          <label>Target audience<input id="quality-target-audience" data-dirty="true" value="${escapeHtml(quality.target_audience)}"></label>
+          <label>Style preset
+            <select id="quality-style-preset" data-dirty="true">
+              ${["science_documentary", "noir_narrative", "educational_explainer", "custom"].map((value) => `<option value="${value}" ${quality.style_preset === value ? "selected" : ""}>${value.replaceAll("_", " ")}</option>`).join("")}
+            </select>
+          </label>
+          <label>Pacing
+            <select id="quality-pacing" data-dirty="true">
+              ${["slow", "balanced", "fast"].map((value) => `<option value="${value}" ${quality.pacing === value ? "selected" : ""}>${value}</option>`).join("")}
+            </select>
+          </label>
+          <label>Words per minute<input id="quality-wpm" data-dirty="true" type="number" min="1" value="${escapeHtml(quality.words_per_minute)}"></label>
+          <label>Minimum scene words<input id="quality-min-scene-words" data-dirty="true" type="number" min="1" value="${escapeHtml(quality.min_scene_words)}"></label>
+          <label>Maximum scene words<input id="quality-max-scene-words" data-dirty="true" type="number" min="1" value="${escapeHtml(quality.max_scene_words)}"></label>
+          <label>Duration tolerance (0-1)<input id="quality-duration-tolerance" data-dirty="true" type="number" min="0" max="1" step="0.05" value="${escapeHtml(quality.duration_tolerance_ratio)}"></label>
+          <label>Repeated sentence limit<input id="quality-repeated-sentences" data-dirty="true" type="number" min="1" value="${escapeHtml(quality.max_repeated_sentence_occurrences)}"></label>
+          <label>N-gram size<input id="quality-ngram-size" data-dirty="true" type="number" min="1" value="${escapeHtml(quality.repeated_ngram_size)}"></label>
+          <label>Repeated n-gram limit<input id="quality-ngram-occurrences" data-dirty="true" type="number" min="1" value="${escapeHtml(quality.max_repeated_ngram_occurrences)}"></label>
+          <label>Minimum factual claims / 100 words<input id="quality-factual-density" data-dirty="true" type="number" min="0" step="0.1" value="${escapeHtml(quality.min_factual_claims_per_100_words)}"></label>
+          <label><input id="quality-require-hook" data-dirty="true" type="checkbox" ${quality.require_hook ? "checked" : ""}> Require hook</label>
+          <label><input id="quality-require-transitions" data-dirty="true" type="checkbox" ${quality.require_transitions ? "checked" : ""}> Require transitions</label>
+          <label><input id="quality-require-conclusion" data-dirty="true" type="checkbox" ${quality.require_conclusion ? "checked" : ""}> Require conclusion</label>
+          <label><input id="quality-require-cta" data-dirty="true" type="checkbox" ${quality.require_cta ? "checked" : ""}> Require call to action</label>
+          <label class="full-span">Prohibited filler (one phrase per line)
+            <textarea id="quality-prohibited-filler" data-dirty="true" rows="5">${escapeHtml((quality.prohibited_filler || []).join("\n"))}</textarea>
+          </label>
+        </div>
       </div>
       <div class="info-banner">Secrets are stored separately and are never returned by this page. Scene mode: ${escapeHtml(settings.scene_mode)}. Maximum scenes: ${escapeHtml(settings.max_scenes)}.</div>
     </section>`;
+}
+
+function contentQualityDetails(summary) {
+  if (!summary.available) return '<div class="empty-state">No content quality report</div>';
+  const metrics = summary.metrics || {};
+  const evidence = summary.evidence || [];
+  return `
+    <div class="metrics" style="margin-top: 14px">
+      ${metric("Words", metrics.word_count)}
+      ${metric("Scenes", metrics.scene_count)}
+      ${metric("Duration", formatDuration(metrics.estimated_duration_sec))}
+      ${metric("Target", formatDuration(metrics.target_duration_sec))}
+      ${metric("Repeated sentences", metrics.repeated_sentence_count)}
+      ${metric("Repeated n-grams", metrics.repeated_ngram_count)}
+      ${metric("Unsupported claims", metrics.unsupported_claim_count)}
+      ${metric("Contradictions", metrics.contradicted_claim_count)}
+    </div>
+    ${summary.stale ? `<div class="warning-banner">Report is bound to an older revision: ${escapeHtml(summary.stale_reason)}</div>` : ""}
+    ${(summary.blockers || []).length ? `<div class="error-banner"><strong>Blockers</strong><br>${summary.blockers.map(escapeHtml).join("<br>")}</div>` : ""}
+    ${(summary.warnings || []).length ? `<div class="warning-banner"><strong>Warnings</strong><br>${summary.warnings.map(escapeHtml).join("<br>")}</div>` : ""}
+    ${(summary.recommendations || []).length ? `<div class="info-banner"><strong>Recommendations</strong><br>${summary.recommendations.map(escapeHtml).join("<br>")}</div>` : ""}
+    ${(summary.unresolved_claims || []).length ? `
+      <div class="panel-heading" style="margin-top: 18px"><h3>Unresolved claims</h3></div>
+      <div class="check-list">
+        ${summary.unresolved_claims.map((claim) => `
+          <div class="check-item">
+            <strong>${escapeHtml(claim.support_type)}</strong>
+            <span>${escapeHtml(claim.claim)}</span>
+            <span>${escapeHtml(Math.round((claim.confidence || 0) * 100))}%</span>
+          </div>`).join("")}
+      </div>` : ""}
+    ${evidence.length ? `
+      <div class="panel-heading" style="margin-top: 18px"><h3>Claim evidence</h3></div>
+      <div class="evidence-list">
+        ${evidence.map((result) => `
+          <article class="evidence-item">
+            <div class="status-row"><strong>${escapeHtml(result.claim)}</strong>${badge(result.support_type)}</div>
+            <div class="timestamp">Confidence ${escapeHtml(Math.round((result.confidence || 0) * 100))}% / contradiction ${escapeHtml(result.contradiction_state)}</div>
+            ${(result.evidence || []).map((item) => `
+              <p><span class="mono">${escapeHtml(item.source_id)}</span> ${escapeHtml(item.source_excerpt || item.snippet)} (${escapeHtml(item.trust)})</p>
+            `).join("") || '<p class="muted">No local evidence excerpt.</p>'}
+          </article>`).join("")}
+      </div>` : ""}
+    <div class="timestamp">Revision ${escapeHtml(summary.revision_id || "-")} / ${formatDate(summary.created_at)}</div>`;
 }
 
 export function renderDoctor(diagnostics, recovery) {
@@ -957,7 +1122,7 @@ export function renderAppSettings(snapshot) {
         <div class="field-grid three">
           <label>Provider
             <select id="setting-text-provider">
-              ${["mock", "local_http"].map((value) => `<option value="${value}" ${settings.text_provider === value ? "selected" : ""}>${value}</option>`).join("")}
+              ${["mock", "local_http", "openai"].map((value) => `<option value="${value}" ${settings.text_provider === value ? "selected" : ""}>${value}</option>`).join("")}
             </select>
           </label>
           <label>Model<input id="setting-text-model" value="${escapeHtml(settings.text_model)}"></label>

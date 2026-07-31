@@ -1,5 +1,6 @@
 export const NAV_ITEMS = [
   ["context", "Context"],
+  ["sources", "Sources"],
   ["prompts", "Prompts"],
   ["outline", "Outline"],
   ["scenes", "Scenes"],
@@ -81,6 +82,7 @@ export function navStatus(key, workspace, jobs) {
   if (key === "context") {
     return workspace.context_summary.available ? "APPROVED" : "NOT_GENERATED";
   }
+  if (key === "sources") return "GENERATED";
   if (key === "prompts" || key === "settings") return "APPROVED";
   if (key === "outline") return artifactStatus(workspace.outline.summary);
   if (key === "scenes") return artifactStatus(workspace.scenes.scene_plan_summary);
@@ -95,6 +97,12 @@ export function navStatus(key, workspace, jobs) {
   }
   if (key === "final") return artifactStatus(workspace.final_script.summary);
   if (key === "quality") {
+    const content = workspace.content_quality_summary;
+    if (content?.available) {
+      if (content.stale) return "STALE";
+      if (content.status === "blocked") return "INVALID";
+      if (content.status === "warning") return "WARNING";
+    }
     const validation = workspace.validation_summary;
     if (!validation.available) return "NOT_GENERATED";
     if (validation.stale) return "STALE";

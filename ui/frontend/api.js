@@ -97,6 +97,48 @@ export async function uploadAsset(topicId, { kind, sceneId, file }) {
   return payload;
 }
 
+export async function uploadSource(topicId, { file, title, trust }) {
+  const query = new URLSearchParams({ filename: file.name });
+  if (title) query.set("title", title);
+  if (trust) query.set("trust", trust);
+  let response;
+  try {
+    response = await fetch(
+      `/api/topics/${encodeURIComponent(topicId)}/sources/import?${query}`,
+      {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/octet-stream",
+        },
+        body: file,
+      },
+    );
+  } catch (error) {
+    throw new ApiError("The local server is unavailable.", {
+      code: "NETWORK_ERROR",
+      details: { cause: String(error) },
+    });
+  }
+  let payload;
+  try {
+    payload = await response.json();
+  } catch (error) {
+    throw new ApiError("The server returned a malformed source response.", {
+      code: "MALFORMED_RESPONSE",
+      status: response.status,
+    });
+  }
+  if (!response.ok) {
+    throw new ApiError(payload?.error?.message || "Source upload failed.", {
+      code: payload?.error?.code || "UPLOAD_FAILED",
+      status: response.status,
+      details: payload?.error?.details || {},
+    });
+  }
+  return payload;
+}
+
 export function topicPath(topicId, suffix = "") {
   return `/api/topics/${encodeURIComponent(topicId)}${suffix}`;
 }
