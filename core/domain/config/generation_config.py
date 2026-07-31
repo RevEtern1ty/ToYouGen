@@ -234,14 +234,89 @@ class ScriptConfig:
 class TTSConfig:
     enabled: bool = True
     workers: int = 2
+    provider: str = "mock"
+    model: str = "mock-narrator-v1"
     voice: str = "default"
+    voice_name: str = "Default narrator"
+    language: str = "en"
+    output_format: str = "wav_44100"
+    sample_rate_hz: int = 44100
+    channels: int = 1
     speed: float = 1.0
+    stability: float = 0.5
+    similarity_boost: float = 0.75
+    style: float = 0.0
+    speaker_boost: bool = True
+    normalize_loudness: bool = True
+    loudness_target_lufs: float = -16.0
+    true_peak_dbfs: float = -1.5
+    trim_silence: bool = True
+    max_silence_sec: float = 2.0
+    duration_tolerance_ratio: float = 0.4
+    final_format: str = "aac"
+    bitrate_kbps: int = 192
 
     def validate(self) -> None:
         _require_bool(self.enabled, "tts.enabled")
         _require_int(self.workers, "tts.workers")
+        _require_text(self.provider, "tts.provider")
+        if self.provider not in {"mock", "manual", "elevenlabs"}:
+            raise ValueError(
+                "tts.provider must be mock, manual, or elevenlabs"
+            )
+        _require_text(self.model, "tts.model")
         _require_text(self.voice, "tts.voice")
+        _require_text(self.voice_name, "tts.voice_name")
+        _require_text(self.language, "tts.language")
+        _require_text(self.output_format, "tts.output_format")
+        _require_int(self.sample_rate_hz, "tts.sample_rate_hz")
+        if not 8000 <= self.sample_rate_hz <= 192000:
+            raise ValueError(
+                "tts.sample_rate_hz must be between 8000 and 192000"
+            )
+        _require_int(self.channels, "tts.channels")
+        if self.channels not in {1, 2}:
+            raise ValueError("tts.channels must be 1 or 2")
         _require_number(self.speed, "tts.speed")
+        if not 0.5 <= self.speed <= 2:
+            raise ValueError("tts.speed must be between 0.5 and 2")
+        for value, label in (
+            (self.stability, "stability"),
+            (self.similarity_boost, "similarity_boost"),
+            (self.style, "style"),
+        ):
+            _require_ratio(value, f"tts.{label}")
+        for value, label in (
+            (self.speaker_boost, "speaker_boost"),
+            (self.normalize_loudness, "normalize_loudness"),
+            (self.trim_silence, "trim_silence"),
+        ):
+            _require_bool(value, f"tts.{label}")
+        _require_signed_number(
+            self.loudness_target_lufs,
+            "tts.loudness_target_lufs",
+        )
+        if not -30 <= self.loudness_target_lufs <= -8:
+            raise ValueError(
+                "tts.loudness_target_lufs must be between -30 and -8"
+            )
+        _require_signed_number(self.true_peak_dbfs, "tts.true_peak_dbfs")
+        if not -6 <= self.true_peak_dbfs <= -0.1:
+            raise ValueError(
+                "tts.true_peak_dbfs must be between -6 and -0.1"
+            )
+        _require_number(self.max_silence_sec, "tts.max_silence_sec")
+        _require_ratio(
+            self.duration_tolerance_ratio,
+            "tts.duration_tolerance_ratio",
+        )
+        if self.final_format not in {"aac", "wav"}:
+            raise ValueError("tts.final_format must be aac or wav")
+        _require_int(self.bitrate_kbps, "tts.bitrate_kbps")
+        if not 64 <= self.bitrate_kbps <= 512:
+            raise ValueError(
+                "tts.bitrate_kbps must be between 64 and 512"
+            )
 
 
 @dataclass
@@ -409,6 +484,11 @@ def _require_number(value: object, label: str, *, allow_zero: bool = False) -> N
     if value < 0 or (value == 0 and not allow_zero):
         operator = ">= 0" if allow_zero else "> 0"
         raise ValueError(f"{label} must be {operator}")
+
+
+def _require_signed_number(value: object, label: str) -> None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{label} must be a number")
 
 
 def _require_ratio(value: object, label: str) -> None:
