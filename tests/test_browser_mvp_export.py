@@ -15,6 +15,7 @@ from urllib.request import Request, urlopen
 
 import pytest
 
+from core.application.audio import AudioStore
 from core.application.assets import ManualAssetService
 from core.application.export import FirstVideoExportService
 from core.application.jobs import GenerationJobApplication
@@ -35,6 +36,7 @@ from core.domain.rendering import (
     SubtitleRevision,
     SubtitleSegment,
 )
+from core.domain.audio import AudioManifest, AudioRevision, AudioSegment
 from ui.backend.routes import UIHandler
 from ui.backend.workspace_api import MAX_JSON_BODY_BYTES, WorkspaceApi
 
@@ -190,6 +192,101 @@ def test_export_rejects_render_bound_to_an_outdated_script(tmp_path: Path) -> No
         TOPIC_ID,
         "revision_new",
     ) is None
+
+
+def test_export_includes_versioned_audio_manifest_and_files(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    output_dir = tmp_path / "output"
+    (data_dir / TOPIC_ID).mkdir(parents=True)
+    store = AudioStore(data_dir=data_dir, output_dir=output_dir)
+    audio_bytes = b"approved scene audio"
+    audio_sha256 = hashlib.sha256(audio_bytes).hexdigest()
+    text = "Approved narration."
+    text_sha256 = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    fingerprint = hashlib.sha256(b"request").hexdigest()
+    revision_id = "audio_export_fixture"
+    relative, _, _ = store.new_revision_paths(
+        TOPIC_ID,
+        "scene_export_fixture",
+        revision_id,
+        "wav",
+    )
+    revision = AudioRevision(
+        audio_revision_id=revision_id,
+        topic=TOPIC_ID,
+        final_script_revision_id="revision_final",
+        scene_id="scene_export_fixture",
+        scene_script_revision_id="revision_scene_script",
+        text_sha256=text_sha256,
+        request_fingerprint=fingerprint,
+        provider="manual",
+        model="local-test",
+        voice="fixture",
+        voice_settings={},
+        request_id=None,
+        duration_sec=2.0,
+        audio_format="wav",
+        sample_rate_hz=22050,
+        channels=1,
+        audio_sha256=audio_sha256,
+        generation_time_sec=0.0,
+        cost_metadata={},
+        source_type="manual",
+        state="draft",
+        source_path=relative,
+        alignment=None,
+        created_at=datetime.now(timezone.utc).isoformat(),
+    )
+    store.publish_revision(revision, audio_bytes)
+    final_bytes = b"concatenated approved audio"
+    final_relative = "final/audio_export_fixture.aac"
+    final_path = output_dir / TOPIC_ID / "text_factory" / "audio" / final_relative
+    final_path.parent.mkdir(parents=True, exist_ok=True)
+    final_path.write_bytes(final_bytes)
+    segment = AudioSegment(
+        scene_id="scene_export_fixture",
+        audio_revision_id=revision_id,
+        text=text,
+        text_sha256=text_sha256,
+        start_sec=0.0,
+        end_sec=2.0,
+        duration_sec=2.0,
+        audio_path=relative,
+    )
+    manifest = AudioManifest(
+        topic=TOPIC_ID,
+        final_script_revision_id="revision_final",
+        segments=(segment,),
+        total_duration_sec=2.0,
+        output_format="aac",
+        sample_rate_hz=22050,
+        channels=1,
+        concatenated_path=final_relative,
+        concatenated_sha256=hashlib.sha256(final_bytes).hexdigest(),
+        created_at=datetime.now(timezone.utc).isoformat(),
+        manifest_id="audio_manifest_export_fixture",
+    )
+    store.save_manifest(manifest)
+    service = object.__new__(FirstVideoExportService)
+    service.output_dir = output_dir
+    service.audio = store
+    export_root = tmp_path / "export"
+
+    service._write_audio_assets(export_root, TOPIC_ID, manifest.to_dict())
+
+    exported = json.loads(
+        (export_root / "audio" / "audio_manifest.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert exported["manifest_id"] == manifest.manifest_id
+    assert exported["exported_concatenated_path"] == "audio/final_audio.aac"
+    assert exported["segments"][0]["audio_sha256"] == audio_sha256
+    assert (export_root / "audio" / "final_audio.aac").read_bytes() == final_bytes
+    assert (
+        export_root
+        / exported["segments"][0]["exported_path"]
+    ).read_bytes() == audio_bytes
 
 
 @pytest.fixture
@@ -1040,6 +1137,7 @@ def test_complete_browser_backend_first_video_workflow(
         "quality/validation_report.json",
         "quality/fact_check_report.json",
         "audio/README.txt",
+        "audio/audio_manifest.json",
         "visuals/README.txt",
         "visuals/scene_manifest.json",
         "visuals/visual_asset_manifest.json",

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from core.application.audio import AudioStore
 from core.application.assets import ManualAssetService
 from core.application.projects import ProjectService
 from core.application.rendering import RenderStore
@@ -46,6 +47,7 @@ class FirstVideoExportService:
         workspace_service: TopicWorkspaceService | None = None,
         project_service: ProjectService | None = None,
         asset_service: ManualAssetService | None = None,
+        audio_store: AudioStore | None = None,
         visual_store: VisualStore | None = None,
         render_store: RenderStore | None = None,
     ) -> None:
@@ -69,6 +71,10 @@ class FirstVideoExportService:
             output_dir=self.output_dir,
             workspace_service=self.workspace,
         )
+        self.audio = audio_store or AudioStore(
+            data_dir=self.data_dir,
+            output_dir=self.output_dir,
+        )
         self.visuals = visual_store or VisualStore(
             data_dir=self.data_dir,
             output_dir=self.output_dir,
@@ -79,6 +85,7 @@ class FirstVideoExportService:
     def readiness(self, topic_id: str) -> dict[str, Any]:
         workspace = self.workspace.get_workspace(topic_id).to_dict()
         assets = self.assets.list_assets(topic_id)
+        audio_manifest = self.audio.load_manifest(topic_id)
         visual_manifest = self.visuals.load_manifest(topic_id)
         approved_final_text = self._approved_final_text(
             topic_id,
@@ -97,11 +104,17 @@ class FirstVideoExportService:
             topic_id,
             approved_final_revision_id,
         )
+        versioned_audio_ready = self._versioned_audio_ready(
+            topic_id,
+            audio_manifest,
+            scene_ids,
+        )
         checks = _readiness_checks(
             workspace,
             assets,
             approved_final_text=approved_final_text or "",
             scene_ids=scene_ids,
+            versioned_audio_ready=versioned_audio_ready,
             visual_manifest=visual_manifest,
             rendered_video_ready=rendered_video is not None,
         )
@@ -235,6 +248,7 @@ class FirstVideoExportService:
         final_text = self._selected_final_text(topic_id, workspace)
         scenes = self._selected_scenes(topic_id, workspace)
         scripts = self._selected_scene_scripts(topic_id, workspace, scenes)
+        audio_manifest = self.audio.load_manifest(topic_id)
         visual_manifest = self.visuals.load_manifest(topic_id)
         _write_text(root / "script" / "final_script.txt", final_text)
         _write_text(
@@ -259,6 +273,7 @@ class FirstVideoExportService:
             approved.get("final_script"),
         )
         self._write_assets(root, topic_id, assets, scenes)
+        self._write_audio_assets(root, topic_id, audio_manifest)
         self._write_visual_assets(root, topic_id, visual_manifest)
         self._write_subtitles(root, topic_id, assets, scripts)
         rendered_video = self._write_rendered_video(
@@ -319,9 +334,51 @@ class FirstVideoExportService:
                 if visual_manifest
                 else None
             ),
+            "audio_manifest_id": (
+                audio_manifest.get("manifest_id")
+                if audio_manifest
+                else None
+            ),
             "rendered_video": rendered_video,
         }
         _write_json(root / "manifest.json", manifest)
+
+    def _versioned_audio_ready(
+        self,
+        topic_id: str,
+        manifest: dict[str, Any] | None,
+        scene_ids: list[str],
+    ) -> bool:
+        if not isinstance(manifest, dict):
+            return False
+        segments = manifest.get("segments")
+        if not isinstance(segments, list) or not segments:
+            return False
+        covered = {
+            item.get("scene_id")
+            for item in segments
+            if isinstance(item, dict)
+        }
+        if not set(scene_ids) <= covered:
+            return False
+        try:
+            for item in segments:
+                revision_id = item.get("audio_revision_id")
+                if not isinstance(revision_id, str):
+                    return False
+                self.audio.load_revision(topic_id, revision_id)
+            source = self._audio_manifest_source(topic_id, manifest)
+        except (OSError, ValidationError):
+            return False
+        expected = manifest.get("concatenated_sha256")
+        return bool(
+            source is not None
+            and isinstance(expected, str)
+            and _sha256_file(source) == expected
+            and isinstance(manifest.get("total_duration_sec"), (int, float))
+            and not isinstance(manifest.get("total_duration_sec"), bool)
+            and manifest["total_duration_sec"] > 0
+        )
 
     def _current_validated_render(
         self,
@@ -635,6 +692,83 @@ class FirstVideoExportService:
             scene_manifest,
         )
 
+    def _write_audio_assets(
+        self,
+        root: Path,
+        topic_id: str,
+        manifest: dict[str, Any] | None,
+    ) -> None:
+        destination_manifest = root / "audio" / "audio_manifest.json"
+        if manifest is None:
+            _write_json(destination_manifest, {"available": False})
+            return
+        exported_segments: list[dict[str, Any]] = []
+        for item in manifest.get("segments", []):
+            if not isinstance(item, dict):
+                raise ValidationError("audio manifest contains an invalid segment")
+            revision_id = item.get("audio_revision_id")
+            if not isinstance(revision_id, str):
+                raise ValidationError("audio manifest revision ID is invalid")
+            revision = self.audio.load_revision(topic_id, revision_id)
+            source = self.audio.audio_path(topic_id, revision)
+            destination = (
+                root
+                / "audio"
+                / "scenes"
+                / revision.scene_id
+                / f"{revision.audio_revision_id}{source.suffix.lower()}"
+            )
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+            exported_segments.append(
+                {
+                    **item,
+                    "exported_path": destination.relative_to(root).as_posix(),
+                    "audio_sha256": revision.audio_sha256,
+                }
+            )
+        concatenated = self._audio_manifest_source(topic_id, manifest)
+        exported_concatenated: str | None = None
+        if concatenated is not None:
+            expected = manifest.get("concatenated_sha256")
+            if not isinstance(expected, str) or _sha256_file(concatenated) != expected:
+                raise ValidationError("concatenated audio checksum mismatch")
+            destination = root / "audio" / f"final_audio{concatenated.suffix.lower()}"
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(concatenated, destination)
+            exported_concatenated = destination.relative_to(root).as_posix()
+        _write_json(
+            destination_manifest,
+            {
+                **manifest,
+                "segments": exported_segments,
+                "exported_concatenated_path": exported_concatenated,
+            },
+        )
+
+    def _audio_manifest_source(
+        self,
+        topic_id: str,
+        manifest: dict[str, Any],
+    ) -> Path | None:
+        relative = manifest.get("concatenated_path")
+        if relative is None:
+            return None
+        if not isinstance(relative, str) or not relative.strip():
+            raise ValidationError("audio manifest concatenated path is invalid")
+        topic_root = ensure_within_root(
+            self.output_dir / topic_id,
+            self.output_dir,
+        )
+        audio_root = ensure_within_root(
+            topic_root / "text_factory" / "audio",
+            topic_root,
+        )
+        source = ensure_within_root(audio_root / relative, audio_root)
+        if not source.is_file() or source.stat().st_size <= 0:
+            raise ValidationError("concatenated audio file is missing")
+        return source
+
     def _write_visual_assets(
         self,
         root: Path,
@@ -873,6 +1007,7 @@ def _readiness_checks(
     *,
     approved_final_text: str,
     scene_ids: list[str],
+    versioned_audio_ready: bool = False,
     visual_manifest: dict[str, Any] | None = None,
     rendered_video_ready: bool = False,
 ) -> list[dict[str, Any]]:
@@ -922,20 +1057,24 @@ def _readiness_checks(
             "audio.attached",
             "Audio",
             "Voiceover or scene audio attached",
-            bool(audio_assets),
+            versioned_audio_ready or bool(audio_assets),
         ),
         _check(
             "audio.readable",
             "Audio",
             "Attached audio is readable",
-            bool(audio_assets)
-            and all(asset.get("readable") is True for asset in audio_assets),
+            versioned_audio_ready
+            or (
+                bool(audio_assets)
+                and all(asset.get("readable") is True for asset in audio_assets)
+            ),
         ),
         _check(
             "audio.duration",
             "Audio",
             "Audio duration is available",
-            any(_positive_duration(asset) for asset in audio_assets),
+            versioned_audio_ready
+            or any(_positive_duration(asset) for asset in audio_assets),
         ),
         _check(
             "visuals.coverage",
@@ -957,7 +1096,8 @@ def _readiness_checks(
             "subtitles.present",
             "Subtitles",
             "Timed subtitle file attached",
-            any(asset["kind"] == "subtitle" for asset in assets),
+            rendered_video_ready
+            or any(asset["kind"] == "subtitle" for asset in assets),
         ),
         _check(
             "metadata.title",
