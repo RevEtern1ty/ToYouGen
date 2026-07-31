@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import threading
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -23,8 +22,10 @@ from ui.backend.response import (
 from ui.backend.topics_reader import load_topics
 from ui.backend.validation import ValidationError
 from ui.backend.workspace_api import (
+    ApiError,
     WorkspaceApi,
     handle_workspace_request,
+    read_json_body,
 )
 
 
@@ -62,6 +63,8 @@ class UIHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         path = urlparse(self.path).path
+        if not self.authorize_api_request("GET", path):
+            return
 
         if path in STATIC_FILES:
             filename, content_type = STATIC_FILES[path]
@@ -83,6 +86,8 @@ class UIHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = urlparse(self.path).path
+        if not self.authorize_api_request("POST", path):
+            return
 
         if path not in {"/api/command", "/api/run"}:
             if self.handle_workspace_api("POST"):
@@ -90,7 +95,11 @@ class UIHandler(BaseHTTPRequestHandler):
             self.write_not_found(path)
             return
 
-        payload = self.read_json()
+        try:
+            payload = self.read_json()
+        except ApiError as exc:
+            self.write_api_error(exc)
+            return
         action = str(payload.get("action", "run")).strip()
 
         try:
@@ -102,17 +111,25 @@ class UIHandler(BaseHTTPRequestHandler):
         json_response(self, run_command(args).to_dict())
 
     def do_PUT(self) -> None:
+        path = urlparse(self.path).path
+        if not self.authorize_api_request("PUT", path):
+            return
         if self.handle_workspace_api("PUT"):
             return
-        self.write_not_found(urlparse(self.path).path)
+        self.write_not_found(path)
 
     def do_DELETE(self) -> None:
+        path = urlparse(self.path).path
+        if not self.authorize_api_request("DELETE", path):
+            return
         if self.handle_workspace_api("DELETE"):
             return
-        self.write_not_found(urlparse(self.path).path)
+        self.write_not_found(path)
 
     def handle_unsupported_method(self, method: str) -> None:
         path = urlparse(self.path).path
+        if not self.authorize_api_request(method, path):
+            return
         if path.startswith("/api/"):
             if self.handle_workspace_api(method):
                 return
@@ -154,15 +171,26 @@ class UIHandler(BaseHTTPRequestHandler):
         )
 
     def read_json(self) -> dict:
-        length = int(self.headers.get("Content-Length", "0"))
-        raw = self.rfile.read(length).decode("utf-8") if length else "{}"
+        return read_json_body(self)
 
+    def authorize_api_request(self, method: str, path: str) -> bool:
+        if not path.startswith("/api/"):
+            return True
         try:
-            data = json.loads(raw)
-        except json.JSONDecodeError:
-            return {}
+            _validate_api_request(self, method)
+        except ApiError as exc:
+            self.write_api_error(exc)
+            return False
+        return True
 
-        return data if isinstance(data, dict) else {}
+    def write_api_error(self, error: ApiError) -> None:
+        structured_error_response(
+            self,
+            code=error.code,
+            message=error.message,
+            status=error.status,
+            details=error.details,
+        )
 
     def log_message(self, format: str, *args: object) -> None:
         print(f"[ui] {self.address_string()} - {format % args}")
@@ -204,3 +232,54 @@ def build_command(action: str, payload: dict) -> list[str]:
         optional_str(payload.get("topic")),
         overwrite=optional_bool(payload.get("overwrite")),
     )
+
+
+def _validate_api_request(
+    handler: BaseHTTPRequestHandler,
+    method: str,
+) -> None:
+    host = handler.headers.get("Host", "").strip()
+    try:
+        parsed_host = urlparse(f"http://{host}")
+        host_port = parsed_host.port
+    except ValueError as exc:
+        raise ApiError("INVALID_HOST", "API Host header is invalid", 400) from exc
+    if (
+        not host
+        or parsed_host.username is not None
+        or parsed_host.password is not None
+        or parsed_host.path not in {"", "/"}
+        or parsed_host.hostname not in {"127.0.0.1", "localhost", "::1"}
+        or host_port is not None and not 1 <= host_port <= 65535
+    ):
+        raise ApiError(
+            "INVALID_HOST",
+            "The local API accepts loopback Host headers only",
+            400,
+        )
+    if method.upper() in {"GET", "HEAD"}:
+        return
+    fetch_site = handler.headers.get("Sec-Fetch-Site", "").strip().casefold()
+    origin = handler.headers.get("Origin")
+    if fetch_site == "cross-site":
+        raise ApiError(
+            "FORBIDDEN_ORIGIN",
+            "Cross-origin API requests are not allowed",
+            403,
+        )
+    if origin is None:
+        return
+    parsed_origin = urlparse(origin)
+    if (
+        parsed_origin.scheme != "http"
+        or parsed_origin.netloc.casefold() != host.casefold()
+        or parsed_origin.path not in {"", "/"}
+        or parsed_origin.params
+        or parsed_origin.query
+        or parsed_origin.fragment
+    ):
+        raise ApiError(
+            "FORBIDDEN_ORIGIN",
+            "Cross-origin API requests are not allowed",
+            403,
+        )

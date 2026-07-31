@@ -400,6 +400,67 @@ def test_browser_api_errors_are_structured(browser_runtime: dict) -> None:
     assert size_error["error"]["code"] == "PAYLOAD_TOO_LARGE"
 
 
+def test_browser_api_rejects_cross_origin_legacy_commands(
+    browser_runtime: dict,
+) -> None:
+    base_url = browser_runtime["base_url"]
+    body = json.dumps(
+        {
+            "action": "delete_explicit",
+            "target": "topic",
+            "topic": TOPIC_ID,
+            "yes": True,
+        }
+    ).encode("utf-8")
+    plain_request = Request(
+        f"{base_url}/api/command",
+        data=body,
+        method="POST",
+        headers={"Content-Type": "text/plain"},
+    )
+    status, media_error = _read_response(plain_request)
+    assert status == 415
+    assert media_error["error"]["code"] == "UNSUPPORTED_MEDIA_TYPE"
+
+    cross_origin = Request(
+        f"{base_url}/api/command",
+        data=body,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "Origin": "https://attacker.example",
+            "Sec-Fetch-Site": "cross-site",
+        },
+    )
+    status, origin_error = _read_response(cross_origin)
+    assert status == 403
+    assert origin_error["error"]["code"] == "FORBIDDEN_ORIGIN"
+    assert not (browser_runtime["data_dir"] / TOPIC_ID).exists()
+
+
+def test_browser_api_rejects_non_loopback_host_and_sets_security_headers(
+    browser_runtime: dict,
+) -> None:
+    base_url = browser_runtime["base_url"]
+    invalid_host = Request(
+        f"{base_url}/api/projects",
+        method="GET",
+        headers={"Host": "attacker.example"},
+    )
+    status, host_error = _read_response(invalid_host)
+    assert status == 400
+    assert host_error["error"]["code"] == "INVALID_HOST"
+
+    with urlopen(f"{base_url}/", timeout=10) as response:
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
+        assert response.headers["X-Frame-Options"] == "DENY"
+        assert "frame-ancestors 'none'" in response.headers[
+            "Content-Security-Policy"
+        ]
+    with urlopen(f"{base_url}/api/projects", timeout=10) as response:
+        assert response.headers["Cache-Control"] == "no-store"
+
+
 def test_operator_api_settings_backup_and_recovery_are_local(
     browser_runtime: dict,
 ) -> None:
@@ -970,7 +1031,8 @@ def test_complete_browser_backend_first_video_workflow(
     )
     assert _wait_for_job(base_url, validation_job)["status"] == "SUCCEEDED"
     assert _wait_for_job(base_url, fact_job)["status"] == "SUCCEEDED"
-    assert _wait_for_job(base_url, content_job)["status"] == "SUCCEEDED"
+    content_result = _wait_for_job(base_url, content_job)
+    assert content_result["status"] == "SUCCEEDED", content_result
 
     status, current_final = _http_json(
         base_url,
@@ -1126,7 +1188,7 @@ def test_complete_browser_backend_first_video_workflow(
         f"/api/topics/{TOPIC_ID}/exports",
         {"export_id": "first_video"},
     )
-    assert status == 201
+    assert status == 201, exported
     export_root = browser_runtime["exports_dir"] / TOPIC_ID / "first_video"
     required = {
         "manifest.json",

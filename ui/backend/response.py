@@ -62,5 +62,17 @@ def write_response(
     handler.send_response(status)
     handler.send_header("Content-Type", content_type)
     handler.send_header("Content-Length", str(len(body)))
+    handler.send_header("X-Content-Type-Options", "nosniff")
+    handler.send_header("X-Frame-Options", "DENY")
+    handler.send_header("Referrer-Policy", "no-referrer")
+    handler.send_header("Cross-Origin-Resource-Policy", "same-origin")
+    handler.send_header(
+        "Content-Security-Policy",
+        "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; "
+        "form-action 'self'; img-src 'self' data:; script-src 'self'; "
+        "style-src 'self' 'unsafe-inline'; connect-src 'self'",
+    )
+    if str(getattr(handler, "path", "")).split("?", 1)[0].startswith("/api/"):
+        handler.send_header("Cache-Control", "no-store")
     handler.end_headers()
     handler.wfile.write(body)
