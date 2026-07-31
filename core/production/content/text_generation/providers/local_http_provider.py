@@ -135,9 +135,14 @@ def _require_temperature(value: Any) -> float:
 
 def _read_error_body(exc: urllib.error.HTTPError) -> str:
     try:
-        body = exc.read()
+        body = exc.read(MAX_RESPONSE_BYTES + 1)
     except OSError:
         return ""
+    if len(body) > MAX_RESPONSE_BYTES:
+        return (
+            body[:MAX_RESPONSE_BYTES].decode("utf-8", errors="replace")
+            + f"\n[truncated after {MAX_RESPONSE_BYTES} bytes]"
+        )
     return body.decode("utf-8", errors="replace")
 
 

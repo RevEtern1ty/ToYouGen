@@ -31,6 +31,7 @@ from core.infrastructure.storage.paths import (
     OUTPUT_DIR,
     TOPICS_FILE,
     ensure_within_root,
+    is_link_like,
 )
 from core.infrastructure.storage.topic_registry import (
     TopicEntry,
@@ -358,6 +359,12 @@ class ProjectService:
         if new_topic_id in registry:
             raise ValidationError(f"project already exists: {new_topic_id}")
         source_data = self._topic_path(topic_id)
+        if is_link_like(source_data) or any(
+            is_link_like(path) for path in source_data.rglob("*")
+        ):
+            raise ValidationError(
+                "project duplication refuses symbolic links"
+            )
         target_data = resolve_topic_path(self.data_dir, new_topic_id)
         target_output = resolve_topic_path(self.output_dir, new_topic_id)
         if target_data.exists() or target_output.exists():
@@ -461,7 +468,7 @@ class ProjectService:
         for root in (self.data_dir, self.output_dir, self.exports_dir):
             path = ensure_within_root(root / topic_id, root)
             if path.exists():
-                if not path.is_dir() or path.is_symlink():
+                if not path.is_dir() or is_link_like(path):
                     raise ValidationError(
                         f"project path is not a safe directory: {path}"
                     )

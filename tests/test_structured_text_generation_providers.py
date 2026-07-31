@@ -240,6 +240,30 @@ def test_local_http_provider_preserves_http_error_body(
     assert provider.last_raw_response == body.decode("utf-8")
 
 
+def test_local_http_provider_bounds_oversized_http_error_body(monkeypatch):
+    provider = LocalHttpTextProvider(_local_http_config())
+    monkeypatch.setattr(local_http_provider, "MAX_RESPONSE_BYTES", 16)
+    body = b'{"error":"' + (b"x" * 32) + b'"}'
+
+    def fail_urlopen(request, timeout):
+        raise urllib.error.HTTPError(
+            request.full_url,
+            500,
+            "provider error",
+            hdrs=None,
+            fp=io.BytesIO(body),
+        )
+
+    monkeypatch.setattr(local_http_provider.urllib.request, "urlopen", fail_urlopen)
+
+    with pytest.raises(ConnectionError, match="HTTP 500"):
+        provider.generate_text("Topic: Demo", purpose="outline")
+
+    assert provider.last_raw_response == (
+        body[:16].decode("utf-8") + "\n[truncated after 16 bytes]"
+    )
+
+
 def test_service_persists_http_error_body_before_failure(tmp_path, monkeypatch):
     output_root = tmp_path / "output"
     monkeypatch.setattr(artifact_store, "OUTPUT_DIR", output_root)

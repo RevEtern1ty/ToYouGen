@@ -15,6 +15,7 @@ from core.application.operator.settings_service import OperatorSettingsService
 from core.application.topic.validation import validate_topic_id
 from core.domain.generation_job import GenerationJob
 from core.infrastructure.storage.atomic import atomic_write_json
+from core.infrastructure.storage.paths import is_link_like
 from core.infrastructure.storage.topic_registry import (
     load_registry,
     remove_topic,
@@ -725,7 +726,11 @@ class RecoveryService:
             return {}
         result: dict[str, Path] = {}
         for path in root.iterdir():
-            if not path.is_dir() or path.is_symlink() or path.name.startswith("."):
+            if (
+                not path.is_dir()
+                or is_link_like(path)
+                or path.name.startswith(".")
+            ):
                 continue
             try:
                 topic_id = validate_topic_id(path.name)

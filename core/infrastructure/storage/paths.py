@@ -21,3 +21,14 @@ def ensure_within_root(path: Path, root: Path) -> Path:
         ) from exc
 
     return path
+
+
+def is_link_like(path: Path) -> bool:
+    junction_check = getattr(path, "is_junction", None)
+    if path.is_symlink() or bool(junction_check and junction_check()):
+        return True
+    try:
+        attributes = int(getattr(path.lstat(), "st_file_attributes", 0))
+    except OSError:
+        return False
+    return bool(attributes & 0x400)

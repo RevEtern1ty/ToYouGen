@@ -5,9 +5,11 @@ import os
 import time
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from core.application.operator import backup_service as backup_module
 from core.application.operator import (
     BackupService,
     DiagnosticsService,
@@ -21,6 +23,7 @@ from core.infrastructure.storage.topic_registry import (
     remove_topic,
     save_registry,
 )
+from core.infrastructure.storage.paths import is_link_like
 from exceptions.validation import ValidationError
 
 
@@ -165,6 +168,73 @@ def test_backup_restore_checksums_conflicts_and_path_traversal(
     with pytest.raises(ValidationError, match="unsafe backup member"):
         backups.inspect_backup(traversal.name)
     assert not (tmp_path / "escape.txt").exists()
+
+
+def test_backup_streams_media_and_rejects_unsafe_archive_limits(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = _settings(tmp_path)
+    topics_file = tmp_path / "topics.yaml"
+    data_dir = tmp_path / "data"
+    output_dir = tmp_path / "output"
+    init_topic(
+        "streaming_backup",
+        title="Streaming Backup",
+        data_dir=data_dir,
+        topics_file=topics_file,
+    )
+    media = output_dir / "streaming_backup" / "render" / "video.mp4"
+    media.parent.mkdir(parents=True)
+    media.write_bytes(b"media-block" * 300_000)
+    original_read_bytes = Path.read_bytes
+
+    def reject_whole_file_read(path: Path) -> bytes:
+        if path == media:
+            raise AssertionError("backup must stream large media")
+        return original_read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", reject_whole_file_read)
+    backups = BackupService(settings, topics_file=topics_file)
+    created = backups.create_project_backup("streaming_backup")
+    assert created["checksum_verified"] is True
+    assert created["uncompressed_size_bytes"] >= media.stat().st_size
+    restored = backups.restore_project(
+        created["backup_id"],
+        target_topic_id="streaming_backup_copy",
+    )
+    assert restored["duplicate"] is True
+
+    limited = tmp_path / "backups" / "limited.tygbackup"
+    payload = b"too large for patched test limit"
+    manifest = {
+        "schema_version": 1,
+        "backup_type": "project",
+        "created_at": "2026-08-01T00:00:00Z",
+        "include_exports": False,
+        "projects": [
+            {
+                "topic_id": "streaming_backup",
+                "registry_entry": {
+                    "title": "Streaming Backup",
+                    "status": "draft",
+                },
+            }
+        ],
+        "files": [
+            {
+                "path": "projects/streaming_backup/data/payload.bin",
+                "size_bytes": len(payload),
+                "sha256": backup_module._sha256_bytes(payload),
+            }
+        ],
+    }
+    with zipfile.ZipFile(limited, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(manifest["files"][0]["path"], payload)
+        archive.writestr("manifest.json", json.dumps(manifest))
+    monkeypatch.setattr(backup_module, "MAX_BACKUP_MEMBER_BYTES", 8)
+    with pytest.raises(ValidationError, match="too large|member limit"):
+        backups.inspect_backup(limited.name)
 
 
 def test_recovery_inspection_repair_detach_and_registry_rebuild(
@@ -334,6 +404,76 @@ def test_project_rename_duplicate_archive_and_unarchive(tmp_path: Path) -> None:
     assert restored["restored_registry_entry"] is True
     assert (data_dir / "daily_demo_copy").is_dir()
     assert "daily_demo_copy" in load_registry(topics_file)
+
+
+@pytest.mark.parametrize("link_method", ["is_symlink", "is_junction"])
+def test_project_duplicate_refuses_symbolic_links_and_junctions(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    link_method: str,
+) -> None:
+    topics_file = tmp_path / "topics.yaml"
+    data_dir = tmp_path / "data"
+    init_topic(
+        "linked_demo",
+        title="Linked Demo",
+        data_dir=data_dir,
+        topics_file=topics_file,
+    )
+    suspected_link = data_dir / "linked_demo" / "external.txt"
+    suspected_link.write_text("must not be copied", encoding="utf-8")
+    original_link_check = getattr(Path, link_method, None)
+
+    def report_injected_link(path: Path) -> bool:
+        return path == suspected_link or bool(
+            original_link_check and original_link_check(path)
+        )
+
+    monkeypatch.setattr(
+        Path,
+        link_method,
+        report_injected_link,
+        raising=False,
+    )
+    projects = ProjectService(
+        data_dir=data_dir,
+        output_dir=tmp_path / "output",
+        exports_dir=tmp_path / "exports",
+        topics_file=topics_file,
+    )
+
+    with pytest.raises(ValidationError, match="refuses symbolic links"):
+        projects.duplicate_project(
+            "linked_demo",
+            new_topic_id="linked_demo_copy",
+            title="Linked Demo Copy",
+        )
+
+    assert not (data_dir / "linked_demo_copy").exists()
+    assert "linked_demo_copy" not in load_registry(topics_file)
+
+
+def test_link_like_detects_windows_reparse_points_without_is_junction(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    target = tmp_path / "reparse-point"
+    target.mkdir()
+    original_lstat = Path.lstat
+
+    monkeypatch.setattr(Path, "is_symlink", lambda path: False)
+    monkeypatch.setattr(Path, "is_junction", lambda path: False, raising=False)
+    monkeypatch.setattr(
+        Path,
+        "lstat",
+        lambda path: (
+            SimpleNamespace(st_file_attributes=0x400)
+            if path == target
+            else original_lstat(path)
+        ),
+    )
+
+    assert is_link_like(target) is True
 
 
 def test_windows_launcher_and_frontend_recovery_contracts() -> None:

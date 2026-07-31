@@ -15,6 +15,7 @@ import yaml
 from core.application.operator.settings_service import OperatorSettingsService
 from core.application.topic.validation import validate_topic_id
 from core.infrastructure.storage.atomic import atomic_write_text
+from core.infrastructure.storage.paths import is_link_like
 from core.infrastructure.storage.topic_registry import (
     load_registry,
     save_registry,
@@ -24,6 +25,12 @@ from exceptions.validation import ValidationError
 
 BACKUP_SUFFIX = ".tygbackup"
 BACKUP_SCHEMA_VERSION = 1
+BACKUP_IO_CHUNK_BYTES = 1024 * 1024
+MAX_BACKUP_FILES = 100_000
+MAX_BACKUP_MANIFEST_BYTES = 16 * 1024 * 1024
+MAX_BACKUP_MEMBER_BYTES = 16 * 1024 * 1024 * 1024
+MAX_BACKUP_UNCOMPRESSED_BYTES = 32 * 1024 * 1024 * 1024
+MAX_BACKUP_COMPRESSION_RATIO = 10_000
 
 
 class BackupService:
@@ -97,12 +104,17 @@ class BackupService:
         try:
             with zipfile.ZipFile(path, "r") as archive:
                 members = archive.infolist()
+                if len(members) > MAX_BACKUP_FILES + 1:
+                    raise ValidationError("backup contains too many files")
                 names = [item.filename for item in members]
                 if len(names) != len(set(names)):
                     raise ValidationError("backup contains duplicate file paths")
                 for member in members:
                     _validate_member(member)
                 try:
+                    manifest_member = archive.getinfo("manifest.json")
+                    if manifest_member.file_size > MAX_BACKUP_MANIFEST_BYTES:
+                        raise ValidationError("backup manifest is too large")
                     manifest = json.loads(
                         archive.read("manifest.json").decode("utf-8")
                     )
@@ -120,13 +132,20 @@ class BackupService:
                     raise ValidationError(
                         "backup file list does not match its manifest"
                     )
+                members_by_name = {item.filename: item for item in members}
                 for record in manifest["files"]:
-                    payload = archive.read(record["path"])
-                    if len(payload) != record["size_bytes"]:
+                    member = members_by_name[record["path"]]
+                    if member.file_size != record["size_bytes"]:
                         raise ValidationError(
                             f"backup size mismatch: {record['path']}"
                         )
-                    if _sha256_bytes(payload) != record["sha256"]:
+                    with archive.open(member, "r") as source:
+                        size, digest = _stream_metadata(source)
+                    if size != record["size_bytes"]:
+                        raise ValidationError(
+                            f"backup size mismatch: {record['path']}"
+                        )
+                    if digest != record["sha256"]:
                         raise ValidationError(
                             f"backup checksum mismatch: {record['path']}"
                         )
@@ -140,6 +159,9 @@ class BackupService:
             "include_exports": manifest["include_exports"],
             "projects": manifest["projects"],
             "file_count": len(manifest["files"]),
+            "uncompressed_size_bytes": sum(
+                item["size_bytes"] for item in manifest["files"]
+            ),
             "size_bytes": path.stat().st_size,
             "checksum_verified": True,
         }
@@ -208,8 +230,15 @@ class BackupService:
                     )
                     destination = staging.joinpath(*relative.parts)
                     destination.parent.mkdir(parents=True, exist_ok=True)
-                    with archive.open(member, "r") as source:
-                        destination.write_bytes(source.read())
+                    with (
+                        archive.open(member, "r") as source,
+                        destination.open("xb") as target,
+                    ):
+                        shutil.copyfileobj(
+                            source,
+                            target,
+                            length=BACKUP_IO_CHUNK_BYTES,
+                        )
 
             try:
                 for name, root in roots.items():
@@ -319,15 +348,18 @@ class BackupService:
                 compression=zipfile.ZIP_DEFLATED,
             ) as archive:
                 for member_name, source in files:
-                    payload = source.read_bytes()
+                    size_bytes, digest = _write_streaming_member(
+                        archive,
+                        member_name,
+                        source,
+                    )
                     records.append(
                         {
                             "path": member_name,
-                            "size_bytes": len(payload),
-                            "sha256": _sha256_bytes(payload),
+                            "size_bytes": size_bytes,
+                            "sha256": digest,
                         }
                     )
-                    archive.writestr(member_name, payload)
                 archive.writestr(
                     "manifest.json",
                     json.dumps(manifest, indent=2, sort_keys=True) + "\n",
@@ -336,7 +368,11 @@ class BackupService:
         finally:
             if temporary_path.exists():
                 temporary_path.unlink()
-        return self.inspect_backup(backup_id)
+        try:
+            return self.inspect_backup(backup_id)
+        except Exception:
+            final_path.unlink(missing_ok=True)
+            raise
 
     def _project_files(
         self,
@@ -353,12 +389,12 @@ class BackupService:
                 project_root = roots[name] / topic_id
                 if not project_root.exists():
                     continue
-                if not project_root.is_dir() or project_root.is_symlink():
+                if not project_root.is_dir() or is_link_like(project_root):
                     raise ValidationError(
                         f"unsafe project directory: {project_root}"
                     )
                 for source in sorted(project_root.rglob("*")):
-                    if source.is_symlink():
+                    if is_link_like(source):
                         raise ValidationError(
                             f"backup refuses symbolic links: {source}"
                         )
@@ -439,6 +475,14 @@ def _validate_member(member: zipfile.ZipInfo) -> None:
     file_type = (member.external_attr >> 16) & 0o170000
     if file_type == 0o120000:
         raise ValidationError(f"backup contains a symbolic link: {name}")
+    if member.file_size > MAX_BACKUP_MEMBER_BYTES:
+        raise ValidationError(f"backup member is too large: {name}")
+    if (
+        member.file_size > 0
+        and member.file_size / max(1, member.compress_size)
+        > MAX_BACKUP_COMPRESSION_RATIO
+    ):
+        raise ValidationError(f"backup member compression ratio is unsafe: {name}")
 
 
 def _validate_manifest(value: Any) -> dict[str, Any]:
@@ -456,12 +500,15 @@ def _validate_manifest(value: Any) -> dict[str, Any]:
         raise ValidationError("backup has no projects")
     if not isinstance(files, list):
         raise ValidationError("backup files must be a list")
+    if len(files) > MAX_BACKUP_FILES:
+        raise ValidationError("backup contains too many files")
     for project in projects:
         if not isinstance(project, dict):
             raise ValidationError("backup project entry must be an object")
         validate_topic_id(project.get("topic_id"))
         if not isinstance(project.get("registry_entry"), dict):
             raise ValidationError("backup registry entry must be an object")
+    total_size = 0
     for record in files:
         if not isinstance(record, dict):
             raise ValidationError("backup file entry must be an object")
@@ -473,6 +520,11 @@ def _validate_manifest(value: Any) -> dict[str, Any]:
         digest = record.get("sha256")
         if isinstance(size, bool) or not isinstance(size, int) or size < 0:
             raise ValidationError("backup file size must be non-negative")
+        if size > MAX_BACKUP_MEMBER_BYTES:
+            raise ValidationError("backup file size exceeds the member limit")
+        total_size += size
+        if total_size > MAX_BACKUP_UNCOMPRESSED_BYTES:
+            raise ValidationError("backup uncompressed size exceeds the limit")
         if (
             not isinstance(digest, str)
             or len(digest) != 64
@@ -484,3 +536,31 @@ def _validate_manifest(value: Any) -> dict[str, Any]:
 
 def _sha256_bytes(payload: bytes) -> str:
     return hashlib.sha256(payload).hexdigest()
+
+
+def _stream_metadata(source: Any) -> tuple[int, str]:
+    digest = hashlib.sha256()
+    size = 0
+    while chunk := source.read(BACKUP_IO_CHUNK_BYTES):
+        size += len(chunk)
+        digest.update(chunk)
+    return size, digest.hexdigest()
+
+
+def _write_streaming_member(
+    archive: zipfile.ZipFile,
+    member_name: str,
+    source: Path,
+) -> tuple[int, str]:
+    member = zipfile.ZipInfo.from_file(source, arcname=member_name)
+    member.compress_type = zipfile.ZIP_DEFLATED
+    digest = hashlib.sha256()
+    size = 0
+    with source.open("rb") as input_stream, archive.open(member, "w") as output:
+        while chunk := input_stream.read(BACKUP_IO_CHUNK_BYTES):
+            size += len(chunk)
+            if size > MAX_BACKUP_MEMBER_BYTES:
+                raise ValidationError(f"backup member is too large: {member_name}")
+            digest.update(chunk)
+            output.write(chunk)
+    return size, digest.hexdigest()
