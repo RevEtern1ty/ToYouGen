@@ -26,6 +26,7 @@ def main() -> int:
     args = parse_args()
     source = args.source.resolve()
     release = json.loads((source / "release.json").read_text(encoding="utf-8"))
+    release["source_revision"] = _git_revision(source)
     version = str(release["version"])
     files = _tracked_files(source)
     output = args.output.resolve()
@@ -41,6 +42,7 @@ def main() -> int:
                 "sha256": digest,
                 "size_bytes": archive.stat().st_size,
                 "file_count": len(files) + 1,
+                "source_revision": release["source_revision"],
             },
             indent=2,
         )
@@ -74,6 +76,7 @@ def build_archive(
         "version": release["version"],
         "data_schema_version": release["data_schema_version"],
         "release_model": release["release_model"],
+        "source_revision": release.get("source_revision"),
         "files": records,
     }
     archive.parent.mkdir(parents=True, exist_ok=True)
@@ -113,6 +116,17 @@ def _tracked_files(source: Path) -> list[PurePosixPath]:
         for value in completed.stdout.split(b"\0")
         if value
     ]
+
+
+def _git_revision(source: Path) -> str:
+    completed = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=source,
+        capture_output=True,
+        check=True,
+        text=True,
+    )
+    return completed.stdout.strip()
 
 
 def _write_member(archive: zipfile.ZipFile, name: str, payload: bytes) -> None:
