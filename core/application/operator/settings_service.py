@@ -30,8 +30,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "default_target_duration_sec": 480,
     "ffmpeg_path": "ffmpeg",
     "tts_provider": "not_configured",
+    "tts_model": "eleven_multilingual_v2",
     "tts_voice": "default",
     "tts_endpoint": "",
+    "tts_timeout_sec": 60,
     "max_asset_size_mb": 500,
     "application_port": 8765,
 }
@@ -198,6 +200,18 @@ class OperatorSettingsService:
         result["tts_provider"] = _required_text(
             result.get("tts_provider"), "tts_provider"
         )
+        if result["tts_provider"] not in {
+            "not_configured",
+            "mock",
+            "manual",
+            "elevenlabs",
+        }:
+            raise ValidationError(
+                "tts_provider must be not_configured, mock, manual, or elevenlabs"
+            )
+        result["tts_model"] = _required_text(
+            result.get("tts_model"), "tts_model"
+        )
         result["tts_voice"] = _required_text(
             result.get("tts_voice"), "tts_voice"
         )
@@ -206,6 +220,20 @@ class OperatorSettingsService:
             _endpoint(tts_endpoint, "tts_endpoint")
             if str(tts_endpoint or "").strip()
             else ""
+        )
+        if (
+            result["tts_provider"] == "elevenlabs"
+            and result["tts_endpoint"] != "https://api.elevenlabs.io/v1"
+        ):
+            raise ValidationError(
+                "ElevenLabs tts_endpoint must be "
+                "https://api.elevenlabs.io/v1"
+            )
+        result["tts_timeout_sec"] = _integer(
+            result.get("tts_timeout_sec"),
+            "tts_timeout_sec",
+            1,
+            3600,
         )
         result["max_asset_size_mb"] = _integer(
             result.get("max_asset_size_mb"),

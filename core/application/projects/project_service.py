@@ -176,6 +176,7 @@ class ProjectService:
             "max_scenes": config.script.max_scenes,
             "retry_count": config.pipeline.retry_count,
             "quality": _content_quality_settings(config.script.quality),
+            "tts": asdict(config.tts),
             "mock_available": True,
             "secrets_exposed": False,
         }
@@ -198,6 +199,7 @@ class ProjectService:
         scene_mode: str | None = None,
         fixed_scene_count: int | None = None,
         max_scenes: int | None = None,
+        tts: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         topic_dir = self._topic_path(topic_id)
         config_path = topic_dir / "config.yaml"
@@ -221,6 +223,9 @@ class ProjectService:
         quality_config = script.setdefault("quality", {})
         if not isinstance(quality_config, dict):
             raise ValidationError("project quality config must be an object")
+        tts_config = raw.setdefault("tts", {})
+        if not isinstance(tts_config, dict):
+            raise ValidationError("project tts config must be an object")
         script.update(
             {
                 "language": _required_text(language, "language"),
@@ -276,6 +281,10 @@ class ProjectService:
             if not isinstance(quality, dict):
                 raise ValidationError("quality settings must be an object")
             quality_config.update(quality)
+        if tts is not None:
+            if not isinstance(tts, dict):
+                raise ValidationError("tts settings must be an object")
+            tts_config.update(tts)
         try:
             GenerationConfig.from_dict(raw)
         except ValueError as exc:
@@ -305,6 +314,35 @@ class ProjectService:
             topic_id,
             TopicEntry(**registry[topic_id]),
         )
+
+    def update_tts_settings(
+        self,
+        topic_id: str,
+        settings: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not isinstance(settings, dict):
+            raise ValidationError("tts settings must be an object")
+        topic_dir = self._topic_path(topic_id)
+        config_path = topic_dir / "config.yaml"
+        try:
+            raw = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+        except (OSError, UnicodeError, yaml.YAMLError) as exc:
+            raise ValidationError(f"invalid project config: {exc}") from exc
+        if not isinstance(raw, dict):
+            raise ValidationError("project config root must be an object")
+        current = raw.setdefault("tts", {})
+        if not isinstance(current, dict):
+            raise ValidationError("project tts config must be an object")
+        current.update(settings)
+        try:
+            GenerationConfig.from_dict(raw)
+        except ValueError as exc:
+            raise ValidationError(f"invalid project settings: {exc}") from exc
+        atomic_write_text(
+            config_path,
+            yaml.safe_dump(raw, sort_keys=False, allow_unicode=True),
+        )
+        return self.provider_settings(topic_id)["tts"]
 
     def duplicate_project(
         self,

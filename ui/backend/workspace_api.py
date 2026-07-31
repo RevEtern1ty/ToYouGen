@@ -10,6 +10,7 @@ from typing import Any, Callable, Mapping
 from urllib.parse import parse_qs, unquote, urlparse
 
 from core.application.assets import ManualAssetService
+from core.application.audio import AudioWorkflowService
 from core.application.export import FirstVideoExportService
 from core.application.projects import ProjectService
 from core.application.prompts import PromptWorkspaceService
@@ -159,6 +160,55 @@ ROUTES = (
         "PUT",
         r"/api/topics/(?P<topic_id>[^/]+)/provider-settings",
         "provider_settings_save",
+    ),
+    _route("GET", r"/api/topics/(?P<topic_id>[^/]+)/audio", "audio"),
+    _route(
+        "PUT",
+        r"/api/topics/(?P<topic_id>[^/]+)/audio/profile",
+        "audio_profile_save",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/audio/generate",
+        "audio_generate",
+    ),
+    _route(
+        "PUT",
+        r"/api/topics/(?P<topic_id>[^/]+)/audio/pronunciation",
+        "audio_pronunciation_save",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/audio/pronunciation/preview",
+        "audio_pronunciation_preview",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/audio/scenes/"
+        r"(?P<scene_id>[^/]+)/replace",
+        "audio_replace",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/audio/scenes/"
+        r"(?P<scene_id>[^/]+)/approve",
+        "audio_approve",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/audio/revisions/"
+        r"(?P<revision_id>[^/]+)/content",
+        "audio_revision_content",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/audio/manifest",
+        "audio_manifest",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/audio/final/content",
+        "audio_final_content",
     ),
     _route(
         "GET",
@@ -461,6 +511,7 @@ class WorkspaceApi:
         diagnostics_service: DiagnosticsService | None = None,
         recovery_service: RecoveryService | None = None,
         backup_service: BackupService | None = None,
+        audio_service: AudioWorkflowService | None = None,
     ) -> None:
         operator_base_dir = (
             workspace_service.data_dir.parent
@@ -522,6 +573,10 @@ class WorkspaceApi:
             workspace_service=self.workspace,
             project_service=self.projects,
             asset_service=self.assets,
+        )
+        self.audio = audio_service or AudioWorkflowService(
+            workspace_service=self.workspace,
+            operator_settings=self.operator_settings,
         )
         self.diagnostics = diagnostics_service or DiagnosticsService(
             self.operator_settings
@@ -614,6 +669,18 @@ class WorkspaceApi:
                 content_type,
                 200,
             )
+            return True
+        if route.action in {"audio_revision_content", "audio_final_content"}:
+            if route.action == "audio_revision_content":
+                payload, content_type = self.audio.audio_content(
+                    params["topic_id"],
+                    params["revision_id"],
+                )
+            else:
+                payload, content_type = self.audio.final_content(
+                    params["topic_id"]
+                )
+            write_response(handler, payload, content_type, 200)
             return True
         if route.action == "operator_shutdown":
             read_json_body(handler)
@@ -901,6 +968,7 @@ class WorkspaceApi:
                     "scene_mode",
                     "fixed_scene_count",
                     "max_scenes",
+                    "tts",
                 },
                 "provider settings request",
             )
@@ -941,7 +1009,83 @@ class WorkspaceApi:
                     "fixed_scene_count",
                 ),
                 max_scenes=_optional_integer(data, "max_scenes"),
+                tts=_optional_mapping(data, "tts"),
             ), 200
+        if action == "audio":
+            return self.audio.get_workspace(topic_id), 200
+        if action == "audio_profile_save":
+            data = body_loader()
+            _reject_unknown_fields(data, {"profile"}, "audio profile request")
+            return {
+                "profile": self.projects.update_tts_settings(
+                    topic_id,
+                    _required_mapping(data, "profile"),
+                )
+            }, 200
+        if action == "audio_generate":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"scene_ids", "mode"},
+                "audio generation request",
+            )
+            scene_ids = data.get("scene_ids")
+            if scene_ids is not None:
+                scene_ids = _required_string_list(data, "scene_ids")
+            return self.audio.generate(
+                topic_id,
+                scene_ids=scene_ids,
+                mode=_default_string(data, "mode", "selected"),
+            ), 201
+        if action == "audio_pronunciation_save":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"entries"},
+                "pronunciation request",
+            )
+            entries = data.get("entries")
+            if not isinstance(entries, list) or not all(
+                isinstance(item, dict) for item in entries
+            ):
+                raise ValidationError("entries must be a list of objects")
+            return self.audio.save_pronunciation(topic_id, entries), 200
+        if action == "audio_pronunciation_preview":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"text"},
+                "pronunciation preview request",
+            )
+            return self.audio.pronunciation_preview(
+                topic_id,
+                _required_string(data, "text"),
+            ), 200
+        if action == "audio_replace":
+            _reject_unknown_query_fields(query, {"filename"})
+            return self.audio.replace_manual(
+                topic_id,
+                params["scene_id"],
+                filename=_single_query_value(query, "filename"),
+                audio_bytes=binary_loader(),
+            ), 201
+        if action == "audio_approve":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"revision_id", "approved_by"},
+                "audio approval request",
+            )
+            return self.audio.approve(
+                topic_id,
+                params["scene_id"],
+                _optional_string(data, "revision_id"),
+                approved_by=_default_string(data, "approved_by", "workspace"),
+            ), 200
+        if action == "audio_manifest":
+            data = body_loader()
+            _reject_unknown_fields(data, set(), "audio manifest request")
+            return self.audio.build_manifest(topic_id), 201
         if action == "sources":
             return self.sources.list_sources(topic_id), 200
         if action == "source":
