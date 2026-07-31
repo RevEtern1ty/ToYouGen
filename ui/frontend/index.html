@@ -21,7 +21,7 @@
         <button type="button" data-action="open-global" data-view="doctor">Doctor</button>
         <button type="button" data-action="open-global" data-view="backups">Backups</button>
         <button type="button" data-action="open-global" data-view="app_settings">Settings</button>
-        <button class="icon-button" type="button" data-action="refresh" title="Refresh">&#8635;</button>
+        <button class="icon-button" type="button" data-action="refresh" title="Refresh" aria-label="Refresh workspace">&#8635;</button>
         <button class="job-button" type="button" data-action="open-jobs" title="Jobs">
           Jobs <span id="job-count" class="counter">0</span>
         </button>
@@ -32,7 +32,7 @@
       <aside class="project-rail" aria-label="Projects">
         <div class="rail-heading">
           <span>Projects</span>
-          <button class="icon-button compact" type="button" data-action="create-project" title="Create project">+</button>
+          <button class="icon-button compact" type="button" data-action="create-project" title="Create project" aria-label="Create project">+</button>
         </div>
         <div id="project-list" class="project-list"></div>
       </aside>
@@ -49,7 +49,7 @@
     <form id="project-form" class="dialog-form">
       <div class="dialog-heading">
         <h2>Create project</h2>
-        <button class="icon-button" type="button" data-action="close-project-dialog" title="Close">&times;</button>
+        <button class="icon-button" type="button" data-action="close-project-dialog" title="Close" aria-label="Close create project dialog">&times;</button>
       </div>
       <label>
         Topic ID
@@ -90,7 +90,7 @@
     <div class="dialog-form">
       <div class="dialog-heading">
         <h2>Generated final script</h2>
-        <button class="icon-button" type="button" data-action="close-assembly-dialog" title="Close">&times;</button>
+        <button class="icon-button" type="button" data-action="close-assembly-dialog" title="Close" aria-label="Close assembly dialog">&times;</button>
       </div>
       <p>The current draft is preserved. Choose which text stays active.</p>
       <div class="choice-list">
@@ -105,7 +105,7 @@
     <div class="dialog-form">
       <div class="dialog-heading">
         <h2>Unsaved recovery buffer</h2>
-        <button class="icon-button" type="button" data-action="discard-local-buffer" title="Close">&times;</button>
+        <button class="icon-button" type="button" data-action="discard-local-buffer" title="Close" aria-label="Close recovery dialog">&times;</button>
       </div>
       <p id="recovery-message">The server copy changed while a local recovery buffer was present.</p>
       <div class="dialog-actions">

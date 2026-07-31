@@ -398,7 +398,7 @@ function renderOutlineSection(section, index) {
     <div class="section-editor" data-section-index="${index}" data-section-id="${escapeHtml(section.id)}">
       <div class="section-heading">
         <strong>${index + 1}. ${escapeHtml(section.title || section.id)}</strong>
-        <button class="icon-button compact" type="button" data-action="remove-outline-section" data-index="${index}" title="Remove section">&times;</button>
+        <button class="icon-button compact" type="button" data-action="remove-outline-section" data-index="${index}" title="Remove section" aria-label="Remove outline section">&times;</button>
       </div>
       <div class="field-grid">
         <label>Stable ID
@@ -465,8 +465,8 @@ function renderSceneEditor(item, scenes, outline) {
           ${badge(artifactStatus(item.summary))}
         </div>
         <div class="inline-actions">
-          <button class="icon-button compact" type="button" data-action="move-scene-up" title="Move up" ${index <= 0 ? "disabled" : ""}>&uarr;</button>
-          <button class="icon-button compact" type="button" data-action="move-scene-down" title="Move down" ${index >= scenes.length - 1 ? "disabled" : ""}>&darr;</button>
+          <button class="icon-button compact" type="button" data-action="move-scene-up" title="Move up" aria-label="Move scene up" ${index <= 0 ? "disabled" : ""}>&uarr;</button>
+          <button class="icon-button compact" type="button" data-action="move-scene-down" title="Move down" aria-label="Move scene down" ${index >= scenes.length - 1 ? "disabled" : ""}>&darr;</button>
           <button type="button" data-action="regenerate-scene">Regenerate</button>
           <button type="button" data-action="save-scene">Save</button>
           <button class="primary" type="button" data-action="approve-scene">Approve</button>
@@ -603,7 +603,7 @@ export function renderFinal(finalScript, revisions = [], search = "") {
           </div>
           <div class="inline-actions">
             <input id="final-search" value="${escapeHtml(search)}" placeholder="Search script">
-            <button class="icon-button compact" type="button" data-action="search-final" title="Find next">&#8595;</button>
+            <button class="icon-button compact" type="button" data-action="search-final" title="Find next" aria-label="Find next script match">&#8595;</button>
           </div>
         </div>
         <div class="editor-body">
@@ -902,7 +902,7 @@ function renderAsset(asset, topicId) {
         <div class="timestamp">${formatBytes(asset.size_bytes)} / ${shortHash(asset.content_sha256)}</div>
         <div class="timestamp">${escapeHtml(mediaStatus)}</div>
       </div>
-      <button class="icon-button compact" type="button" data-action="delete-asset" data-asset-id="${escapeHtml(asset.asset_id)}" title="Delete asset">&times;</button>
+      <button class="icon-button compact" type="button" data-action="delete-asset" data-asset-id="${escapeHtml(asset.asset_id)}" title="Delete asset" aria-label="Delete asset">&times;</button>
     </div>`;
 }
 
@@ -1077,7 +1077,7 @@ export function renderAudio(audio, preview = null) {
               <input data-pron-field="language" aria-label="Language" value="${escapeHtml(entry.language)}">
               <input data-pron-field="notes" aria-label="Notes" value="${escapeHtml(entry.notes || "")}">
               <label><input data-pron-field="enabled" type="checkbox" ${entry.enabled ? "checked" : ""}> On</label>
-              <button class="icon-button compact" type="button" data-action="remove-pronunciation" data-index="${index}">&times;</button>
+              <button class="icon-button compact" type="button" data-action="remove-pronunciation" data-index="${index}" aria-label="Remove pronunciation rule">&times;</button>
             </div>`).join("") : '<div class="muted">No pronunciation entries.</div>'}
         </div>
         <div class="field-grid" style="margin-top: 12px">
@@ -1741,14 +1741,15 @@ function metric(label, value, liveAttribute = "") {
 }
 
 function shortHash(value) {
-  return value ? String(value).slice(0, 10) : "-";
+  const text = String(value || "");
+  return /^[0-9a-f]{10,}$/i.test(text) ? text.slice(0, 10) : "-";
 }
 
 function formatDate(value) {
   if (!value) return "-";
   const date = new Date(value);
   return Number.isNaN(date.getTime())
-    ? String(value)
+    ? "-"
     : new Intl.DateTimeFormat(undefined, {
         dateStyle: "medium",
         timeStyle: "short",

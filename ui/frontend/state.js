@@ -134,5 +134,8 @@ export function countText(value) {
 }
 
 export function statusClass(value) {
-  return String(value || "").toLowerCase().replaceAll(" ", "_");
+  return String(value || "")
+    .toLowerCase()
+    .replaceAll(" ", "_")
+    .replace(/[^a-z0-9_-]/g, "_");
 }

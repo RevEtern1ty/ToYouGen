@@ -1,7 +1,9 @@
+import re
 from pathlib import Path
 
 import pytest
 
+from ui.app import parse_args
 from core.pipeline.registry.step_registry import (
     pipeline_producer_step_names,
     supported_pipeline_products,
@@ -103,3 +105,37 @@ def test_frontend_is_a_typed_workspace_not_a_cli_command_form():
     assert 'topicPath(state.topicId, "/outline/draft")' in source
     assert 'topicPath(state.topicId, "/final-script/draft")' in source
     assert "project-dialog" in html
+
+
+def test_browser_server_cli_accepts_loopback_hosts_only():
+    assert parse_args([]).host == "127.0.0.1"
+    assert parse_args(["--host", "localhost"]).host == "localhost"
+    assert parse_args(["--host", "::1"]).host == "::1"
+    with pytest.raises(SystemExit):
+        parse_args(["--host", "0.0.0.0"])
+
+
+def test_frontend_icon_buttons_and_mobile_layout_are_accessible():
+    index = Path("ui/frontend/index.html").read_text(encoding="utf-8")
+    views = Path("ui/frontend/views.js").read_text(encoding="utf-8")
+    styles = Path("ui/frontend/styles.css").read_text(encoding="utf-8")
+    icon_buttons = [
+        *re.findall(
+            r'<button\b[^>]*class="[^"]*icon-button[^"]*"[^>]*>',
+            index,
+            flags=re.DOTALL,
+        ),
+        *re.findall(
+            r'<button\b[^>]*class="[^"]*icon-button[^"]*"[^>]*>',
+            views,
+            flags=re.DOTALL,
+        ),
+    ]
+
+    assert icon_buttons
+    assert all("aria-label=" in button for button in icon_buttons)
+    assert ".main-view:focus-visible" in styles
+    mobile_styles = styles.split("@media (max-width: 720px)", maxsplit=1)[1]
+    assert ".workspace-shell.project-mode" in mobile_styles
+    assert "grid-template-columns: minmax(0, 1fr)" in mobile_styles
+    assert ".project-grid" in mobile_styles
