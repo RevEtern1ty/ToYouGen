@@ -276,6 +276,16 @@ def test_complete_browser_backend_first_video_workflow(
     assert status == 201
     assert project["topic_id"] == TOPIC_ID
 
+    status, settings = _http_json(
+        base_url,
+        "GET",
+        f"/api/topics/{TOPIC_ID}/provider-settings",
+    )
+    assert status == 200
+    assert settings["language"] == "Russian"
+    assert settings["style"] == "Umbra Scientia"
+    assert settings["target_duration_sec"] == 480
+
     status, workspace = _http_json(
         base_url,
         "GET",
@@ -315,6 +325,9 @@ def test_complete_browser_backend_first_video_workflow(
         "GET",
         f"/api/topics/{TOPIC_ID}/outline",
     )
+    assert outline["outline"]["language"] == "Russian"
+    assert outline["outline"]["style"] == "Umbra Scientia"
+    assert outline["outline"]["target_duration_sec"] == 480
     content = dict(outline["outline"])
     content["title"] = "Browser First Video"
     status, saved_outline = _http_json(
@@ -633,6 +646,14 @@ def test_complete_browser_backend_first_video_workflow(
         if path.is_file()
     }
     assert required <= existing
+    effective_config = json.loads(
+        (export_root / "project" / "effective_config.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert effective_config["script"]["language"] == "Russian"
+    assert effective_config["script"]["style"] == "Umbra Scientia"
+    assert effective_config["script"]["target_duration_sec"] == 480
     assert (
         export_root / "script" / "final_script.txt"
     ).read_text(encoding="utf-8").strip() == edited_final.strip()
@@ -671,6 +692,10 @@ def test_frontend_mvp_route_and_state_contract() -> None:
 
     assert 'type="module" src="/frontend/app.js"' in index
     assert "project-dialog" in index
+    assert 'name="language"' in index
+    assert 'name="style"' in index
+    assert 'name="target_duration_minutes"' in index
+    assert 'target_duration_sec: integerValue(' in app
     assert "assembly-dialog" in index
     for view in (
         "context",
@@ -691,6 +716,10 @@ def test_frontend_mvp_route_and_state_contract() -> None:
     assert "setInterval(() => void pollJobs(), 1000)" in app
     assert "guardUnsaved()" in app
     assert "subprocess" not in app
+    assert (
+        "summary.draft_content_sha256 === summary.approved_content_sha256"
+        in state
+    )
     assert '"asset_import"' in routes
     assert '"export_create"' in routes
     assert '"generate_scenes"' in routes
@@ -708,6 +737,9 @@ def _create_project(base_url: str) -> tuple[int, dict]:
             "topic_id": TOPIC_ID,
             "title": "Browser Demo",
             "niche": "education",
+            "language": "Russian",
+            "style": "Umbra Scientia",
+            "target_duration_sec": 480,
             "context": (
                 "A verified local source describes a complete browser "
                 "workflow for a first educational video."

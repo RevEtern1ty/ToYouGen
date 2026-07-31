@@ -38,6 +38,31 @@ def test_init_topic_creates_files(isolated_env):
     assert topics["moon_landing"].status == "approved"
 
 
+def test_init_topic_persists_generation_profile(isolated_env):
+    topic_dir = init_topic(
+        "profile_demo",
+        title="Profile Demo",
+        language="Russian",
+        style="Umbra Scientia",
+        tone="measured and mysterious",
+        target_duration_sec=480,
+    )
+
+    raw_config = yaml.safe_load(
+        (topic_dir / "config.yaml").read_text(encoding="utf-8")
+    )
+    assert raw_config["script"]["language"] == "Russian"
+    assert raw_config["script"]["style"] == "Umbra Scientia"
+    assert raw_config["script"]["tone"] == "measured and mysterious"
+    assert raw_config["script"]["target_duration_sec"] == 480
+
+    config = load_generation_config(topic_dir)
+    assert config.script.language == "Russian"
+    assert config.script.style == "Umbra Scientia"
+    assert config.script.tone == "measured and mysterious"
+    assert config.script.target_duration_sec == 480
+
+
 def test_init_topic_overwrite(isolated_env):
     init_topic("x", title="X", status="draft")
     init_topic("x", title="X2", status="approved", overwrite=True)
