@@ -139,7 +139,10 @@ def test_one_scene_render_uses_argument_arrays_and_safe_paths(tmp_path: Path) ->
     assert visual_command[0] == runner.ffmpeg_path
     assert str(tmp_path / "visual 1 & safe.png") in visual_command
     assert "-vf" in visual_command
-    assert "zoompan" in visual_command[visual_command.index("-vf") + 1]
+    visual_filter = visual_command[visual_command.index("-vf") + 1]
+    assert "zoompan" in visual_filter
+    assert "zoom+0.0007619" in visual_filter
+    assert ":d=105:" in visual_filter
     assert all(isinstance(command, tuple) for command in result.commands)
 
 
@@ -156,7 +159,9 @@ def test_multi_scene_render_records_duration_and_scene_intermediates(tmp_path: P
     }
     first_visual = result.commands[0]
     assert first_visual[first_visual.index("-t") + 1] == "3.5"
-    assert "zoompan" in first_visual[first_visual.index("-vf") + 1]
+    visual_filter = first_visual[first_visual.index("-vf") + 1]
+    assert "zoompan" in visual_filter
+    assert ":d=105:" in visual_filter
     assert (tmp_path / "job" / "scenes" / "scene_002.mp4").is_file()
 
 
@@ -183,6 +188,10 @@ def test_crossfade_uses_deterministic_video_and_audio_filters(tmp_path: Path) ->
 
     assert "xfade=transition=fade:duration=0.35:offset=3.15" in filter_value
     assert "acrossfade=d=0.35:c1=tri:c2=tri" in filter_value
+    assert "tpad=stop_mode=clone:stop_duration=7.65" in filter_value
+    assert "trim=duration=7.65,setpts=PTS-STARTPTS[vout]" in filter_value
+    assert "apad=whole_dur=7.65" in filter_value
+    assert "atrim=duration=7.65,asetpts=PTS-STARTPTS[atrim]" in filter_value
     assert final[final.index("-t") + 1] == "7.65"
 
 

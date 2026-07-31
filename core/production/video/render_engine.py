@@ -494,6 +494,17 @@ class RenderEngine:
             )
             video_label = next_video
             audio_label = next_audio
+        total_duration = _seconds(plan.total_duration_sec)
+        filters.extend(
+            [
+                f"[{video_label}]tpad=stop_mode=clone:stop_duration={total_duration},"
+                f"trim=duration={total_duration},setpts=PTS-STARTPTS[vout]",
+                f"[{audio_label}]apad=whole_dur={total_duration},"
+                f"atrim=duration={total_duration},asetpts=PTS-STARTPTS[atrim]",
+            ]
+        )
+        video_label = "vout"
+        audio_label = "atrim"
         music = plan.request.background_music_path
         if music is not None:
             music_path = _source_file(music, "background music")
@@ -582,13 +593,14 @@ def _visual_filter(allocation: VisualAllocation, plan: RenderPlan) -> str:
         return f"{base},fps={_fps(profile.fps)}"
     frames = max(1, round(allocation.duration_sec * profile.fps))
     if allocation.effect == "slow_zoom":
+        zoom_step = f"{0.08 / frames:.8f}".rstrip("0").rstrip(".")
         return (
-            f"{base},zoompan=z='min(zoom+0.0005,1.08)':"
-            f"d=1:s={size}:fps={_fps(profile.fps)}"
+            f"{base},zoompan=z='min(zoom+{zoom_step},1.08)':"
+            f"d={frames}:s={size}:fps={_fps(profile.fps)}"
         )
     return (
         f"{base},zoompan=z=1.05:x='min(iw-iw/zoom,on/{frames}*(iw-iw/zoom))':"
-        f"y='(ih-ih/zoom)/2':d=1:s={size}:fps={_fps(profile.fps)}"
+        f"y='(ih-ih/zoom)/2':d={frames}:s={size}:fps={_fps(profile.fps)}"
     )
 
 
