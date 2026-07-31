@@ -16,7 +16,11 @@
       </button>
       <div class="project-crumb" id="project-crumb">Projects</div>
       <div class="topbar-actions">
+        <span id="save-status" class="save-status saved">Saved</span>
         <span id="connection-state" class="connection-state">Local</span>
+        <button type="button" data-action="open-global" data-view="doctor">Doctor</button>
+        <button type="button" data-action="open-global" data-view="backups">Backups</button>
+        <button type="button" data-action="open-global" data-view="app_settings">Settings</button>
         <button class="icon-button" type="button" data-action="refresh" title="Refresh">&#8635;</button>
         <button class="job-button" type="button" data-action="open-jobs" title="Jobs">
           Jobs <span id="job-count" class="counter">0</span>
@@ -93,6 +97,20 @@
         <button class="secondary" type="button" data-action="assembly-keep">Keep current draft</button>
         <button class="secondary" type="button" data-action="assembly-use-generated">Create draft from generated</button>
         <button class="danger" type="button" data-action="assembly-replace">Replace after confirmation</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="recovery-dialog">
+    <div class="dialog-form">
+      <div class="dialog-heading">
+        <h2>Unsaved recovery buffer</h2>
+        <button class="icon-button" type="button" data-action="discard-local-buffer" title="Close">&times;</button>
+      </div>
+      <p id="recovery-message">The server copy changed while a local recovery buffer was present.</p>
+      <div class="dialog-actions">
+        <button class="secondary" type="button" data-action="discard-local-buffer">Keep server version</button>
+        <button class="primary" type="button" data-action="restore-local-buffer">Restore local copy</button>
       </div>
     </div>
   </dialog>

@@ -45,18 +45,52 @@ export function renderNavigation(view, workspace, jobs) {
     }).join("")}`;
 }
 
-export function renderProjects(projects) {
+export function renderProjects(
+  projects,
+  { search = "", statusFilter = "active", registryError = null } = {},
+) {
+  const normalizedSearch = search.trim().toLocaleLowerCase();
+  const visible = projects.filter((project) => {
+    const matchesSearch = !normalizedSearch || [project.title, project.topic_id]
+      .some((value) => String(value || "").toLocaleLowerCase().includes(normalizedSearch));
+    const matchesFilter = statusFilter === "all"
+      || (statusFilter === "active" && !project.archived)
+      || (statusFilter === "archived" && project.archived)
+      || project.health === statusFilter;
+    return matchesSearch && matchesFilter;
+  });
   return `
     <section class="view">
       ${viewHeader("Projects", `${projects.length} local project${projects.length === 1 ? "" : "s"}`, `
         <button class="primary" type="button" data-action="create-project">Create project</button>
       `)}
-      ${projects.length ? `
+      ${registryError ? `<div class="error-banner">${escapeHtml(registryError)} Open Doctor to inspect and rebuild the registry.</div>` : ""}
+      <div class="project-tools">
+        <label>Search projects
+          <input id="project-search" value="${escapeHtml(search)}" placeholder="Title or topic ID">
+        </label>
+        <label>Status
+          <select id="project-status-filter">
+            ${[
+              ["active", "Active"],
+              ["all", "All"],
+              ["archived", "Archived"],
+              ["HEALTHY", "Healthy"],
+              ["DRAFTS", "Has drafts"],
+              ["STALE", "Stale"],
+              ["BROKEN", "Broken"],
+            ].map(([value, label]) => `<option value="${value}" ${statusFilter === value ? "selected" : ""}>${label}</option>`).join("")}
+          </select>
+        </label>
+      </div>
+      ${visible.length ? `
         <div class="project-grid">
-          ${projects.map(renderProjectCard).join("")}
+          ${visible.map(renderProjectCard).join("")}
         </div>` : `
         <div class="panel empty-state">
-          <button class="primary" type="button" data-action="create-project">Create first project</button>
+          ${projects.length
+            ? "No projects match the current filters."
+            : '<button class="primary" type="button" data-action="create-project">Create first project</button>'}
         </div>`}
     </section>`;
 }
@@ -72,6 +106,7 @@ function renderProjectCard(project) {
       <div class="badge-row">
         ${badge(project.status)}
         ${badge(project.current_stage)}
+        ${badge(project.health)}
         ${project.draft_count ? badge(`${project.draft_count} drafts`, "draft") : ""}
         ${project.stale_count ? badge(`${project.stale_count} stale`, "stale") : ""}
         ${badge(project.validation_state)}
@@ -85,6 +120,12 @@ function renderProjectCard(project) {
         <button class="primary" type="button" data-action="open-project"
                 data-topic-id="${escapeHtml(project.topic_id)}"
                 ${project.error ? "disabled" : ""}>Open</button>
+        <button type="button" data-action="rename-project" data-topic-id="${escapeHtml(project.topic_id)}" data-title="${escapeHtml(project.title)}">Rename</button>
+        <button type="button" data-action="duplicate-project" data-topic-id="${escapeHtml(project.topic_id)}" data-title="${escapeHtml(project.title)}">Duplicate</button>
+        <button type="button" data-action="backup-project" data-topic-id="${escapeHtml(project.topic_id)}">Backup</button>
+        ${project.archived
+          ? `<button type="button" data-action="unarchive-project" data-topic-id="${escapeHtml(project.topic_id)}">Unarchive</button>`
+          : `<button type="button" data-action="archive-project" data-topic-id="${escapeHtml(project.topic_id)}">Archive</button>`}
         <button class="danger" type="button" data-action="delete-project" data-topic-id="${escapeHtml(project.topic_id)}">Delete</button>
       </div>
     </article>`;
@@ -799,28 +840,191 @@ function musicFields(music) {
 export function renderSettings(settings) {
   return `
     <section class="view">
-      ${viewHeader("Provider Settings", "Effective text-generation configuration")}
-      <div class="metrics">
-        ${metric("Language", settings.language)}
-        ${metric("Style", settings.style)}
-        ${metric("Duration", `${Math.round(settings.target_duration_sec / 60)} min`)}
-        ${metric("Provider", settings.provider)}
-        ${metric("Model", settings.model)}
-        ${metric("Timeout", `${settings.timeout_sec}s`)}
-        ${metric("Temperature", settings.temperature)}
+      ${viewHeader("Project Settings", "Validated configuration for this project", `
+        <button class="primary" type="button" data-action="save-project-settings">Save settings</button>
+      `)}
+      <div class="settings-section field-grid three">
+        <label>Language
+          <input id="project-setting-language" data-dirty="true" value="${escapeHtml(settings.language)}">
+        </label>
+        <label>Channel style
+          <input id="project-setting-style" data-dirty="true" value="${escapeHtml(settings.style)}">
+        </label>
+        <label>Tone
+          <input id="project-setting-tone" data-dirty="true" value="${escapeHtml(settings.tone)}">
+        </label>
+        <label>Target duration (minutes)
+          <input id="project-setting-duration" data-dirty="true" type="number" min="1" max="360" value="${escapeHtml(Math.round(settings.target_duration_sec / 60))}">
+        </label>
+        <label>Text provider
+          <select id="project-setting-provider" data-dirty="true">
+            ${["mock", "local_http"].map((value) => `<option value="${value}" ${settings.provider === value ? "selected" : ""}>${value}</option>`).join("")}
+          </select>
+        </label>
+        <label>Model
+          <input id="project-setting-model" data-dirty="true" value="${escapeHtml(settings.model)}">
+        </label>
+        <label class="full-span">Endpoint
+          <input id="project-setting-endpoint" data-dirty="true" value="${escapeHtml(settings.endpoint)}">
+        </label>
+        <label>Timeout (seconds)
+          <input id="project-setting-timeout" data-dirty="true" type="number" min="1" max="3600" value="${escapeHtml(settings.timeout_sec)}">
+        </label>
+        <label>Retry count
+          <input id="project-setting-retries" data-dirty="true" type="number" min="0" max="10" value="${escapeHtml(settings.retry_count)}">
+        </label>
+        <label>Temperature
+          <input id="project-setting-temperature" data-dirty="true" type="number" min="0" max="2" step="0.1" value="${escapeHtml(settings.temperature)}">
+        </label>
       </div>
-      <div class="table-wrap" style="margin-top: 14px">
-        <table>
-          <tbody>
-            <tr><th>Scene mode</th><td>${escapeHtml(settings.scene_mode)}</td></tr>
-            <tr><th>Fixed scene count</th><td>${escapeHtml(settings.fixed_scene_count ?? "Automatic")}</td></tr>
-            <tr><th>Maximum scenes</th><td>${escapeHtml(settings.max_scenes)}</td></tr>
-            <tr><th>Tone</th><td>${escapeHtml(settings.tone)}</td></tr>
-            <tr><th>Mock provider</th><td>${settings.mock_available ? "Available" : "Unavailable"}</td></tr>
-            <tr><th>Secrets</th><td>${settings.secrets_exposed ? "Visible" : "Hidden"}</td></tr>
-          </tbody>
-        </table>
+      <div class="info-banner">Secrets are stored separately and are never returned by this page. Scene mode: ${escapeHtml(settings.scene_mode)}. Maximum scenes: ${escapeHtml(settings.max_scenes)}.</div>
+    </section>`;
+}
+
+export function renderDoctor(diagnostics, recovery) {
+  const issues = recovery?.issues || [];
+  return `
+    <section class="view wide">
+      ${viewHeader("Doctor & Recovery", "First-run checks and reversible recovery", `
+        <button type="button" data-action="run-diagnostics">Run again</button>
+        <button type="button" data-action="open-global" data-view="app_settings">Open Settings</button>
+      `)}
+      ${diagnostics.first_run ? '<div class="warning-banner">First run: review these checks, save Settings, then create or open a project.</div>' : ""}
+      <div class="badge-row" style="margin-bottom: 12px">${badge(diagnostics.status)}</div>
+      <div class="diagnostic-list">
+        ${diagnostics.checks.map((check) => `
+          <article class="diagnostic-item">
+            <div class="status-row"><strong>${escapeHtml(check.label)}</strong>${badge(check.status)}</div>
+            <p>${escapeHtml(check.message)}</p>
+            ${check.status === "PASS" ? "" : `<p class="muted">Action: ${escapeHtml(check.action)}</p>`}
+          </article>`).join("")}
       </div>
+      <div class="panel-heading" style="margin-top: 22px">
+        <h2>Project recovery</h2>
+        <div class="inline-actions">
+          <span>${escapeHtml(recovery.status)} / ${issues.length} issue${issues.length === 1 ? "" : "s"}</span>
+          <button type="button" data-action="rebuild-registry">Rebuild registry</button>
+        </div>
+      </div>
+      <div class="recovery-list">
+        ${issues.length ? issues.map((issue) => `
+          <article class="recovery-item">
+            <div class="status-row"><strong>${escapeHtml(issue.type.replaceAll("_", " "))}</strong>${badge(issue.severity)}</div>
+            <p>${escapeHtml(issue.topic_id || "System")} — ${escapeHtml(issue.message)}</p>
+            <div class="inline-actions">
+              ${issue.actions.includes("repair") ? `<button type="button" data-action="repair-issue" data-issue-id="${escapeHtml(issue.issue_id)}">Repair</button>` : ""}
+              ${issue.actions.includes("detach") ? `<button type="button" data-action="detach-project" data-topic-id="${escapeHtml(issue.topic_id)}">Detach</button>` : ""}
+              ${issue.actions.includes("archive") ? `<button type="button" data-action="archive-issue" data-issue-id="${escapeHtml(issue.issue_id)}">Archive affected state</button>` : ""}
+              ${issue.actions.includes("restore_backup") ? '<button type="button" data-action="open-global" data-view="backups">Restore backup</button>' : ""}
+              ${issue.actions.includes("delete_safely") ? `<button class="danger" type="button" data-action="safe-delete-project" data-topic-id="${escapeHtml(issue.topic_id)}">Move to recovery trash</button>` : ""}
+            </div>
+          </article>`).join("") : '<div class="panel empty-state">No recovery issues detected.</div>'}
+      </div>
+      ${(recovery.recovery_moves || []).length ? `
+        <div class="panel-heading" style="margin-top: 22px"><h2>Recoverable moves</h2></div>
+        <div class="recovery-list">
+          ${recovery.recovery_moves.filter((move) => !move.restored_at).map((move) => `
+            <article class="recovery-item">
+              <strong>${escapeHtml(move.move_id)}</strong>
+              <p>${escapeHtml(move.mode)} / ${escapeHtml(move.topic_id)}</p>
+              <button type="button" data-action="restore-recovery-move" data-move-id="${escapeHtml(move.move_id)}">Restore</button>
+            </article>`).join("")}
+        </div>` : ""}
+    </section>`;
+}
+
+export function renderAppSettings(snapshot) {
+  const settings = snapshot.settings;
+  const secrets = snapshot.secret_status;
+  return `
+    <section class="view wide">
+      ${viewHeader("Application Settings", "Local defaults; secrets remain redacted", `
+        <button class="primary" type="button" data-action="save-app-settings">Save settings</button>
+      `)}
+      <div class="settings-section">
+        <h2>Runtime directories</h2>
+        <div class="field-grid">
+          ${[
+            ["data_dir", "Data directory"],
+            ["output_dir", "Output directory"],
+            ["export_dir", "Export directory"],
+            ["backup_dir", "Backup directory"],
+          ].map(([field, label]) => `<label>${label}<input id="setting-${field.replaceAll("_", "-")}" value="${escapeHtml(settings[field])}"></label>`).join("")}
+        </div>
+      </div>
+      <div class="settings-section">
+        <h2>Text generation defaults</h2>
+        <div class="field-grid three">
+          <label>Provider
+            <select id="setting-text-provider">
+              ${["mock", "local_http"].map((value) => `<option value="${value}" ${settings.text_provider === value ? "selected" : ""}>${value}</option>`).join("")}
+            </select>
+          </label>
+          <label>Model<input id="setting-text-model" value="${escapeHtml(settings.text_model)}"></label>
+          <label>Timeout (seconds)<input id="setting-text-timeout-sec" type="number" min="1" max="3600" value="${settings.text_timeout_sec}"></label>
+          <label class="full-span">Endpoint<input id="setting-text-endpoint" value="${escapeHtml(settings.text_endpoint)}"></label>
+          <label>Retry count<input id="setting-retry-count" type="number" min="0" max="10" value="${settings.retry_count}"></label>
+          <label>Default language<input id="setting-default-language" value="${escapeHtml(settings.default_language)}"></label>
+          <label>Default channel style<input id="setting-default-channel-style" value="${escapeHtml(settings.default_channel_style)}"></label>
+          <label>Default duration (minutes)<input id="setting-default-duration" type="number" min="1" max="360" value="${Math.round(settings.default_target_duration_sec / 60)}"></label>
+          <label>Text API key (${secrets.text_api_key ? "configured" : "not configured"})<input id="setting-text-api-key" type="password" autocomplete="new-password" placeholder="Leave blank to keep current value"></label>
+        </div>
+      </div>
+      <div class="settings-section">
+        <h2>Local tools and media limits</h2>
+        <div class="field-grid three">
+          <label>Application port<input id="setting-application-port" type="number" min="1024" max="65535" value="${settings.application_port}"></label>
+          <label>FFmpeg path<input id="setting-ffmpeg-path" value="${escapeHtml(settings.ffmpeg_path)}"></label>
+          <label>Asset size limit (MB)<input id="setting-max-asset-size" type="number" min="1" max="2048" value="${settings.max_asset_size_mb}"></label>
+          <label>TTS provider<input id="setting-tts-provider" value="${escapeHtml(settings.tts_provider)}"></label>
+          <label>TTS voice<input id="setting-tts-voice" value="${escapeHtml(settings.tts_voice)}"></label>
+          <label>TTS endpoint<input id="setting-tts-endpoint" value="${escapeHtml(settings.tts_endpoint)}"></label>
+          <label>TTS API key (${secrets.tts_api_key ? "configured" : "not configured"})<input id="setting-tts-api-key" type="password" autocomplete="new-password" placeholder="Leave blank to keep current value"></label>
+        </div>
+      </div>
+      <div class="info-banner">Saved settings live in ignored local runtime files. API responses expose only whether a secret is configured.</div>
+    </section>`;
+}
+
+export function renderBackups(backups, projects, selected = null) {
+  return `
+    <section class="view wide">
+      ${viewHeader("Backups", "Checksum-verified local project archives", `
+        <button type="button" data-action="create-all-backup">Backup all</button>
+      `)}
+      <div class="settings-section field-grid three">
+        <label>Project
+          <select id="backup-topic-id">
+            ${projects.filter((project) => !project.error).map((project) => `<option value="${escapeHtml(project.topic_id)}">${escapeHtml(project.title)} / ${escapeHtml(project.topic_id)}</option>`).join("")}
+          </select>
+        </label>
+        <label><input id="backup-include-exports" type="checkbox"> Include exports</label>
+        <div><button class="primary" type="button" data-action="create-project-backup" ${projects.length ? "" : "disabled"}>Backup project</button></div>
+      </div>
+      <div class="backup-list">
+        ${backups.length ? backups.map((backup) => `
+          <article class="backup-item">
+            <div class="status-row"><strong>${escapeHtml(backup.backup_id)}</strong>${badge(backup.valid === false ? "CORRUPT" : "VERIFIED")}</div>
+            <p>${backup.valid === false
+              ? escapeHtml(backup.error)
+              : `${escapeHtml(backup.backup_type)} / ${backup.project_count || backup.projects?.length || 0} project(s) / ${escapeHtml(backup.file_count)} files`}</p>
+            ${backup.valid === false ? "" : `<button type="button" data-action="inspect-backup" data-backup-id="${escapeHtml(backup.backup_id)}">Inspect</button>`}
+          </article>`).join("") : '<div class="panel empty-state">No backups yet.</div>'}
+      </div>
+      ${selected ? `
+        <div class="settings-section">
+          <h2>Verified backup</h2>
+          <p><strong>${escapeHtml(selected.backup_id)}</strong> / ${selected.file_count} files / checksums verified</p>
+          <label>Source project
+            <select id="restore-source-topic">
+              ${selected.projects.map((project) => `<option value="${escapeHtml(project.topic_id)}">${escapeHtml(project.topic_id)}</option>`).join("")}
+            </select>
+          </label>
+          <label>Restore as topic ID
+            <input id="restore-target-topic" placeholder="Use a new ID when a project already exists">
+          </label>
+          <button class="primary" type="button" data-action="restore-backup" data-backup-id="${escapeHtml(selected.backup_id)}">Restore verified backup</button>
+        </div>` : ""}
     </section>`;
 }
 

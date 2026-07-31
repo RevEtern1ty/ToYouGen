@@ -130,6 +130,86 @@ select:focus-visible {
   padding-right: 12px;
 }
 
+.save-status {
+  min-width: 74px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--surface-strong);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 750;
+  text-align: center;
+}
+
+.save-status.unsaved,
+.save-status.retrying {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.save-status.saving {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+.save-status.saved,
+.save-status.recovered {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+button[aria-busy="true"] {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.project-tools {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) 190px;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.diagnostic-list,
+.recovery-list,
+.backup-list {
+  display: grid;
+  gap: 10px;
+}
+
+.diagnostic-item,
+.recovery-item,
+.backup-item {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+}
+
+.diagnostic-item p,
+.recovery-item p,
+.backup-item p {
+  margin: 6px 0;
+}
+
+.settings-section {
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+}
+
+.settings-section h2 {
+  margin-top: 0;
+}
+
+@media (max-width: 900px) {
+  .project-tools {
+    grid-template-columns: 1fr;
+  }
+}
+
 .workspace-shell {
   display: grid;
   grid-template-columns: 260px 190px minmax(0, 1fr);
@@ -1012,13 +1092,28 @@ dialog::backdrop {
   .app-shell {
     height: auto;
     min-height: 100%;
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
   .topbar {
     position: sticky;
     top: 0;
     z-index: 10;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: 52px minmax(0, 1fr);
+    grid-template-rows: 52px auto;
+  }
+
+  .project-crumb {
+    padding: 0 10px;
+  }
+
+  .topbar-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    min-width: 0;
+    padding: 6px 10px;
+    overflow-x: auto;
+    border-top: 1px solid var(--line);
   }
 
   .brand {
@@ -1041,7 +1136,7 @@ dialog::backdrop {
 
   .workspace-nav {
     position: sticky;
-    top: 52px;
+    top: 99px;
     z-index: 8;
     display: flex;
     gap: 4px;

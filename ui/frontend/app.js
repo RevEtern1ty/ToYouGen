@@ -1,5 +1,6 @@
 import { ApiError, request, topicPath, uploadAsset } from "./api.js";
 import {
+  GLOBAL_VIEWS,
   artifactStatus,
   guardUnsaved,
   rememberWorkspace,
@@ -9,6 +10,9 @@ import {
 } from "./state.js";
 import {
   renderContext,
+  renderAppSettings,
+  renderBackups,
+  renderDoctor,
   renderExport,
   renderFailure,
   renderFinal,
@@ -32,11 +36,14 @@ const elements = {
   main: document.querySelector("#main-view"),
   crumb: document.querySelector("#project-crumb"),
   connection: document.querySelector("#connection-state"),
+  saveStatus: document.querySelector("#save-status"),
   jobCount: document.querySelector("#job-count"),
   toastRegion: document.querySelector("#toast-region"),
   projectDialog: document.querySelector("#project-dialog"),
   projectForm: document.querySelector("#project-form"),
   assemblyDialog: document.querySelector("#assembly-dialog"),
+  recoveryDialog: document.querySelector("#recovery-dialog"),
+  recoveryMessage: document.querySelector("#recovery-message"),
 };
 
 const cache = {
@@ -50,9 +57,17 @@ const cache = {
   jobLog: null,
   export: null,
   settings: null,
+  operatorSettings: null,
+  diagnostics: null,
+  recovery: null,
+  backups: [],
+  selectedBackup: null,
   finalSearch: "",
 };
 let polling = false;
+let autosaveTimer = null;
+let autosaving = false;
+let pendingRecoveryBuffer = null;
 
 window.addEventListener("beforeunload", (event) => {
   if (!state.dirty) return;
@@ -61,7 +76,18 @@ window.addEventListener("beforeunload", (event) => {
 });
 
 document.addEventListener("input", (event) => {
-  if (event.target.matches("[data-dirty='true']")) setDirty(true);
+  if (event.target.id === "project-search") {
+    state.projectSearch = event.target.value;
+    renderProjectPage();
+    document.querySelector("#project-search")?.focus();
+    return;
+  }
+  if (event.target.matches("[data-dirty='true']")) {
+    setDirty(true);
+    setSaveStatus("Unsaved", "unsaved");
+    persistRecoveryBuffer();
+    scheduleAutosave();
+  }
   if (event.target.id === "script-narration") updateLiveCounts(event.target.value);
   if (event.target.id === "final-editor") updateLiveCounts(event.target.value);
 });
@@ -71,13 +97,17 @@ document.addEventListener("change", (event) => {
     void runAction(() => loadHistory(event.target.value));
   }
   if (event.target.id === "asset-kind") syncAssetSceneControl();
+  if (event.target.id === "project-status-filter") {
+    state.projectStatusFilter = event.target.value;
+    renderProjectPage();
+  }
 });
 
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-action]");
   if (!button) return;
   event.preventDefault();
-  void runAction(() => handleAction(button.dataset.action, button));
+  void runAction(() => handleAction(button.dataset.action, button), button);
 });
 
 elements.projectForm.addEventListener("submit", (event) => {
@@ -88,12 +118,20 @@ elements.projectForm.addEventListener("submit", (event) => {
 void initialize();
 
 async function initialize() {
+  [cache.operatorSettings, cache.diagnostics] = await Promise.all([
+    request("/api/operator/settings"),
+    request("/api/operator/diagnostics"),
+  ]);
   await loadProjects();
   const remembered = restoreWorkspaceChoice();
   const rememberedProject = state.projects.find(
     (project) => project.topic_id === remembered.topicId,
   );
-  if (remembered.topicId && rememberedProject && !rememberedProject.error) {
+  if (cache.diagnostics.first_run) {
+    state.view = "doctor";
+    rememberWorkspace();
+    await renderCurrentView();
+  } else if (remembered.topicId && rememberedProject && !rememberedProject.error) {
     await openProject(remembered.topicId, remembered.view);
   } else {
     state.topicId = null;
@@ -101,7 +139,7 @@ async function initialize() {
     state.view = "projects";
     rememberWorkspace();
     renderChrome();
-    elements.main.innerHTML = renderProjects(state.projects);
+    renderProjectPage();
   }
   window.setInterval(() => void pollJobs(), 1000);
 }
@@ -109,12 +147,15 @@ async function initialize() {
 async function loadProjects() {
   const payload = await request("/api/projects");
   state.projects = payload.projects;
+  state.registryError = payload.registry_error || null;
   setConnection(true);
   renderChrome();
 }
 
 async function openProject(topicId, preferredView = "context") {
   if (!guardUnsaved()) return;
+  cancelAutosave();
+  clearRecoveryBuffer();
   setDirty(false);
   elements.main.innerHTML = renderLoading();
   const [workspace, jobs] = await Promise.all([
@@ -137,19 +178,25 @@ async function openProject(topicId, preferredView = "context") {
 }
 
 function clearCache() {
+  const operatorSettings = cache.operatorSettings;
   for (const key of Object.keys(cache)) {
     cache[key] = key.endsWith("Revisions") ? [] : null;
   }
+  cache.operatorSettings = operatorSettings;
+  cache.backups = [];
   cache.finalSearch = "";
 }
 
 function renderChrome() {
-  const projectMode = state.view === "projects" || !state.topicId;
+  const projectMode = GLOBAL_VIEWS.has(state.view) || !state.topicId;
   document.querySelector(".workspace-shell").classList.toggle(
     "project-mode",
     projectMode,
   );
-  elements.projectList.innerHTML = renderProjectRail(state.projects, state.topicId);
+  elements.projectList.innerHTML = renderProjectRail(
+    state.projects.filter((project) => !project.archived),
+    state.topicId,
+  );
   elements.workspaceNav.innerHTML = renderNavigation(
     state.view,
     state.workspace,
@@ -158,7 +205,7 @@ function renderChrome() {
   const project = state.projects.find((item) => item.topic_id === state.topicId);
   elements.crumb.textContent = project && !projectMode
     ? `${project.title} / ${state.view.replaceAll("_", " ")}`
-    : "Projects";
+    : globalViewTitle(state.view);
   const activeJobs = state.jobs.filter(
     (job) => !isTerminalJob(job),
   ).length;
@@ -167,8 +214,37 @@ function renderChrome() {
 
 async function renderCurrentView() {
   renderChrome();
-  if (state.view === "projects" || !state.topicId || !state.workspace) {
-    elements.main.innerHTML = renderProjects(state.projects);
+  if (state.view === "projects") {
+    renderProjectPage();
+    return;
+  }
+  if (state.view === "doctor") {
+    [cache.diagnostics, cache.recovery] = await Promise.all([
+      request("/api/operator/diagnostics"),
+      request("/api/operator/recovery"),
+    ]);
+    elements.main.innerHTML = renderDoctor(cache.diagnostics, cache.recovery);
+    return;
+  }
+  if (state.view === "app_settings") {
+    cache.operatorSettings = await request("/api/operator/settings");
+    elements.main.innerHTML = renderAppSettings(cache.operatorSettings);
+    return;
+  }
+  if (state.view === "backups") {
+    const payload = await request("/api/operator/backups");
+    cache.backups = payload.backups;
+    elements.main.innerHTML = renderBackups(
+      cache.backups,
+      state.projects,
+      cache.selectedBackup,
+    );
+    return;
+  }
+  if (!state.topicId || !state.workspace) {
+    state.view = "projects";
+    renderChrome();
+    renderProjectPage();
     return;
   }
   elements.main.innerHTML = renderLoading();
@@ -212,6 +288,7 @@ async function renderCurrentView() {
       cache.settings = await request(topicPath(state.topicId, "/provider-settings"));
       elements.main.innerHTML = renderSettings(cache.settings);
     }
+    restoreRecoveryBuffer();
     elements.main.focus({ preventScroll: true });
   } catch (error) {
     elements.main.innerHTML = renderFailure(errorMessage(error));
@@ -222,10 +299,31 @@ async function renderCurrentView() {
 async function handleAction(action, button) {
   const actions = {
     "show-projects": showProjects,
-    "create-project": () => elements.projectDialog.showModal(),
+    "open-global": () => openGlobalView(button.dataset.view),
+    "create-project": openCreateProjectDialog,
     "close-project-dialog": () => elements.projectDialog.close(),
     "open-project": () => openProject(button.dataset.topicId),
     "delete-project": () => deleteProject(button.dataset.topicId),
+    "rename-project": () => renameProject(button.dataset.topicId, button.dataset.title),
+    "duplicate-project": () => duplicateProject(button.dataset.topicId, button.dataset.title),
+    "archive-project": () => archiveProject(button.dataset.topicId),
+    "unarchive-project": () => unarchiveProject(button.dataset.topicId),
+    "backup-project": () => backupProject(button.dataset.topicId),
+    "safe-delete-project": () => safeDeleteProject(button.dataset.topicId),
+    "save-app-settings": saveAppSettings,
+    "save-project-settings": saveProjectSettings,
+    "run-diagnostics": () => openGlobalView("doctor"),
+    "rebuild-registry": rebuildRegistry,
+    "repair-issue": () => repairIssue(button.dataset.issueId),
+    "archive-issue": () => archiveIssue(button.dataset.issueId),
+    "detach-project": () => detachProject(button.dataset.topicId),
+    "restore-recovery-move": () => restoreRecoveryMove(button.dataset.moveId),
+    "create-project-backup": createProjectBackup,
+    "create-all-backup": createAllBackup,
+    "inspect-backup": () => inspectBackup(button.dataset.backupId),
+    "restore-backup": () => restoreBackup(button.dataset.backupId),
+    "restore-local-buffer": restorePendingRecoveryBuffer,
+    "discard-local-buffer": discardPendingRecoveryBuffer,
     navigate: () => navigate(button.dataset.view),
     refresh: refreshAll,
     "open-jobs": () => navigate("jobs"),
@@ -302,16 +400,59 @@ async function handleAction(action, button) {
 
 function showProjects() {
   if (!guardUnsaved()) return;
+  cancelAutosave();
+  clearRecoveryBuffer();
   setDirty(false);
   state.view = "projects";
   rememberWorkspace();
   renderChrome();
-  elements.main.innerHTML = renderProjects(state.projects);
+  renderProjectPage();
+}
+
+function renderProjectPage() {
+  elements.main.innerHTML = renderProjects(state.projects, {
+    search: state.projectSearch,
+    statusFilter: state.projectStatusFilter,
+    registryError: state.registryError,
+  });
+}
+
+function globalViewTitle(view) {
+  return {
+    projects: "Projects",
+    doctor: "Doctor & Recovery",
+    backups: "Backups",
+    app_settings: "Application Settings",
+  }[view] || "Projects";
+}
+
+function openCreateProjectDialog() {
+  const defaults = cache.operatorSettings?.settings;
+  if (defaults) {
+    elements.projectForm.elements.language.value = defaults.default_language;
+    elements.projectForm.elements.style.value = defaults.default_channel_style;
+    elements.projectForm.elements.target_duration_minutes.value = String(
+      Math.round(defaults.default_target_duration_sec / 60),
+    );
+  }
+  elements.projectDialog.showModal();
+}
+
+async function openGlobalView(view) {
+  if (!GLOBAL_VIEWS.has(view) || !guardUnsaved()) return;
+  cancelAutosave();
+  clearRecoveryBuffer();
+  setDirty(false);
+  state.view = view;
+  rememberWorkspace();
+  await renderCurrentView();
 }
 
 async function navigate(view) {
   if (!guardUnsaved()) return;
   setDirty(false);
+  cancelAutosave();
+  clearRecoveryBuffer();
   state.view = view;
   rememberWorkspace();
   await renderCurrentView();
@@ -320,6 +461,7 @@ async function navigate(view) {
 async function refreshAll() {
   if (!guardUnsaved()) return;
   setDirty(false);
+  clearRecoveryBuffer();
   await loadProjects();
   if (state.topicId) await refreshWorkspace();
   await renderCurrentView();
@@ -350,12 +492,70 @@ async function createProject() {
   toast("Project created.", "success");
 }
 
-async function deleteProject(topicId) {
-  const confirmation = window.prompt(`Type ${topicId} to delete this project.`);
+async function renameProject(topicId, currentTitle) {
+  const title = window.prompt("New display title", currentTitle || "");
+  if (!title?.trim()) return;
+  await request(`/api/projects/${encodeURIComponent(topicId)}/title`, {
+    method: "PUT",
+    body: { title: title.trim() },
+  });
+  await loadProjects();
+  renderProjectPage();
+  toast("Project title renamed.", "success");
+}
+
+async function duplicateProject(topicId, currentTitle) {
+  const newTopicId = window.prompt("New topic ID for the duplicate");
+  if (!newTopicId?.trim()) return;
+  const title = window.prompt("Display title", `${currentTitle || topicId} (copy)`);
+  if (!title?.trim()) return;
+  const project = await request(`/api/projects/${encodeURIComponent(topicId)}/duplicate`, {
+    method: "POST",
+    body: { new_topic_id: newTopicId.trim(), title: title.trim() },
+  });
+  await loadProjects();
+  renderProjectPage();
+  toast(`Project duplicated as ${project.topic_id}.`, "success");
+}
+
+async function archiveProject(topicId) {
+  if (!topicId || !window.confirm(`Archive ${topicId}? The project remains recoverable.`)) return;
+  await request(`/api/projects/${encodeURIComponent(topicId)}/archive`, {
+    method: "POST",
+    body: {},
+  });
+  await loadProjects();
+  await renderCurrentView();
+  toast("Project archived.", "success");
+}
+
+async function unarchiveProject(topicId) {
+  await request(`/api/projects/${encodeURIComponent(topicId)}/unarchive`, {
+    method: "POST",
+    body: { status: "draft" },
+  });
+  await loadProjects();
+  renderProjectPage();
+  toast("Project restored to active projects.", "success");
+}
+
+async function backupProject(topicId) {
+  const backup = await request("/api/operator/backups", {
+    method: "POST",
+    body: { scope: "project", topic_id: topicId, include_exports: false },
+  });
+  toast(`Verified backup created: ${backup.backup_id}`, "success", 6500);
+}
+
+async function safeDeleteProject(topicId) {
+  if (!topicId) return;
+  const confirmation = window.prompt(
+    `Type ${topicId} to move this project to recovery trash.`,
+  );
   if (confirmation === null) return;
-  await request(`/api/projects/${encodeURIComponent(topicId)}`, {
-    method: "DELETE",
-    body: { confirmation },
+  await request("/api/operator/recovery/action", {
+    method: "POST",
+    body: { action: "delete_safely", topic_id: topicId, confirmation },
   });
   if (state.topicId === topicId) {
     state.topicId = null;
@@ -366,8 +566,164 @@ async function deleteProject(topicId) {
   }
   await loadProjects();
   renderChrome();
-  elements.main.innerHTML = renderProjects(state.projects);
-  toast("Project deleted.", "success");
+  renderProjectPage();
+  toast("Project moved to recovery trash.", "success");
+}
+
+async function saveAppSettings() {
+  const payload = {
+    data_dir: value("#setting-data-dir"),
+    output_dir: value("#setting-output-dir"),
+    export_dir: value("#setting-export-dir"),
+    backup_dir: value("#setting-backup-dir"),
+    text_provider: value("#setting-text-provider"),
+    text_model: value("#setting-text-model"),
+    text_endpoint: value("#setting-text-endpoint"),
+    text_timeout_sec: integerValue(value("#setting-text-timeout-sec"), "Text timeout"),
+    retry_count: integerValue(value("#setting-retry-count"), "Retry count"),
+    default_language: value("#setting-default-language"),
+    default_channel_style: value("#setting-default-channel-style"),
+    default_target_duration_sec: integerValue(value("#setting-default-duration"), "Default duration") * 60,
+    ffmpeg_path: value("#setting-ffmpeg-path"),
+    tts_provider: value("#setting-tts-provider"),
+    tts_voice: value("#setting-tts-voice"),
+    tts_endpoint: value("#setting-tts-endpoint"),
+    max_asset_size_mb: integerValue(value("#setting-max-asset-size"), "Asset size limit"),
+    application_port: integerValue(value("#setting-application-port"), "Application port"),
+    secrets: {
+      text_api_key: value("#setting-text-api-key"),
+      tts_api_key: value("#setting-tts-api-key"),
+    },
+  };
+  cache.operatorSettings = await request("/api/operator/settings", {
+    method: "PUT",
+    body: payload,
+  });
+  elements.main.innerHTML = renderAppSettings(cache.operatorSettings);
+  toast("Application settings saved. Restart to apply a port change.", "success", 6500);
+}
+
+async function saveProjectSettings() {
+  cache.settings = await request(topicPath(state.topicId, "/provider-settings"), {
+    method: "PUT",
+    body: {
+      language: value("#project-setting-language"),
+      style: value("#project-setting-style"),
+      tone: value("#project-setting-tone"),
+      target_duration_sec: integerValue(value("#project-setting-duration"), "Target duration") * 60,
+      provider: value("#project-setting-provider"),
+      model: value("#project-setting-model"),
+      endpoint: value("#project-setting-endpoint"),
+      timeout_sec: integerValue(value("#project-setting-timeout"), "Timeout"),
+      retry_count: integerValue(value("#project-setting-retries"), "Retry count"),
+      temperature: Number(value("#project-setting-temperature")),
+    },
+  });
+  setDirty(false);
+  clearRecoveryBuffer();
+  setSaveStatus("Saved", "saved");
+  elements.main.innerHTML = renderSettings(cache.settings);
+  toast("Project settings saved.", "success");
+}
+
+async function rebuildRegistry() {
+  if (!window.confirm("Rebuild the registry from valid data folders? A snapshot will be kept.")) return;
+  await request("/api/operator/recovery/action", {
+    method: "POST",
+    body: { action: "rebuild_registry" },
+  });
+  await loadProjects();
+  await openGlobalView("doctor");
+  toast("Project registry rebuilt from valid folders.", "success");
+}
+
+async function repairIssue(issueId) {
+  if (!window.confirm("Apply this reversible repair?")) return;
+  await request("/api/operator/recovery/action", {
+    method: "POST",
+    body: { action: "repair", issue_id: issueId },
+  });
+  await loadProjects();
+  await openGlobalView("doctor");
+  toast("Recovery repair completed.", "success");
+}
+
+async function archiveIssue(issueId) {
+  if (!window.confirm("Archive only the state identified by this issue?")) return;
+  await request("/api/operator/recovery/action", {
+    method: "POST",
+    body: { action: "archive_issue", issue_id: issueId },
+  });
+  await loadProjects();
+  await openGlobalView("doctor");
+  toast("Affected state archived; it can be restored below.", "success");
+}
+
+async function detachProject(topicId) {
+  if (!window.confirm(`Detach ${topicId} from the registry? Data will not be deleted.`)) return;
+  await request("/api/operator/recovery/action", {
+    method: "POST",
+    body: { action: "detach", topic_id: topicId },
+  });
+  await loadProjects();
+  await openGlobalView("doctor");
+  toast("Registry entry detached; files were preserved.", "success");
+}
+
+async function restoreRecoveryMove(moveId) {
+  if (!window.confirm("Restore the moved paths to their original locations?")) return;
+  await request(`/api/operator/recovery/moves/${encodeURIComponent(moveId)}/restore`, {
+    method: "POST",
+    body: {},
+  });
+  await loadProjects();
+  await openGlobalView("doctor");
+  toast("Recovery move restored.", "success");
+}
+
+async function createProjectBackup() {
+  const topicId = value("#backup-topic-id");
+  const includeExports = document.querySelector("#backup-include-exports")?.checked === true;
+  const backup = await request("/api/operator/backups", {
+    method: "POST",
+    body: { scope: "project", topic_id: topicId, include_exports: includeExports },
+  });
+  cache.selectedBackup = backup;
+  await renderCurrentView();
+  toast("Verified project backup created.", "success");
+}
+
+async function createAllBackup() {
+  const includeExports = document.querySelector("#backup-include-exports")?.checked === true;
+  const backup = await request("/api/operator/backups", {
+    method: "POST",
+    body: { scope: "all", include_exports: includeExports },
+  });
+  cache.selectedBackup = backup;
+  await renderCurrentView();
+  toast("Verified all-project backup created.", "success");
+}
+
+async function inspectBackup(backupId) {
+  cache.selectedBackup = await request(`/api/operator/backups/${encodeURIComponent(backupId)}`);
+  elements.main.innerHTML = renderBackups(cache.backups, state.projects, cache.selectedBackup);
+}
+
+async function restoreBackup(backupId) {
+  const sourceTopicId = value("#restore-source-topic");
+  const targetTopicId = value("#restore-target-topic") || sourceTopicId;
+  if (!window.confirm(`Restore ${sourceTopicId} as ${targetTopicId}? Existing targets are never overwritten.`)) return;
+  const restored = await request(`/api/operator/backups/${encodeURIComponent(backupId)}/restore`, {
+    method: "POST",
+    body: { source_topic_id: sourceTopicId, target_topic_id: targetTopicId },
+  });
+  await loadProjects();
+  await openProject(restored.topic_id);
+  toast("Backup restored with verified checksums.", "success");
+}
+
+async function deleteProject(topicId) {
+  await safeDeleteProject(topicId);
 }
 
 async function saveContext() {
@@ -379,10 +735,10 @@ async function saveContext() {
       expected_content_sha256: cache.context.content_sha256,
     },
   });
-  setDirty(false);
+  markSaved();
   elements.main.innerHTML = renderContext(cache.context);
   await refreshWorkspace(false);
-  toast("Context saved.", "success");
+  if (!autosaving) toast("Context saved.", "success");
 }
 
 async function loadPrompt() {
@@ -423,7 +779,7 @@ async function savePrompt() {
     topicPath(state.topicId, `/prompts/${state.promptStage}`),
     { method: "PUT", body: payload },
   );
-  setDirty(false);
+  markSaved();
   await loadPrompt();
   await refreshWorkspace(false);
   toast("Prompt revision saved.", "success");
@@ -571,10 +927,10 @@ async function saveOutline() {
     method: "PUT",
     body: draftRequest(content, state.workspace.outline.summary),
   });
-  setDirty(false);
+  markSaved();
   await refreshWorkspace(false);
   await renderCurrentView();
-  toast("Outline draft saved.", "success");
+  if (!autosaving) toast("Outline draft saved.", "success");
 }
 
 async function approveOutline() {
@@ -583,7 +939,7 @@ async function approveOutline() {
     method: "POST",
     body: approvalRequest(summary),
   });
-  setDirty(false);
+  markSaved();
   await refreshWorkspace(false);
   await renderCurrentView();
   toast(`Outline approved: ${result.approved_revision_id}`, "success");
@@ -675,10 +1031,10 @@ async function saveScene() {
     method: "PUT",
     body: draftRequest(readSceneEditor(), current.summary),
   });
-  setDirty(false);
+  markSaved();
   await refreshWorkspace(false);
   await refreshScenes();
-  toast("Scene draft saved.", "success");
+  if (!autosaving) toast("Scene draft saved.", "success");
 }
 
 async function approveScene() {
@@ -689,7 +1045,7 @@ async function approveScene() {
     method: "POST",
     body: approvalRequest(current.summary),
   });
-  setDirty(false);
+  markSaved();
   await refreshWorkspace(false);
   await refreshScenes();
   toast("Scene approved.", "success");
@@ -700,7 +1056,7 @@ async function approveAllScenes() {
     method: "POST",
     body: {},
   });
-  setDirty(false);
+  markSaved();
   await refreshWorkspace(false);
   await refreshScenes();
   toast("All scenes approved.", "success");
@@ -837,10 +1193,10 @@ async function saveScript() {
       body: draftRequest(readScriptEditor(), current.summary),
     },
   );
-  setDirty(false);
+  markSaved();
   await refreshWorkspace(false);
   await refreshScripts();
-  toast("Scene script draft saved.", "success");
+  if (!autosaving) toast("Scene script draft saved.", "success");
 }
 
 async function approveScript() {
@@ -851,7 +1207,7 @@ async function approveScript() {
     topicPath(state.topicId, `/scene-scripts/${state.scriptSceneId}/approve`),
     { method: "POST", body: approvalRequest(current.summary) },
   );
-  setDirty(false);
+  markSaved();
   await refreshWorkspace(false);
   await refreshScripts();
   toast("Scene script approved.", "success");
@@ -936,10 +1292,10 @@ async function saveFinal() {
     method: "PUT",
     body: draftRequest(text, state.workspace.final_script.summary),
   });
-  setDirty(false);
+  markSaved();
   await refreshWorkspace(false);
   await refreshFinal();
-  toast("Final script draft saved.", "success");
+  if (!autosaving) toast("Final script draft saved.", "success");
 }
 
 async function approveFinal() {
@@ -947,7 +1303,7 @@ async function approveFinal() {
     method: "POST",
     body: approvalRequest(state.workspace.final_script.summary),
   });
-  setDirty(false);
+  markSaved();
   await refreshWorkspace(false);
   await refreshFinal();
   toast("Final script approved.", "success");
@@ -1395,12 +1751,252 @@ function formatLiveDuration(seconds) {
   return `${minutes}:${String(rest).padStart(2, "0")}`;
 }
 
+function value(selector) {
+  return document.querySelector(selector)?.value?.trim() || "";
+}
+
+function autosaveHandler() {
+  return {
+    context: saveContext,
+    outline: saveOutline,
+    scenes: saveScene,
+    scripts: saveScript,
+    final: saveFinal,
+  }[state.view] || null;
+}
+
+function scheduleAutosave() {
+  cancelAutosave();
+  if (!autosaveHandler()) return;
+  autosaveTimer = window.setTimeout(() => void runAutosave(), 1800);
+}
+
+function cancelAutosave() {
+  if (autosaveTimer !== null) window.clearTimeout(autosaveTimer);
+  autosaveTimer = null;
+}
+
+async function runAutosave() {
+  autosaveTimer = null;
+  const handler = autosaveHandler();
+  if (!handler || !state.dirty || autosaving) return;
+  autosaving = true;
+  setSaveStatus("Saving...", "saving");
+  try {
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      try {
+        await handler();
+        setSaveStatus("Saved", "saved");
+        return;
+      } catch (error) {
+        const transient = error instanceof ApiError
+          && (error.code === "NETWORK_ERROR" || error.status >= 500);
+        if (!transient || attempt === 3) throw error;
+        setSaveStatus(`Retry ${attempt}/2`, "retrying");
+        await new Promise((resolve) => window.setTimeout(resolve, attempt * 500));
+      }
+    }
+  } catch (error) {
+    setSaveStatus("Unsaved", "unsaved");
+    if (error instanceof ApiError && error.status === 409) {
+      await refreshConflictBase();
+      showRecoveryConflict(error.message);
+    } else {
+      toast(`Autosave failed: ${errorMessage(error)}`, "error", 6500);
+    }
+  } finally {
+    autosaving = false;
+  }
+}
+
+function markSaved() {
+  setDirty(false);
+  cancelAutosave();
+  clearRecoveryBuffer();
+  setSaveStatus("Saved", "saved");
+}
+
+function setSaveStatus(text, status) {
+  elements.saveStatus.textContent = text;
+  elements.saveStatus.className = `save-status ${status}`;
+}
+
+function recoveryStorageKey() {
+  if (!state.topicId || !autosaveHandler()) return null;
+  return `toyougen.recovery.${state.topicId}.${state.view}`;
+}
+
+function currentRecoveryTarget() {
+  if (state.view === "scenes") return state.sceneId;
+  if (state.view === "scripts") return state.scriptSceneId;
+  return state.view;
+}
+
+function currentBaseHash() {
+  if (state.view === "context") return cache.context?.content_sha256 || null;
+  if (state.view === "outline") return state.workspace?.outline?.summary?.content_sha256 || null;
+  if (state.view === "scenes") {
+    return state.workspace?.scenes?.scenes
+      ?.find((item) => item.scene_id === state.sceneId)?.summary?.content_sha256 || null;
+  }
+  if (state.view === "scripts") {
+    return state.workspace?.scene_scripts
+      ?.find((item) => item.scene_id === state.scriptSceneId)?.summary?.content_sha256 || null;
+  }
+  if (state.view === "final") return state.workspace?.final_script?.summary?.content_sha256 || null;
+  return null;
+}
+
+function serializeDirtyFields() {
+  return Array.from(document.querySelectorAll("[data-dirty='true']")).map((field) => ({
+    tag: field.tagName,
+    type: field.type || "",
+    value: field.value,
+    checked: field.checked === true,
+  }));
+}
+
+function persistRecoveryBuffer() {
+  const key = recoveryStorageKey();
+  const fields = serializeDirtyFields();
+  if (!key || !fields.length) return;
+  localStorage.setItem(key, JSON.stringify({
+    schema_version: 1,
+    topic_id: state.topicId,
+    view: state.view,
+    target_id: currentRecoveryTarget(),
+    base_content_sha256: currentBaseHash(),
+    saved_at: new Date().toISOString(),
+    fields,
+  }));
+}
+
+function readRecoveryBuffer() {
+  const key = recoveryStorageKey();
+  if (!key) return null;
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || "null");
+    return value?.schema_version === 1 ? value : null;
+  } catch {
+    localStorage.removeItem(key);
+    return null;
+  }
+}
+
+function clearRecoveryBuffer() {
+  const key = recoveryStorageKey();
+  if (key) localStorage.removeItem(key);
+  pendingRecoveryBuffer = null;
+}
+
+function restoreRecoveryBuffer() {
+  const buffer = readRecoveryBuffer();
+  if (!buffer?.fields?.length) return;
+  if (buffer.target_id !== currentRecoveryTarget()) {
+    if (state.view === "scenes" && state.workspace.scenes.scenes.some((item) => item.scene_id === buffer.target_id)) {
+      state.sceneId = buffer.target_id;
+      elements.main.innerHTML = renderScenes(
+        state.workspace.scenes,
+        state.sceneId,
+        state.workspace.outline,
+      );
+    } else if (state.view === "scripts" && state.workspace.scenes.scenes.some((item) => item.scene_id === buffer.target_id)) {
+      state.scriptSceneId = buffer.target_id;
+      elements.main.innerHTML = renderScripts(
+        state.workspace.scenes,
+        state.workspace.scene_scripts,
+        state.scriptSceneId,
+        cache.scriptRevisions,
+      );
+    }
+  }
+  if (buffer.base_content_sha256 !== currentBaseHash()) {
+    pendingRecoveryBuffer = buffer;
+    showRecoveryConflict("The server copy changed after this local buffer was captured.");
+    return;
+  }
+  if (applyRecoveryBuffer(buffer)) {
+    setDirty(true);
+    setSaveStatus("Recovered", "recovered");
+    scheduleAutosave();
+    toast("Recovered unsaved local changes after reload.", "success", 6500);
+  }
+}
+
+function applyRecoveryBuffer(buffer) {
+  const fields = Array.from(document.querySelectorAll("[data-dirty='true']"));
+  if (fields.length !== buffer.fields.length) return false;
+  fields.forEach((field, index) => {
+    field.value = buffer.fields[index].value;
+    if (["checkbox", "radio"].includes(field.type)) {
+      field.checked = buffer.fields[index].checked;
+    }
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  return true;
+}
+
+function showRecoveryConflict(message) {
+  pendingRecoveryBuffer = pendingRecoveryBuffer || readRecoveryBuffer();
+  elements.recoveryMessage.textContent = `${message} Choose which copy to keep; approval remains explicit.`;
+  if (!elements.recoveryDialog.open) elements.recoveryDialog.showModal();
+}
+
+async function refreshConflictBase() {
+  if (!state.topicId) return;
+  if (state.view === "context") {
+    cache.context = await request(topicPath(state.topicId, "/context"));
+  } else if (state.view === "outline") {
+    state.workspace.outline = await request(topicPath(state.topicId, "/outline"));
+  } else if (state.view === "scenes") {
+    state.workspace.scenes = await request(topicPath(state.topicId, "/scenes"));
+  } else if (state.view === "scripts") {
+    const scenes = await request(topicPath(state.topicId, "/scenes"));
+    state.workspace.scenes = scenes;
+    state.workspace.scene_scripts = await Promise.all(
+      scenes.scenes.map((scene) => request(
+        topicPath(state.topicId, `/scene-scripts/${scene.scene_id}`),
+      )),
+    );
+  } else if (state.view === "final") {
+    state.workspace.final_script = await request(
+      topicPath(state.topicId, "/final-script"),
+    );
+  }
+}
+
+function restorePendingRecoveryBuffer() {
+  if (!pendingRecoveryBuffer || !applyRecoveryBuffer(pendingRecoveryBuffer)) {
+    toast("The local buffer no longer matches this editor.", "error");
+    return;
+  }
+  pendingRecoveryBuffer.base_content_sha256 = currentBaseHash();
+  setDirty(true);
+  persistRecoveryBuffer();
+  setSaveStatus("Unsaved", "unsaved");
+  elements.recoveryDialog.close();
+  scheduleAutosave();
+}
+
+async function discardPendingRecoveryBuffer() {
+  clearRecoveryBuffer();
+  elements.recoveryDialog.close();
+  setDirty(false);
+  setSaveStatus("Saved", "saved");
+  await renderCurrentView();
+}
+
 function setConnection(connected) {
   elements.connection.textContent = connected ? "Local" : "Offline";
   elements.connection.classList.toggle("offline", !connected);
 }
 
-async function runAction(callback) {
+async function runAction(callback, button = null) {
+  const wasDisabled = button?.disabled === true;
+  if (button) {
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+  }
   try {
     await callback();
     setConnection(true);
@@ -1408,7 +2004,16 @@ async function runAction(callback) {
     if (error instanceof ApiError && error.code === "NETWORK_ERROR") {
       setConnection(false);
     }
+    if (error instanceof ApiError && error.status === 409) {
+      await refreshConflictBase();
+      showRecoveryConflict(error.message);
+    }
     toast(errorMessage(error), "error", 6500);
+  } finally {
+    if (button && button.isConnected) {
+      button.disabled = wasDisabled;
+      button.removeAttribute("aria-busy");
+    }
   }
 }
 

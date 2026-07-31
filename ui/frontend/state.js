@@ -27,7 +27,17 @@ export const state = {
   historyTarget: null,
   pendingAssembly: null,
   lastTerminalJobIds: new Set(),
+  registryError: null,
+  projectSearch: "",
+  projectStatusFilter: "active",
 };
+
+export const GLOBAL_VIEWS = new Set([
+  "projects",
+  "doctor",
+  "backups",
+  "app_settings",
+]);
 
 export function setDirty(value) {
   state.dirty = Boolean(value);
