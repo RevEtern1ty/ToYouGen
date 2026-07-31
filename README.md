@@ -245,6 +245,11 @@ topic in `error`, never silently in `processing`.
 
 ## Getting Started
 
+For the browser-based Windows workflow, use
+[Windows Installation](docs/INSTALLATION_WINDOWS.md) and the
+[Daily Operator Guide](docs/DAILY_OPERATOR_GUIDE.md). The local launchers handle
+setup, duplicate-safe startup, health checks, and graceful shutdown.
+
 ### Requirements
 
 - Python **3.11+**

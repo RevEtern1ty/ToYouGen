@@ -1,0 +1,99 @@
+# Troubleshooting
+
+Start with the browser **Doctor** page or run:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\doctor_toyougen.ps1
+```
+
+Doctor output is safe to copy into a support report because it shows only
+whether secrets are configured, never their values.
+
+## The setup script fails
+
+Confirm Python 3.10 or newer is installed and available as `py -3` or `python`.
+Then rerun `setup_toyougen.ps1`. Review
+`output\.toyougen\logs\setup.log` for the exact package error.
+
+If `.venv` was only partially created, rename it for investigation before
+running setup again. Do not remove a working environment during an active job.
+
+## The start script says the environment is missing
+
+Run `setup_toyougen.ps1` once from the repository root. The launchers deliberately
+do not install packages during normal startup.
+
+## The port is occupied
+
+First run `stop_toyougen.ps1` in case a recorded instance is still active. If
+another application owns the configured port, choose a different port in
+Settings or start temporarily with:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start_toyougen.ps1 -Port 8877
+```
+
+Do not stop an unknown process solely to free the port.
+
+## The browser does not open
+
+Read the URL printed by `start_toyougen.ps1` and open it manually. Check
+`output\.toyougen\logs\server-error.log`, then run Doctor. The server listens on
+`127.0.0.1`, so a remote device cannot open it.
+
+## Starting again reports an unhealthy recorded process
+
+Run `stop_toyougen.ps1`, wait for `ToYouGen stopped`, and start again. The stop
+script targets only the PID recorded in `output\.toyougen\server.json`.
+
+## FFmpeg or TTS shows a warning
+
+This is expected during text-only production. Configure an FFmpeg executable or
+TTS provider later when those production stages are enabled. Do not paste TTS
+API keys into project fields; use Application Settings secrets.
+
+## A provider request fails
+
+Check project provider, model, endpoint, timeout, and retry settings. `mock`
+requires no endpoint or key. `local_http` requires a loopback HTTP endpoint.
+Transient network failures are retried; validation and authorization failures
+require a configuration change.
+
+## Unsaved or conflicting text appears
+
+Wait for the top-bar indicator to reach `Saved`. If a recovery dialog opens,
+compare the local text with the current server copy before choosing. Restoring a
+local copy is explicit; approvals are not restored or granted automatically.
+
+A `409` conflict means another revision was saved after the editor loaded.
+Refresh to keep the server revision, or explicitly restore the local buffer and
+save it as the new revision.
+
+## A project is broken or missing
+
+Open **Doctor** and use only the action shown for the detected issue. Prefer
+Repair or Archive before recovery trash. Use Rebuild registry only after
+reviewing the listed folders; a snapshot of the previous registry is kept.
+
+Do not fix `topics.yaml`, `topic.yaml`, job JSON, approval JSON, or lock files by
+hand. Manual edits can break identity and hash checks.
+
+## A backup will not restore
+
+- `checksum` or `file list` errors mean the archive is corrupt or modified.
+- `unsafe backup member` means path traversal or a symbolic link was detected.
+- `target already exists` means the restore would overwrite current state.
+- `unsupported backup schema` means the archive belongs to an incompatible
+  version.
+
+Keep the failed archive unchanged. If the source project still opens, create and
+verify a new backup. See [Backup and Recovery](BACKUP_AND_RECOVERY.md).
+
+## What to include in a support report
+
+- The Doctor status and failed check messages.
+- The application URL and configured port, but no secret values.
+- The relevant timestamp from `server-error.log`.
+- Project topic ID, current stage, and health.
+- Backup ID or recovery move ID when applicable.
+- The exact action immediately before the problem.

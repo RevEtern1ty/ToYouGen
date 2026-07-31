@@ -1,0 +1,85 @@
+# Daily Operator Guide
+
+ToYouGen is designed for browser-based daily work. Project and application
+settings should be changed in the UI, not by editing YAML or JSON files.
+
+## Start a work session
+
+1. Double-click `start_toyougen.cmd`.
+2. Wait for the Projects page.
+3. Check the top-bar save indicator before closing or switching projects.
+4. Use **Doctor** if the application reports warnings or a project looks broken.
+
+Starting again while ToYouGen is already running reuses the healthy local
+instance instead of starting a duplicate.
+
+## Find and manage projects
+
+The Projects page lists recent work first and shows the current stage, status,
+draft/stale counts, validation state, last job, and health.
+
+- Search by title or topic ID.
+- Filter active, archived, healthy, draft-bearing, stale, or broken projects.
+- **Rename** changes the display title without changing the stable topic ID.
+- **Duplicate** copies project inputs and configuration into a new topic ID. It
+  intentionally starts with fresh generated state so copied identity records
+  cannot refer to the source project.
+- **Archive** hides a project from the active filter without deleting it.
+- **Delete** requires typing the exact topic ID and moves state to recovery
+  trash; it is not an immediate permanent deletion.
+
+## Edit safely
+
+Context, outline, scene, scene-script, and final-script editors autosave after a
+short idle interval. The save indicator changes through `Unsaved`, `Saving`,
+and `Saved`.
+
+ToYouGen keeps an additional local browser buffer while an editor is dirty. If
+the page is refreshed or the browser closes unexpectedly:
+
+- a buffer based on the same server revision is reapplied and autosaved;
+- a buffer based on an older revision opens a recovery choice;
+- **Keep server copy** discards the local buffer;
+- **Restore local copy** makes the local text visible and saves only after the
+  explicit choice.
+
+Transient network failures are retried. A revision conflict is never silently
+overwritten. Approvals remain explicit and are never performed by autosave.
+
+## Configure providers
+
+Use top-bar **Settings** for application defaults and runtime paths. Use the
+project navigation **Settings** for language, style, tone, duration, provider,
+model, endpoint, timeout, retries, and temperature for one project.
+
+Secrets are entered only in Application Settings. A saved secret is displayed
+as configured, never as its original value. Leave the text provider set to
+`mock` for deterministic local work without paid calls. `local_http` requires a
+local HTTP endpoint.
+
+FFmpeg and TTS fields are placeholders for later production stages. Their
+warnings do not block text drafting.
+
+## Back up important work
+
+Use **Backup** on a project card before a risky edit or use top-bar **Backups**
+for project and all-project backups. A backup is offered only after its file
+list and SHA-256 checksums have been verified.
+
+Restoring over an existing project is refused. Restoring to the original ID
+recovers all included state when that ID is free. Restoring as a different ID
+copies project inputs and configuration, adds `(copy)` to the title, and resets
+generated state to keep project identity consistent.
+
+Read [Backup and Recovery](BACKUP_AND_RECOVERY.md) before a restore.
+
+## End a work session
+
+Confirm the top bar says `Saved`, then run:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\stop_toyougen.ps1
+```
+
+Closing the browser does not stop the local server. The stop script preserves
+project data and shuts down only the process recorded by ToYouGen.
