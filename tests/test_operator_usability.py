@@ -1,0 +1,373 @@
+from __future__ import annotations
+
+import json
+import os
+import time
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from core.application.operator import (
+    BackupService,
+    DiagnosticsService,
+    OperatorSettingsService,
+    RecoveryService,
+)
+from core.application.projects import ProjectService
+from core.application.topic.topic_initializer import init_topic
+from core.infrastructure.storage.topic_registry import (
+    load_registry,
+    remove_topic,
+    save_registry,
+)
+from exceptions.validation import ValidationError
+
+
+def _settings(tmp_path: Path) -> OperatorSettingsService:
+    return OperatorSettingsService(
+        base_dir=tmp_path,
+        settings_path=tmp_path / "data" / ".toyougen" / "settings.json",
+        secrets_path=tmp_path / "data" / ".toyougen" / "secrets.json",
+    )
+
+
+def test_operator_settings_validate_paths_and_redact_secrets(tmp_path: Path) -> None:
+    service = _settings(tmp_path)
+    saved = service.update_settings(
+        {
+            "text_provider": "local_http",
+            "text_model": "local-model",
+            "text_endpoint": "http://127.0.0.1:11434/generate",
+            "application_port": 8877,
+            "secrets": {
+                "text_api_key": "private-text-key",
+                "tts_api_key": "private-tts-key",
+            },
+        }
+    )
+
+    assert saved["initialized"] is True
+    assert saved["settings"]["text_provider"] == "local_http"
+    assert saved["secret_status"] == {
+        "text_api_key": True,
+        "tts_api_key": True,
+    }
+    serialized = json.dumps(saved, sort_keys=True)
+    assert "private-text-key" not in serialized
+    assert "private-tts-key" not in serialized
+    assert service.reveal_secret("text_api_key") == "private-text-key"
+
+    with pytest.raises(ValidationError, match="repository root"):
+        service.update_settings({"backup_dir": str(tmp_path.parent)})
+    with pytest.raises(ValidationError, match="HTTP"):
+        service.update_settings({"text_endpoint": "file:///tmp/model"})
+    with pytest.raises(ValidationError, match="between"):
+        service.update_settings({"application_port": 80})
+    with pytest.raises(ValidationError, match="unknown fields"):
+        service.update_settings(
+            {
+                "application_port": 9999,
+                "secrets": {"unexpected": "value"},
+            }
+        )
+    assert service.get_settings()["settings"]["application_port"] == 8877
+
+
+def test_first_run_diagnostics_are_actionable_and_secret_safe(
+    tmp_path: Path,
+) -> None:
+    service = _settings(tmp_path)
+    save_registry({}, tmp_path / "topics.yaml")
+    service.update_settings(
+        {
+            "ffmpeg_path": "definitely-missing-ffmpeg",
+            "tts_provider": "not_configured",
+            "secrets": {"text_api_key": "must-not-leak"},
+        }
+    )
+
+    result = DiagnosticsService(service).run()
+
+    assert result["status"] == "READY_WITH_WARNINGS"
+    assert len(result["checks"]) == 11
+    assert all(
+        {"key", "label", "status", "message", "action"} <= set(check)
+        for check in result["checks"]
+    )
+    assert "must-not-leak" not in json.dumps(result)
+    assert {
+        "python",
+        "dependencies",
+        "data_dir",
+        "output_dir",
+        "export_dir",
+        "backup_dir",
+        "ffmpeg",
+        "text_provider",
+        "tts_provider",
+        "application_port",
+        "registry",
+    } == {check["key"] for check in result["checks"]}
+
+
+def test_backup_restore_checksums_conflicts_and_path_traversal(
+    tmp_path: Path,
+) -> None:
+    settings = _settings(tmp_path)
+    topics_file = tmp_path / "topics.yaml"
+    data_dir = tmp_path / "data"
+    output_dir = tmp_path / "output"
+    topic_dir = init_topic(
+        "backup_demo",
+        title="Backup Demo",
+        data_dir=data_dir,
+        topics_file=topics_file,
+    )
+    (topic_dir / "context.txt").write_text("verified context\n", encoding="utf-8")
+    media = output_dir / "backup_demo" / "text_factory" / "manual_assets"
+    media.mkdir(parents=True)
+    (media / "representative.bin").write_bytes(b"asset-bytes")
+
+    backups = BackupService(settings, topics_file=topics_file)
+    created = backups.create_project_backup("backup_demo")
+    inspected = backups.inspect_backup(created["backup_id"])
+
+    assert inspected["checksum_verified"] is True
+    assert inspected["file_count"] >= 4
+    restored = backups.restore_project(
+        created["backup_id"],
+        target_topic_id="backup_demo_copy",
+    )
+    assert restored["duplicate"] is True
+    assert (
+        data_dir / "backup_demo_copy" / "context.txt"
+    ).read_text(encoding="utf-8") == "verified context\n"
+    assert restored["generated_state_reset"] is True
+    assert not (output_dir / "backup_demo_copy").exists()
+    assert load_registry(topics_file)["backup_demo_copy"]["title"].endswith(
+        "(copy)"
+    )
+
+    with pytest.raises(ValidationError, match="already exists"):
+        backups.restore_project(created["backup_id"])
+
+    backup_root = tmp_path / "backups"
+    corrupt = backup_root / "corrupt.tygbackup"
+    corrupt.write_bytes(b"not-a-zip")
+    with pytest.raises(ValidationError, match="corrupt"):
+        backups.inspect_backup(corrupt.name)
+
+    traversal = backup_root / "traversal.tygbackup"
+    with zipfile.ZipFile(traversal, "w") as archive:
+        archive.writestr("../escape.txt", "unsafe")
+        archive.writestr("manifest.json", "{}")
+    with pytest.raises(ValidationError, match="unsafe backup member"):
+        backups.inspect_backup(traversal.name)
+    assert not (tmp_path / "escape.txt").exists()
+
+
+def test_recovery_inspection_repair_detach_and_registry_rebuild(
+    tmp_path: Path,
+) -> None:
+    settings = _settings(tmp_path)
+    topics_file = tmp_path / "topics.yaml"
+    data_dir = tmp_path / "data"
+    output_dir = tmp_path / "output"
+    exports_dir = tmp_path / "exports"
+    init_topic(
+        "orphan_data",
+        title="Orphan Data",
+        data_dir=data_dir,
+        topics_file=topics_file,
+    )
+    remove_topic("orphan_data", topics_file)
+    save_registry(
+        {
+            "ghost": {
+                "title": "Ghost",
+                "status": "draft",
+            }
+        },
+        topics_file,
+    )
+    (output_dir / "orphan_output").mkdir(parents=True)
+    jobs = output_dir / ".jobs"
+    jobs.mkdir(parents=True)
+    (jobs / "broken.json").write_text("{", encoding="utf-8")
+    lock_path = output_dir / "orphan_data" / ".locks.json"
+    lock_path.parent.mkdir(parents=True)
+    lock_path.write_text(
+        json.dumps({"topic": True, "steps": [], "artifacts": []}),
+        encoding="utf-8",
+    )
+    stale_time = time.time() - (25 * 60 * 60)
+    os.utime(lock_path, (stale_time, stale_time))
+    approval = (
+        output_dir
+        / "orphan_data"
+        / "text_factory"
+        / "artifacts"
+        / "outline"
+        / "approved.json"
+    )
+    approval.parent.mkdir(parents=True)
+    approval.write_text(
+        json.dumps({"approved_revision_id": "rev_missing"}),
+        encoding="utf-8",
+    )
+    incomplete = exports_dir / "orphan_data" / "export_incomplete"
+    incomplete.mkdir(parents=True)
+
+    recovery = RecoveryService(settings, topics_file=topics_file)
+    inspected = recovery.inspect()
+    issue_types = {issue["type"] for issue in inspected["issues"]}
+    assert {
+        "registry_missing_data",
+        "data_unregistered",
+        "output_without_data",
+        "corrupt_job",
+        "stale_lock",
+        "missing_approved_revision",
+        "incomplete_export",
+    } <= issue_types
+    assert all(issue["reversible"] for issue in inspected["issues"])
+
+    incomplete_issue = next(
+        issue
+        for issue in inspected["issues"]
+        if issue["type"] == "incomplete_export"
+    )
+    archived_issue = recovery.archive_issue(incomplete_issue["issue_id"])
+    assert not incomplete.exists()
+    recovery.restore_recovery_move(
+        archived_issue["recovery_move"]["move_id"]
+    )
+    assert incomplete.is_dir()
+
+    unregistered = next(
+        issue
+        for issue in inspected["issues"]
+        if issue["type"] == "data_unregistered"
+    )
+    recovery.repair(unregistered["issue_id"])
+    assert "orphan_data" in load_registry(topics_file)
+    detached = recovery.detach("ghost")
+    assert detached["detached"] is True
+    assert "ghost" not in load_registry(topics_file)
+    restored_detach = recovery.restore_recovery_move(
+        detached["recovery_move"]["move_id"]
+    )
+    assert restored_detach["restored_registry_entry"] is True
+    assert "ghost" in load_registry(topics_file)
+
+    topics_file.write_text("not: [valid", encoding="utf-8")
+    assert recovery.inspect()["registry_error"]
+    rebuilt = recovery.rebuild_registry()
+    assert rebuilt["registered"] == ["orphan_data"]
+    assert load_registry(topics_file)["orphan_data"]["title"] == "Orphan Data"
+
+
+def test_project_rename_duplicate_archive_and_unarchive(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    topics_file = tmp_path / "topics.yaml"
+    data_dir = tmp_path / "data"
+    output_dir = tmp_path / "output"
+    init_topic(
+        "daily_demo",
+        title="Daily Demo",
+        data_dir=data_dir,
+        topics_file=topics_file,
+    )
+    (output_dir / "daily_demo").mkdir(parents=True)
+    (output_dir / "daily_demo" / "revision.txt").write_text(
+        "revision",
+        encoding="utf-8",
+    )
+    projects = ProjectService(
+        data_dir=data_dir,
+        output_dir=output_dir,
+        exports_dir=tmp_path / "exports",
+        topics_file=topics_file,
+    )
+    renamed = projects.rename_project("daily_demo", title="Renamed Daily Demo")
+    assert renamed["title"] == "Renamed Daily Demo"
+    duplicated = projects.duplicate_project(
+        "daily_demo",
+        new_topic_id="daily_demo_copy",
+        title="Daily Demo Copy",
+    )
+    assert duplicated["topic_id"] == "daily_demo_copy"
+    assert not (output_dir / "daily_demo_copy").exists()
+    assert yaml_topic_id(data_dir / "daily_demo_copy" / "topic.yaml") == (
+        "daily_demo_copy"
+    )
+
+    recovery = RecoveryService(settings, topics_file=topics_file)
+    archived = recovery.archive("daily_demo_copy")
+    assert archived["reversible_action"] == "unarchive"
+    assert load_registry(topics_file)["daily_demo_copy"]["status"] == "archived"
+    recovery.unarchive("daily_demo_copy")
+    assert load_registry(topics_file)["daily_demo_copy"]["status"] == "draft"
+    deleted = recovery.delete_safely(
+        "daily_demo_copy",
+        confirmation="daily_demo_copy",
+    )
+    assert not (data_dir / "daily_demo_copy").exists()
+    assert "daily_demo_copy" not in load_registry(topics_file)
+    move_manifest_path = recovery._move_manifest_path(deleted["move_id"])
+    move_manifest = json.loads(move_manifest_path.read_text(encoding="utf-8"))
+    original_stored_path = move_manifest["paths"][0]["stored_path"]
+    move_manifest["paths"][0]["stored_path"] = str(tmp_path / "outside")
+    move_manifest_path.write_text(
+        json.dumps(move_manifest),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValidationError, match="escapes the recovery root"):
+        recovery.restore_recovery_move(deleted["move_id"])
+    move_manifest["paths"][0]["stored_path"] = original_stored_path
+    move_manifest_path.write_text(
+        json.dumps(move_manifest),
+        encoding="utf-8",
+    )
+    restored = recovery.restore_recovery_move(deleted["move_id"])
+    assert restored["restored_registry_entry"] is True
+    assert (data_dir / "daily_demo_copy").is_dir()
+    assert "daily_demo_copy" in load_registry(topics_file)
+
+
+def test_windows_launcher_and_frontend_recovery_contracts() -> None:
+    setup = Path("setup_toyougen.ps1").read_text(encoding="utf-8")
+    start = Path("start_toyougen.ps1").read_text(encoding="utf-8")
+    stop = Path("stop_toyougen.ps1").read_text(encoding="utf-8")
+    doctor = Path("doctor_toyougen.ps1").read_text(encoding="utf-8")
+    index = Path("ui/frontend/index.html").read_text(encoding="utf-8")
+    app = Path("ui/frontend/app.js").read_text(encoding="utf-8")
+    views = Path("ui/frontend/views.js").read_text(encoding="utf-8")
+
+    assert "-m venv" in setup
+    assert "requirements.txt" in setup
+    assert "server.json" in start
+    assert "TcpListener" in start
+    assert "/api/operator/health" in start
+    assert "Start-Process" in start
+    assert "-WindowStyle Hidden" in start
+    assert "already running" in start
+    assert "/api/operator/shutdown" in stop
+    assert "ui.operator_cli doctor" in doctor
+    assert "recovery-dialog" in index
+    assert "scheduleAutosave()" in app
+    assert "localStorage.setItem" in app
+    assert "attempt <= 3" in app
+    assert 'error.status === 409' in app
+    assert 'button.setAttribute("aria-busy", "true")' in app
+    assert '"archive-issue"' in app
+    assert "renderDoctor" in views
+    assert "renderBackups" in views
+    assert "renderAppSettings" in views
+
+
+def yaml_topic_id(path: Path) -> str:
+    import yaml
+
+    return str(yaml.safe_load(path.read_text(encoding="utf-8"))["id"])

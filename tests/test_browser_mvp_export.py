@@ -142,6 +142,71 @@ def test_browser_api_errors_are_structured(browser_runtime: dict) -> None:
     assert size_error["error"]["code"] == "PAYLOAD_TOO_LARGE"
 
 
+def test_operator_api_settings_backup_and_recovery_are_local(
+    browser_runtime: dict,
+) -> None:
+    base_url = browser_runtime["base_url"]
+    status, health = _http_json(base_url, "GET", "/api/operator/health")
+    assert status == 200
+    assert health["status"] == "READY"
+
+    status, initial = _http_json(base_url, "GET", "/api/operator/settings")
+    assert status == 200
+    assert initial["initialized"] is False
+    assert Path(initial["resolved_paths"]["data_dir"]) == (
+        browser_runtime["data_dir"]
+    )
+
+    status, saved = _http_json(
+        base_url,
+        "PUT",
+        "/api/operator/settings",
+        {
+            "application_port": 8877,
+            "secrets": {"text_api_key": "operator-secret"},
+        },
+    )
+    assert status == 200
+    assert saved["secret_status"]["text_api_key"] is True
+    assert "operator-secret" not in json.dumps(saved)
+
+    status, _ = _create_project(base_url)
+    assert status == 201
+    status, backup = _http_json(
+        base_url,
+        "POST",
+        "/api/operator/backups",
+        {"scope": "project", "topic_id": TOPIC_ID},
+    )
+    assert status == 201
+    assert backup["checksum_verified"] is True
+
+    status, moved = _http_json(
+        base_url,
+        "POST",
+        "/api/operator/recovery/action",
+        {
+            "action": "delete_safely",
+            "topic_id": TOPIC_ID,
+            "confirmation": TOPIC_ID,
+        },
+    )
+    assert status == 200
+    status, restored = _http_json(
+        base_url,
+        "POST",
+        f"/api/operator/recovery/moves/{moved['move_id']}/restore",
+        {},
+    )
+    assert status == 200
+    assert restored["restored_registry_entry"] is True
+    status, projects = _http_json(base_url, "GET", "/api/projects")
+    assert status == 200
+    assert [project["topic_id"] for project in projects["projects"]] == [
+        TOPIC_ID
+    ]
+
+
 def test_project_context_prompt_conflicts_and_safe_asset_import(
     browser_runtime: dict,
 ) -> None:
