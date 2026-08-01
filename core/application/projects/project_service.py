@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import shutil
+from copy import deepcopy
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,7 +14,10 @@ from core.application.config.generation_config_loader import (
     load_generation_config,
 )
 from core.domain.config.generation_config import GenerationConfig
-from core.domain.config.url_validation import endpoint_hostname
+from core.domain.config.url_validation import (
+    endpoint_hostname,
+    is_loopback_hostname,
+)
 from core.application.topic.topic_initializer import init_topic
 from core.application.topic.validation import (
     resolve_topic_path,
@@ -160,7 +164,9 @@ class ProjectService:
         return self.get_context(topic_id)
 
     def provider_settings(self, topic_id: str) -> dict[str, Any]:
-        config = load_generation_config(self._topic_path(topic_id))
+        config, privacy_migration_required = self._provider_config_for_settings(
+            topic_id
+        )
         generation = config.script.generation
         return {
             "topic_id": topic_id,
@@ -168,13 +174,24 @@ class ProjectService:
             "style": config.script.style,
             "tone": config.script.tone,
             "target_duration_sec": config.script.target_duration_sec,
-            "provider": generation.provider,
+            "provider": (
+                "local_http"
+                if privacy_migration_required
+                else generation.provider
+            ),
             "model": generation.model,
             "endpoint": generation.endpoint,
             "timeout_sec": generation.timeout_sec,
             "temperature": generation.temperature,
-            "remote_consent_host": generation.remote_consent_host,
-            "remote_consent": bool(generation.remote_consent_host),
+            "remote_consent_host": (
+                "" if privacy_migration_required else generation.remote_consent_host
+            ),
+            "remote_consent": (
+                False
+                if privacy_migration_required
+                else bool(generation.remote_consent_host)
+            ),
+            "privacy_migration_required": privacy_migration_required,
             "scene_mode": config.script.scene_mode,
             "fixed_scene_count": config.script.fixed_scene_count,
             "max_scenes": config.script.max_scenes,
@@ -184,6 +201,39 @@ class ProjectService:
             "mock_available": True,
             "secrets_exposed": False,
         }
+
+    def _provider_config_for_settings(
+        self,
+        topic_id: str,
+    ) -> tuple[GenerationConfig, bool]:
+        topic_path = self._topic_path(topic_id)
+        try:
+            return load_generation_config(topic_path), False
+        except ValidationError as original:
+            config_path = topic_path / "config.yaml"
+            try:
+                raw = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+            except (OSError, UnicodeError, yaml.YAMLError):
+                raise original
+            if not isinstance(raw, dict):
+                raise original
+            candidate = deepcopy(raw)
+            generation = candidate.get("script", {}).get("generation", {})
+            if not isinstance(generation, dict):
+                raise original
+            provider = generation.get("provider")
+            endpoint = generation.get("endpoint")
+            if provider != "local_http" or not isinstance(endpoint, str):
+                raise original
+            hostname = endpoint_hostname(endpoint, "endpoint")
+            if is_loopback_hostname(hostname):
+                raise original
+            generation["provider"] = "remote_http"
+            generation["remote_consent_host"] = hostname
+            try:
+                return GenerationConfig.from_dict(candidate), True
+            except ValueError:
+                raise original
 
     def update_provider_settings(
         self,

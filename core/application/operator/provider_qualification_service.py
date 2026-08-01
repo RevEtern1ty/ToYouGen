@@ -187,6 +187,8 @@ class ProviderQualificationService:
                 provider == "mock"
                 or (
                     provider == "local_http"
+                    and settings.get("provider_privacy", {}).get("scope")
+                    != "BLOCKED_LEGACY_REMOTE"
                     and bool(values["text_endpoint"] and values["text_model"])
                 )
                 or (

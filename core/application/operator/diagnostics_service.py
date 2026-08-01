@@ -125,8 +125,12 @@ class DiagnosticsService:
                 "Install FFmpeg or set its executable path in Settings.",
             )
         )
-        text_ready = values["text_provider"] == "mock" or bool(
+        privacy = snapshot.get("provider_privacy", {})
+        privacy_blocked = privacy.get("scope") == "BLOCKED_LEGACY_REMOTE"
+        text_ready = not privacy_blocked and (
+            values["text_provider"] == "mock" or bool(
             values["text_model"] and values["text_endpoint"]
+            )
         )
         checks.append(
             _check(
@@ -138,7 +142,12 @@ class DiagnosticsService:
                     if values["text_provider"] == "mock"
                     else f"{values['text_provider']} / {values['text_model']}"
                 ),
-                "Configure provider, endpoint, model, and secret in Settings.",
+                (
+                    "Choose remote_http and confirm the displayed hostname; "
+                    "legacy non-loopback local_http is blocked."
+                    if privacy_blocked
+                    else "Configure provider, endpoint, model, and secret in Settings."
+                ),
             )
         )
         tts_ready = values["tts_provider"] != "not_configured"

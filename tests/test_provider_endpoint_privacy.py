@@ -3,10 +3,14 @@ from __future__ import annotations
 import json
 import socket
 import urllib.request
+from pathlib import Path
 
 import pytest
+import yaml
 
 from core.application.operator import OperatorSettingsService
+from core.application.projects import ProjectService
+from core.application.topic.topic_initializer import init_topic
 from core.domain.config.generation_config import GenerationConfig
 from core.infrastructure.network import (
     EndpointScope,
@@ -241,6 +245,7 @@ def test_operator_remote_consent_is_bound_to_hostname(tmp_path) -> None:
         "remote_consent_recorded": True,
         "proxies_allowed": False,
         "redirect_host_changes_allowed": False,
+        "migration_required": False,
     }
     assert saved["pricing"]["text"]["status"] == "UNKNOWN"
     assert saved["pricing"]["text"]["amount_usd"] is None
@@ -249,3 +254,83 @@ def test_operator_remote_consent_is_bound_to_hostname(tmp_path) -> None:
         settings.update_settings(
             {"text_endpoint": "https://other.example/generate"}
         )
+
+
+def test_legacy_remote_local_http_is_readable_but_blocked_for_migration(
+    tmp_path: Path,
+) -> None:
+    settings_path = tmp_path / "settings.json"
+    settings_path.write_text(
+        json.dumps(
+            {
+                "text_provider": "local_http",
+                "text_endpoint": "https://legacy.example/generate",
+            }
+        ),
+        encoding="utf-8",
+    )
+    settings = OperatorSettingsService(
+        base_dir=tmp_path,
+        settings_path=settings_path,
+        secrets_path=tmp_path / "secrets.json",
+    )
+
+    snapshot = settings.get_settings()
+
+    assert snapshot["provider_privacy"]["scope"] == "BLOCKED_LEGACY_REMOTE"
+    assert snapshot["provider_privacy"]["migration_required"] is True
+    assert snapshot["settings"]["text_provider"] == "local_http"
+
+
+def test_project_legacy_remote_settings_can_be_explicitly_migrated(
+    tmp_path: Path,
+) -> None:
+    data_dir = tmp_path / "data"
+    topics_file = tmp_path / "topics.yaml"
+    topic_dir = init_topic(
+        "legacy_remote",
+        title="Legacy Remote",
+        data_dir=data_dir,
+        topics_file=topics_file,
+    )
+    raw = yaml.safe_load((topic_dir / "config.yaml").read_text(encoding="utf-8"))
+    raw["script"]["generation"].update(
+        {
+            "provider": "local_http",
+            "endpoint": "https://legacy.example/generate",
+            "model": "legacy-model",
+        }
+    )
+    (topic_dir / "config.yaml").write_text(
+        yaml.safe_dump(raw, sort_keys=False),
+        encoding="utf-8",
+    )
+    projects = ProjectService(
+        data_dir=data_dir,
+        output_dir=tmp_path / "output",
+        exports_dir=tmp_path / "exports",
+        topics_file=topics_file,
+    )
+
+    blocked = projects.provider_settings("legacy_remote")
+    assert blocked["provider"] == "local_http"
+    assert blocked["privacy_migration_required"] is True
+    assert blocked["remote_consent"] is False
+
+    migrated = projects.update_provider_settings(
+        "legacy_remote",
+        language=blocked["language"],
+        style=blocked["style"],
+        tone=blocked["tone"],
+        target_duration_sec=blocked["target_duration_sec"],
+        provider="remote_http",
+        model=blocked["model"],
+        endpoint=blocked["endpoint"],
+        timeout_sec=int(blocked["timeout_sec"]),
+        temperature=float(blocked["temperature"]),
+        retry_count=blocked["retry_count"],
+        remote_consent=True,
+    )
+    assert migrated["provider"] == "remote_http"
+    assert migrated["remote_consent_host"] == "legacy.example"
+    assert migrated["privacy_migration_required"] is False

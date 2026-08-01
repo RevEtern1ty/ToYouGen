@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from core.domain.config.url_validation import (
     endpoint_hostname,
+    is_loopback_hostname,
     require_loopback_endpoint,
     require_remote_consent,
     require_remote_https_endpoint,
@@ -107,7 +108,7 @@ class OperatorSettingsService:
             )
         merged = deepcopy(self.default_settings)
         merged.update(stored)
-        validated = self._validate(merged)
+        validated = self._validate(merged, allow_legacy_remote=True)
         return {
             "initialized": initialized,
             "settings": validated,
@@ -220,7 +221,12 @@ class OperatorSettingsService:
             values["data_dir"], "data_dir"
         ) / "topics.yaml"
 
-    def _validate(self, values: dict[str, Any]) -> dict[str, Any]:
+    def _validate(
+        self,
+        values: dict[str, Any],
+        *,
+        allow_legacy_remote: bool = False,
+    ) -> dict[str, Any]:
         result = dict(values)
         for field in (
             "data_dir",
@@ -251,7 +257,11 @@ class OperatorSettingsService:
                     "text_endpoint",
                 )
             except ValueError as exc:
-                raise ValidationError(str(exc)) from exc
+                legacy_remote = not is_loopback_hostname(
+                    endpoint_hostname(result["text_endpoint"], "text_endpoint")
+                )
+                if not (allow_legacy_remote and legacy_remote):
+                    raise ValidationError(str(exc)) from exc
         if provider in {"remote_http", "openai"}:
             try:
                 result["text_endpoint"] = require_remote_https_endpoint(
@@ -427,21 +437,27 @@ def _provider_privacy(values: dict[str, Any]) -> dict[str, Any]:
     endpoint = values["text_endpoint"]
     hostname = endpoint_hostname(endpoint, "text_endpoint")
     remote = provider in {"remote_http", "openai"}
+    legacy_remote = provider == "local_http" and not is_loopback_hostname(
+        hostname
+    )
     return {
         "scope": (
             "OFFLINE"
             if provider == "mock"
+            else "BLOCKED_LEGACY_REMOTE"
+            if legacy_remote
             else "REMOTE_HTTP"
             if remote
             else "LOCAL_HTTP"
         ),
         "hostname": hostname,
-        "remote_consent_required": remote,
+        "remote_consent_required": remote or legacy_remote,
         "remote_consent_recorded": (
             remote and values.get("text_remote_consent_host") == hostname
         ),
         "proxies_allowed": False,
         "redirect_host_changes_allowed": False,
+        "migration_required": legacy_remote,
     }
 
 

@@ -964,6 +964,7 @@ export function renderSettings(settings) {
       ${viewHeader("Project Settings", "Validated configuration for this project", `
         <button class="primary" type="button" data-action="save-project-settings">Save settings</button>
       `)}
+      ${settings.privacy_migration_required ? '<div class="error-banner"><strong>Legacy remote endpoint is blocked.</strong> Change Text provider to remote_http, review the hostname, check consent, and save before generation.</div>' : ""}
       <div class="settings-section field-grid three">
         <label>Language
           <input id="project-setting-language" data-dirty="true" value="${escapeHtml(settings.language)}">
@@ -1688,6 +1689,7 @@ export function renderAppSettings(snapshot, qualification = null) {
       ${viewHeader("Application Settings", "Local defaults; secrets remain redacted", `
         <button class="primary" type="button" data-action="save-app-settings">Save settings</button>
       `)}
+      ${privacy.migration_required ? '<div class="error-banner"><strong>Legacy remote endpoint is blocked.</strong> Change Provider to remote_http, review the hostname, check consent, and save before generation.</div>' : ""}
       <div class="settings-section">
         <h2>Runtime directories</h2>
         <div class="field-grid">
