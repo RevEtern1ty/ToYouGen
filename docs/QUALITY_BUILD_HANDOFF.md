@@ -6,28 +6,31 @@ Audited starting revision: `0a17345152a993a4042013fe0c637e9f62ce961a`
 
 ## Current Phase
 
-Phase 2 - Reliability is complete. The implementation commits are:
+Phase 3 - Canonical pipeline is complete. The implementation commits are:
 
-1. `f11bbb7` - native Windows long-path publication, compact quality-report
-   storage with legacy reads, classified retention, streaming upload ingest,
-   free-space preflight, and isolated backup rehearsal.
-2. `e87ab17` - shared resource-bounded scheduler, workspace backpressure and
-   state, unified FFmpeg/ffprobe discovery, Doctor integration, and reliability
-   regression coverage.
-3. `c80b5c6` - render-plan and export enforcement of
-   `video.max_duration_sec`.
+1. `7ad79c3` - schema-versioned production commands shared by CLI/HTTP,
+   production handler extraction, canonical snapshot route, and immutable
+   effective project/render specs in jobs, plans, manifests, and UI responses.
+2. `d1dd756` - explicit legacy mock-media and Tk deprecation notices with a
+   not-before 2026-12-01 / 1.2.0 removal window.
+3. `99c0407` - separate removal of three candidates proven unused by static and
+   dynamic inspection, with retained registry/compatibility candidates tested.
 
-The next required work is Phase 3 - Canonical pipeline:
+The next required work is Phase 4 - UX truth:
 
-1. IMP-003: make the browser application graph canonical and make CLI/API thin
-   adapters over the same versioned application commands.
-2. IMP-024: verify Tk dynamic use and browser parity, then add an evidence-based
-   deprecation path without speculative removal.
-3. IMP-025: classify every dead-code/stub candidate after static and dynamic
-   inspection; remove only candidates with a tested replacement.
+1. IMP-005: derive every stage state from a versioned backend workflow state
+   machine; remove false generated/approved frontend derivation.
+2. IMP-010: make the browser usable at 390x844 and enforce 44x44 primary targets,
+   keyboard flow, focus visibility, accessible names, and non-color status.
+3. IMP-016: replace one-second idle/hidden polling with visibility-aware
+   backoff or a simpler event mechanism.
+4. IMP-021: guide uninitialized and migration-required first run safely.
+5. IMP-023: replace 15 flat technical tabs with seven progressive workflow
+   stages while preserving advanced access and compatibility mapping.
 
-Do not start Phase 4 until CLI/API deterministic fixture equivalence, legacy
-compatibility behavior, browser parity, and the complete offline suite pass.
+Do not start Phase 5 until empty/partial/stale/error state fixtures, responsive
+viewport checks, keyboard/accessibility checks, polling budgets, first-run
+migration flows, and the complete offline suite pass.
 
 ## Baseline Evidence
 
@@ -81,6 +84,26 @@ compatibility behavior, browser parity, and the complete offline suite pass.
 - Reliability, migration, API, and operator contracts are documented in
   `docs/QUALITY_BUILD_RELIABILITY.md`.
 
+## Phase 3 Evidence
+
+- Implementation commits: `7ad79c3`, `d1dd756`, and `99c0407`.
+- CLI and HTTP deterministic production snapshots are identical.
+- CLI and HTTP export adapters preserve identical manifest data.
+- Generation jobs persist the effective project spec; render plans and manifests
+  persist validated project/render spec hashes; UI snapshots expose the same.
+- Canonical dependency tests prohibit imports from `core.pipeline` and Tk.
+- Production actions are extracted from `WorkspaceApi._execute` into a feature
+  handler and versioned command service.
+- Legacy mock-media and Tk surfaces remain compatible but print bounded,
+  actionable deprecation notices.
+- Three unused candidates were removed separately; dynamically registered and
+  compatibility candidates remain protected by tests.
+- Targeted canonical/impacted suite: `107 passed`.
+- Full offline suite: `635 passed, 3 skipped` in 38.85 seconds.
+- No paid provider request was sent.
+- Architecture, migration, deprecation, and dynamic-use evidence are documented
+  in `docs/CANONICAL_PRODUCTION_PIPELINE.md`.
+
 Full commands, environment data, storage measurements, and browser measurements are in `docs/QUALITY_BUILD_BASELINE.md`. The issue contract is in `docs/QUALITY_BUILD_ISSUE_MATRIX.md`.
 
 ## Repository State Contract
@@ -96,10 +119,11 @@ Full commands, environment data, storage measurements, and browser measurements 
 
 ## Continuation Prompt
 
-Continue autonomously from Phase 3 using the imported audit and issue matrix.
-First inventory every production entry point and build one deterministic fixture
-that can run through CLI and API over the same application commands. Preserve
-legacy names with explicit deprecation behavior. Inspect Tk and zero-static-use
-candidates dynamically before classifying or removing anything. Commit adapters,
-compatibility/deprecation work, and proven removals separately; run phase-specific
-equivalence tests and the complete offline suite before continuing to Phase 4.
+Continue autonomously from Phase 4 using the imported audit and issue matrix.
+Start with a backend stage-state contract derived from artifacts, approvals,
+freshness, blockers, active jobs, and failures, then make the frontend render it
+without inventing state. Introduce the seven-stage compatibility map before
+changing navigation. Add visibility-aware polling, guided first-run migration,
+responsive 390/768/1280/1920 checks, keyboard/accessibility contracts, and
+browser screenshots. Preserve advanced routes and do not claim human usability
+evidence without real participants. Run the complete offline suite before Phase 5.

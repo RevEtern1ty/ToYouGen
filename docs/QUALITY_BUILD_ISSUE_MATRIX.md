@@ -20,7 +20,7 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 |---|---|---:|---|---|---|
 | IMP-001 | P0 | 1 | Fabricated Russian claim can be `supported` from year/name overlap | CLOSED | `e69afa1` |
 | IMP-002 | P0 | 1 | Export does not require a fresh content-quality report | CLOSED | `4af594a` |
-| IMP-003 | P1 | 3 | Legacy media path is mock-only; browser media path is real | OPEN | - |
+| IMP-003 | P1 | 3 | Legacy media path is mock-only; browser media path is real | CLOSED | `7ad79c3`, `d1dd756` |
 | IMP-004 | P1 | 2 | 3 failures under calibrated 83-character test root | CLOSED | `f11bbb7` |
 | IMP-005 | P1 | 4 | Empty project displays false generated/approved states | OPEN | - |
 | IMP-006 | P1 | 2 | No complete retention policy; output exceeds 1.46 GB | CLOSED | `f11bbb7`, `e87ab17` |
@@ -41,8 +41,8 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 | IMP-021 | P2 | 4 | Uninitialized direct UI run shows migration-required state | OPEN | - |
 | IMP-022 | P2 | 5 | Provider prices are hard-coded without effective dates | OPEN | - |
 | IMP-023 | P2 | 4 | Workspace exposes 15 flat technical tabs | OPEN | - |
-| IMP-024 | P3 | 3 | Tk and browser UI layers duplicate builders and runners | OPEN | - |
-| IMP-025 | P3 | 3 | Zero-static-import stubs and duplicate helpers need dynamic-use review | OPEN | - |
+| IMP-024 | P3 | 3 | Tk and browser UI layers duplicate builders and runners | CLOSED | `d1dd756` |
+| IMP-025 | P3 | 3 | Zero-static-import stubs and duplicate helpers need dynamic-use review | CLOSED | `99c0407` |
 
 ## Detailed Issue Records
 
@@ -87,7 +87,14 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** old CLI names receive deprecation messages and documented replacements before removal.
 - **Tests:** identical deterministic fixture through CLI/API, readiness/blocker/effective-spec equivalence, export manifest equivalence.
 - **Documentation:** canonical pipeline architecture and CLI migration guide.
-- **Status / commit:** OPEN / `-`.
+- **Status / commit:** CLOSED / `7ad79c3`, `d1dd756`.
+- **Closing evidence:** schema-versioned production commands now drive CLI and
+  HTTP generation, quality, render, and export adapters. The production snapshot
+  exposes the canonical graph plus effective project/render specs. Generation
+  jobs, render plans, manifests, and UI responses persist the same immutable
+  spec hashes. Deterministic CLI/HTTP fixtures produce identical state and
+  export-manifest data. Legacy mock `video/all` emits a bounded deprecation
+  notice instead of representing real media qualification.
 - **Remaining limitation:** compatibility wrappers may remain until the announced removal release.
 
 ### IMP-004 - Windows path strategy
@@ -369,7 +376,12 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** legacy users receive a documented browser replacement and transition window.
 - **Tests:** browser parity and deprecation output.
 - **Documentation:** deprecation and migration note.
-- **Status / commit:** OPEN / `-`.
+- **Status / commit:** CLOSED / `d1dd756`.
+- **Closing evidence:** the Tk graph was verified as reachable only through its
+  own legacy entry point and tests. It remains functional, prints a migration
+  notice, and has a not-before 2026-12-01 / 1.2.0 removal window. Daily browser
+  replacements and advanced CLI fallbacks are mapped; no supported capability
+  is accessible only through Tk.
 - **Remaining limitation:** legacy compatibility may remain until the removal release.
 
 ### IMP-025 - Dead code and stubs
@@ -381,7 +393,12 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** removals require a replacement and separate commit; dynamic contracts remain protected.
 - **Tests:** import/registry/entry-point and replacement regressions.
 - **Documentation:** architecture inventory and deprecation record.
-- **Status / commit:** OPEN / `-`.
+- **Status / commit:** CLOSED / `99c0407`.
+- **Closing evidence:** static imports, registries, scripts, entry points, tests,
+  and browser/Tk graphs were audited. The no-op OpenAI client, unused progress
+  tracker, and unused topic reader were removed in a separate commit. Registry
+  media adapters, the compatibility topics reader, Tk graph, and active exception
+  types were explicitly retained and protected by regression tests.
 - **Remaining limitation:** zero static imports alone never authorize removal.
 
 ## Phase Closure Summary
@@ -391,7 +408,7 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 | 0 - Baseline | All initialized | COMPLETE | `00d3b27` |
 | 1 - Accuracy | IMP-001, IMP-002, IMP-018 | COMPLETE | `e69afa1`, `4af594a`, documentation gate commit |
 | 2 - Reliability | IMP-004, IMP-006, IMP-007, IMP-008, IMP-013, IMP-014 | COMPLETE | `f11bbb7`, `e87ab17`, `c80b5c6`, documentation gate commit |
-| 3 - Canonical pipeline | IMP-003, IMP-024, IMP-025 | NOT STARTED | - |
+| 3 - Canonical pipeline | IMP-003, IMP-024, IMP-025 | COMPLETE | `7ad79c3`, `d1dd756`, `99c0407`, documentation gate commit |
 | 4 - UX truth | IMP-005, IMP-010, IMP-016, IMP-021, IMP-023 | NOT STARTED | - |
 | 5 - Providers | IMP-009, IMP-011, IMP-012, IMP-022 | NOT STARTED | - |
 | 6 - Quality and scale | IMP-015, IMP-017 | NOT STARTED | - |

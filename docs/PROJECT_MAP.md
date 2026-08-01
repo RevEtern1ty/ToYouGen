@@ -33,9 +33,10 @@ ToYouGen/
 core services and application operations, translates pipeline success into exit
 codes, and prints logs through `core.infrastructure.logging.logger.log`.
 
-The CLI is also the integration contract for both UI surfaces. The Tk and
-browser backends build `python -m cli.main ...` subprocess commands instead of
-importing pipeline functions directly.
+The browser application graph is the production contract. Production CLI and
+HTTP adapters share schema-versioned commands from `core/application/production`.
+The older pipeline CLI and Tk command builders remain compatibility surfaces
+with an announced removal window for mock-only media and Tk.
 
 ### `core/pipeline/`
 
@@ -488,24 +489,20 @@ rather than counting non-empty lines in `script.txt`.
 
 ### UI Integration
 
-Both UI surfaces use the CLI as their execution backend:
+`ui/backend/workspace_api.py` serves typed project and operator services.
+`ui/backend/production_handler.py` translates generation, quality, render, and
+export actions into the same `ProductionCommandService` used by the production
+CLI. The browser never imports `core.pipeline` or the Tk packages.
 
-- `ui/core/` builds commands for the Tk desktop views.
-- `ui/backend/` serves the browser frontend and runs validated CLI subprocesses.
-
-Supported products and artifact-producing steps come from the pipeline registry.
-The browser reads them from `/api/contract`, so it does not keep a separate step
-list in JavaScript.
-
-The UI surfaces intentionally use mock and dry-run paths for generation runs and
-do not enable real production API calls.
+`ui/core`, `ui/views`, and `ui/widgets` form the deprecated Tk graph. They keep
+building CLI subprocess commands only for compatibility. `/api/command` and
+`/api/run` are also compatibility endpoints and are not called by the current
+frontend. See `docs/CANONICAL_PRODUCTION_PIPELINE.md`.
 
 ### Real Generation Adapters
 
 Real generation is intentionally bounded:
 
-- `core/infrastructure/external/openai_client.py` currently joins facts into
-  text locally.
 - Structured text supports deterministic mock and configured local HTTP
   providers, with prompts and raw responses persisted for diagnostics.
   The canonical provider API lives under
@@ -514,8 +511,9 @@ Real generation is intentionally bounded:
 - A loopback integration test exercises the complete `REAL` text pipeline over
   actual HTTP and verifies provider envelopes. This proves the adapter contract,
   not external endpoint availability or generated-content quality.
-- TTS, image, video, and shorts real modes raise `GenerationError` before
-  writing incomplete artifacts.
+- The legacy pipeline TTS, image, video, and shorts real modes raise
+  `GenerationError` before writing incomplete artifacts. The production browser
+  uses the separate Audio, Visuals, and Render application services.
 - PDF generation is local through `fpdf2`; mock PDF generation does not invoke
   the real renderer.
 

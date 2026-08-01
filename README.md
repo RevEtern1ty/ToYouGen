@@ -1,7 +1,8 @@
 # ToYouGen
 
-ToYouGen is a CLI-based content generation pipeline written in Python.  
-It is designed as a modular, observable, and extensible system for generating multimedia content from structured topics.
+ToYouGen is a local-first content production workspace written in Python.
+Its canonical production graph is shared by the browser workspace and supported
+CLI adapters, with versioned artifacts from research through final delivery.
 
 The project is intentionally built **as a real engineering system**, not a demo script.
 
@@ -51,16 +52,16 @@ This project is developed with **three clear purposes**:
 
  **The project is under active development**
 
-- Core pipeline is implemented and stable
+- The canonical browser/application production graph is implemented and stable
 - Mock execution mode is fully supported
 - Production text generation supports local HTTP and OpenAI Responses providers
-- Architecture is intentionally prepared for future extensions
+- Legacy mock media and Tk surfaces are deprecated with an explicit migration window
 
 ---
 
 ## Key Features
 
-- CLI-based execution
+- Browser workspace with supported CLI production adapters
 - Topic-based pipeline processing
 - Deterministic pipeline order
 - Modular production steps
@@ -93,7 +94,7 @@ Each pipeline step:
 - Accepts a common input signature
 - Returns structured artifacts
 - Reports execution metadata
-- Сan succeed or fail independently
+- Can succeed or fail independently
 
 The pipeline itself:
 - Controls execution order
@@ -339,8 +340,9 @@ On Windows, verify the project virtual environment before running the CLI or UI:
 
 ## Browser Workspace
 
-The local browser workspace covers the full first-video editorial flow while
-preserving the existing CLI and versioned artifact storage:
+The local browser workspace is the canonical production surface for the full
+first-video editorial flow. Supported CLI commands use the same application
+services and versioned artifact storage:
 
 ```powershell
 .\.venv\Scripts\python.exe -m ui.app --host 127.0.0.1 --port 8765
@@ -362,13 +364,32 @@ the operator workflow, API groups, asset validation, readiness rules, package
 layout, and current limitations.
 See [Local Video Rendering](docs/VIDEO_RENDERING.md) for FFmpeg setup, render
 profiles, subtitles, job recovery, validation, and final-video export.
+See [Canonical Production Pipeline](docs/CANONICAL_PRODUCTION_PIPELINE.md) for
+the command schema, effective-spec contract, dependency rules, and legacy
+migration dates.
 
 ---
 
 ## CLI Usage
 
-The project is operated via a command-line interface (CLI).
-All commands are executed from the project root inside the virtual environment.
+The CLI is a supported adapter for automation and inspection. The browser is the
+canonical daily production surface. All commands are executed from the project
+root inside the virtual environment.
+
+### Canonical Production Commands
+
+These commands call the same application services used by typed local HTTP
+routes:
+
+```bash
+python -m cli.main production inspect demo_topic
+python -m cli.main production readiness demo_topic
+python -m cli.main production render-plan demo_topic --request-json '{}'
+python -m cli.main production export demo_topic --export-id export_001
+```
+
+The legacy `core.pipeline --product video/all` mock-media path and Tk UI are
+deprecated. Their earliest removal is version `1.2.0`, not before 2026-12-01.
 
 ### Initialize a Topic
 
