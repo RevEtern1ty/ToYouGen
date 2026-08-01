@@ -83,9 +83,17 @@ class _Exports:
 def _service(tmp_path: Path) -> ProductionCommandService:
     return ProductionCommandService(
         workspace=_Workspace(tmp_path),
-        jobs=SimpleNamespace(),
+        jobs=SimpleNamespace(
+            job_service=SimpleNamespace(list_jobs=lambda **_kwargs: []),
+        ),
         rendering=_Rendering(),
         exports=_Exports(),
+        sources=SimpleNamespace(
+            list_sources=lambda topic_id: {
+                "topic_id": topic_id,
+                "sources": [],
+            }
+        ),
     )
 
 
@@ -143,6 +151,15 @@ def test_cli_and_http_use_the_same_snapshot_command(tmp_path: Path) -> None:
     assert json.loads(written[0]) == http_payload
     assert http_payload["application_graph"] == "browser_application_v1"
     assert http_payload["effective_project_spec"]["spec_sha256"]
+    assert [stage["key"] for stage in http_payload["workflow"]["stages"]] == [
+        "project",
+        "research",
+        "write",
+        "review",
+        "produce",
+        "render",
+        "deliver",
+    ]
 
 
 def test_cli_and_http_export_adapters_preserve_manifest(tmp_path: Path) -> None:

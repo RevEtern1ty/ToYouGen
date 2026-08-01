@@ -11,6 +11,8 @@ from core.application.config.effective_spec_service import (
     effective_project_spec,
 )
 from core.application.rendering import RenderWorkflowService
+from core.application.sources import SourceService
+from core.application.workflow import derive_workflow_snapshot
 from core.application.workspace import TopicWorkspaceService
 from core.application.workspace.artifact_editor import artifact_ref_from_api
 from exceptions.validation import ValidationError
@@ -109,6 +111,7 @@ class ProductionCommandService:
         jobs: GenerationJobApplication | None = None,
         rendering: RenderWorkflowService | None = None,
         exports: FirstVideoExportService | None = None,
+        sources: SourceService | None = None,
     ) -> None:
         self.workspace = workspace or TopicWorkspaceService()
         self.jobs = jobs or GenerationJobApplication(
@@ -123,6 +126,7 @@ class ProductionCommandService:
             output_dir=self.workspace.output_dir,
             workspace_service=self.workspace,
         )
+        self.sources = sources or SourceService(data_dir=self.workspace.data_dir)
 
     def execute(self, command: ProductionCommand) -> ProductionCommandResult:
         name = command.name
@@ -134,6 +138,24 @@ class ProductionCommandService:
                 topic,
                 data_dir=self.workspace.data_dir,
             )
+            workspace = self.workspace.get_workspace(topic).to_dict()
+            render = self.rendering.get_workspace(topic)
+            readiness = self.exports.readiness(topic)
+            exports = self.exports.list_exports(topic)
+            sources = self.sources.list_sources(topic)
+            jobs = [
+                job.to_dict()
+                for job in self.jobs.job_service.list_jobs(topic_id=topic)
+            ]
+            workflow = derive_workflow_snapshot(
+                topic,
+                workspace=workspace,
+                sources=sources,
+                jobs=jobs,
+                render=render,
+                export_readiness=readiness,
+                exports=exports,
+            )
             return self._result(
                 command,
                 {
@@ -144,9 +166,13 @@ class ProductionCommandService:
                         topic,
                         {},
                     ),
-                    "workspace": self.workspace.get_workspace(topic).to_dict(),
-                    "render": self.rendering.get_workspace(topic),
-                    "export_readiness": self.exports.readiness(topic),
+                    "workflow": workflow.to_dict(),
+                    "workspace": workspace,
+                    "sources": sources,
+                    "jobs": jobs,
+                    "render": render,
+                    "export_readiness": readiness,
+                    "exports": exports,
                 },
             )
         if name.startswith("generation."):
