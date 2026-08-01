@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from core.domain.artifacts.revision import ArtifactRef, ArtifactRevision
 from core.infrastructure.storage import artifact_paths
 from core.infrastructure.storage.atomic import atomic_write_json
 from core.infrastructure.storage.paths import OUTPUT_DIR, ensure_within_root
+from core.infrastructure.storage.path_policy import make_parents, native_path
 from core.production.content.text_generation.io import read_json
 from exceptions.validation import ValidationError
 
@@ -24,10 +26,10 @@ class RevisionStore:
         artifact_paths.validate_storage_id(revision.revision_id, "revision_id")
         self._validate_record_context(topic, revision.artifact_ref, revision.topic_id)
         revisions_root = self.revisions_root(topic, revision.artifact_ref)
-        revisions_root.mkdir(parents=True, exist_ok=True)
+        make_parents(revisions_root)
         revision_dir = revisions_root / revision.revision_id
         try:
-            revision_dir.mkdir()
+            os.mkdir(native_path(revision_dir))
         except FileExistsError as exc:
             raise FileExistsError(
                 f"Revision already exists: {revision.revision_id}"

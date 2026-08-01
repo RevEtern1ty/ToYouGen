@@ -13,9 +13,10 @@ from typing import Any, Iterable
 import yaml
 
 from core.application.operator.settings_service import OperatorSettingsService
-from core.application.topic.validation import validate_topic_id
+from core.application.topic.validation import validate_topic_id, validate_topic_input
 from core.infrastructure.storage.atomic import atomic_write_text
 from core.infrastructure.storage.paths import is_link_like
+from core.infrastructure.storage.path_policy import make_parents, replace_path
 from core.infrastructure.storage.topic_registry import (
     load_registry,
     save_registry,
@@ -283,6 +284,48 @@ class BackupService:
             "generated_state_reset": target_topic_id != source_topic_id,
         }
 
+    def rehearse_restore(self, backup_id: str) -> dict[str, Any]:
+        """Verify isolated extraction without changing projects or registry."""
+        inspection = self.inspect_backup(backup_id)
+        backup_path = self._backup_path(backup_id)
+        checked_projects: list[str] = []
+        with tempfile.TemporaryDirectory(
+            prefix="rehearse-",
+            dir=self._backup_root(),
+        ) as temporary:
+            staging = Path(temporary)
+            with zipfile.ZipFile(backup_path, "r") as archive:
+                for member in archive.infolist():
+                    if member.filename == "manifest.json":
+                        continue
+                    _validate_member(member)
+                    destination = staging.joinpath(
+                        *PurePosixPath(member.filename).parts
+                    )
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    with (
+                        archive.open(member, "r") as source,
+                        destination.open("xb") as target,
+                    ):
+                        shutil.copyfileobj(
+                            source,
+                            target,
+                            length=BACKUP_IO_CHUNK_BYTES,
+                        )
+            for project in inspection["projects"]:
+                topic_id = project["topic_id"]
+                data_root = staging / "projects" / topic_id / "data"
+                validate_topic_input(topic_id, data_root)
+                checked_projects.append(topic_id)
+        return {
+            "backup_id": backup_id,
+            "status": "PASSED",
+            "checksum_verified": True,
+            "projects": checked_projects,
+            "file_count": inspection["file_count"],
+            "runtime_modified": False,
+        }
+
     def _create_backup(
         self,
         topic_ids: list[str],
@@ -314,7 +357,7 @@ class BackupService:
             f"{uuid.uuid4().hex[:8]}{BACKUP_SUFFIX}"
         )
         root = self._backup_root()
-        root.mkdir(parents=True, exist_ok=True)
+        make_parents(root)
         final_path = self._backup_path(backup_id)
         temporary_path = final_path.with_suffix(final_path.suffix + ".tmp")
         records: list[dict[str, Any]] = []
@@ -362,7 +405,7 @@ class BackupService:
                     "manifest.json",
                     json.dumps(manifest, indent=2, sort_keys=True) + "\n",
                 )
-            temporary_path.replace(final_path)
+            replace_path(temporary_path, final_path)
         finally:
             if temporary_path.exists():
                 temporary_path.unlink()

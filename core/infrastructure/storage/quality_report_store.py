@@ -13,6 +13,7 @@ from core.domain.quality import (
 from core.infrastructure.storage import artifact_paths
 from core.infrastructure.storage.atomic import atomic_write_json
 from core.infrastructure.storage.paths import OUTPUT_DIR, ensure_within_root
+from core.infrastructure.storage.path_policy import ShortIdAllocator
 from core.production.content.text_generation.io import read_json
 from exceptions.validation import ValidationError
 
@@ -21,6 +22,20 @@ ReportKind = Literal["validation", "fact_check", "content_quality"]
 QualityReport = (
     ValidationReport | ArtifactFactCheckReport | ContentQualityReport
 )
+
+_SHORT_IDS = ShortIdAllocator()
+_ARTIFACT_CODES = {
+    "outline": "o",
+    "scene_plan": "p",
+    "scene": "s",
+    "scene_script": "x",
+    "final_script": "f",
+}
+_REPORT_CODES = {
+    "validation": "v",
+    "fact_check": "f",
+    "content_quality": "c",
+}
 
 
 class QualityReportStore:
@@ -113,25 +128,26 @@ class QualityReportStore:
         topic_id: str,
         artifact_ref: ArtifactRef,
     ) -> list[QualityReport]:
-        root = self._kind_root(
-            report_kind,
-            topic_id,
-            artifact_ref,
-        )
-        if not root.exists():
-            return []
+        roots = self._kind_roots(report_kind, topic_id, artifact_ref)
         reports: list[QualityReport] = []
-        for revision_dir in sorted(root.iterdir()):
-            if not revision_dir.is_dir():
+        seen: set[str] = set()
+        for root in roots:
+            if not root.exists():
                 continue
-            for path in sorted(revision_dir.glob("*.json")):
-                data = read_json(path)
-                if report_kind == "validation":
-                    reports.append(ValidationReport.from_dict(data))
-                elif report_kind == "fact_check":
-                    reports.append(ArtifactFactCheckReport.from_dict(data))
-                else:
-                    reports.append(ContentQualityReport.from_dict(data))
+            for revision_dir in sorted(root.iterdir()):
+                if not revision_dir.is_dir():
+                    continue
+                for path in sorted(revision_dir.glob("*.json")):
+                    data = read_json(path)
+                    if report_kind == "validation":
+                        report = ValidationReport.from_dict(data)
+                    elif report_kind == "fact_check":
+                        report = ArtifactFactCheckReport.from_dict(data)
+                    else:
+                        report = ContentQualityReport.from_dict(data)
+                    if report.report_id not in seen:
+                        reports.append(report)
+                        seen.add(report.report_id)
         return sorted(
             reports,
             key=lambda report: (report.created_at, report.report_id),
@@ -148,9 +164,45 @@ class QualityReportStore:
         artifact_paths.validate_storage_id(revision_id, "revision_id")
         artifact_paths.validate_storage_id(report_id, "report_id")
         return ensure_within_root(
-            self._kind_root(report_kind, topic_id, artifact_ref)
-            / revision_id
-            / f"{report_id}.json",
+            self._compact_kind_root(report_kind, topic_id, artifact_ref)
+            / _SHORT_IDS.allocate(revision_id, prefix="v")
+            / f"{_SHORT_IDS.allocate(report_id, prefix='r')}.json",
+            self.output_dir,
+        )
+
+    def _kind_roots(
+        self,
+        report_kind: ReportKind,
+        topic_id: str,
+        artifact_ref: ArtifactRef,
+    ) -> tuple[Path, ...]:
+        return (
+            self._compact_kind_root(report_kind, topic_id, artifact_ref),
+            self._kind_root(report_kind, topic_id, artifact_ref),
+        )
+
+    def _compact_kind_root(
+        self,
+        report_kind: ReportKind,
+        topic_id: str,
+        artifact_ref: ArtifactRef,
+    ) -> Path:
+        validate_topic_id(topic_id)
+        if report_kind not in _REPORT_CODES:
+            raise ValidationError("unsupported quality report kind")
+        kind_value = artifact_ref.kind.value
+        item = (
+            _SHORT_IDS.allocate(artifact_ref.item_id, prefix="i")
+            if artifact_ref.item_id is not None
+            else "_"
+        )
+        return ensure_within_root(
+            self.output_dir
+            / topic_id
+            / ".q"
+            / _ARTIFACT_CODES[kind_value]
+            / item
+            / _REPORT_CODES[report_kind],
             self.output_dir,
         )
 

@@ -20,6 +20,11 @@ from core.infrastructure.storage.atomic import (
     atomic_write_text,
 )
 from core.infrastructure.storage.paths import OUTPUT_DIR, ensure_within_root
+from core.infrastructure.storage.path_policy import (
+    make_parents,
+    native_path,
+    path_is_file,
+)
 from exceptions.validation import ValidationError
 
 
@@ -60,7 +65,7 @@ class RenderStore:
                 for path, content in payloads.items()
             }
         )
-        root.mkdir(parents=True, exist_ok=True)
+        make_parents(root)
 
     def save_job(self, job: RenderJob) -> None:
         current = self.load_job(job.topic, job.job_id)
@@ -100,13 +105,18 @@ class RenderStore:
         if not isinstance(value, str):
             raise ValidationError("render log entry must be a string")
         path = self._job_path(topic, job_id).parent / "log.txt"
-        existing = path.read_text(encoding="utf-8") if path.is_file() else ""
+        if path_is_file(path):
+            with open(native_path(path), "r", encoding="utf-8") as stream:
+                existing = stream.read()
+        else:
+            existing = ""
         atomic_write_text(path, existing + value.rstrip() + "\n")
 
     def read_log(self, topic: str, job_id: str) -> str:
         path = self._job_path(topic, job_id).parent / "log.txt"
         try:
-            return path.read_text(encoding="utf-8")
+            with open(native_path(path), "r", encoding="utf-8") as stream:
+                return stream.read()
         except (OSError, UnicodeError) as exc:
             raise ValidationError(f"render job log is unavailable: {exc}") from exc
 
@@ -158,8 +168,10 @@ class RenderStore:
             for value in (subtitle_revision.topic, manifest.topic)
         ):
             raise ValidationError("render result topics do not match")
-        video_bytes = Path(source_video_path).read_bytes()
-        subtitle_bytes = Path(source_subtitle_path).read_bytes()
+        with open(native_path(Path(source_video_path)), "rb") as stream:
+            video_bytes = stream.read()
+        with open(native_path(Path(source_subtitle_path)), "rb") as stream:
+            subtitle_bytes = stream.read()
         if hashlib.sha256(video_bytes).hexdigest() != video_revision.output_sha256:
             raise ValidationError("rendered video checksum does not match revision")
         if hashlib.sha256(subtitle_bytes).hexdigest() != subtitle_revision.content_sha256:
@@ -208,7 +220,9 @@ class RenderStore:
             ),
         }
         if target_subtitle.is_file():
-            if hashlib.sha256(target_subtitle.read_bytes()).hexdigest() != subtitle_revision.content_sha256:
+            with open(native_path(target_subtitle), "rb") as stream:
+                subtitle_digest = hashlib.sha256(stream.read()).hexdigest()
+            if subtitle_digest != subtitle_revision.content_sha256:
                 raise ValidationError("existing subtitle revision checksum mismatch")
         else:
             files[target_subtitle] = lambda path: path.write_bytes(subtitle_bytes)
@@ -368,7 +382,8 @@ class RenderStore:
     @staticmethod
     def _read_json(path: Path, label: str) -> dict[str, Any]:
         try:
-            value = json.loads(path.read_text(encoding="utf-8"))
+            with open(native_path(path), "r", encoding="utf-8") as stream:
+                value = json.load(stream)
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ValidationError(f"invalid {label}: {exc}") from exc
         if not isinstance(value, dict):

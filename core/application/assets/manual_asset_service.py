@@ -13,6 +13,7 @@ from core.application.topic.validation import (
     resolve_topic_path,
     validate_topic_id,
 )
+from core.application.assets.streaming_ingest import StagedUpload
 from core.infrastructure.storage.atomic import (
     atomic_write_bytes,
     atomic_write_json,
@@ -104,7 +105,7 @@ class ManualAssetService:
         *,
         kind: str,
         filename: str,
-        content: bytes,
+        content: bytes | StagedUpload,
         scene_id: str | None = None,
     ) -> dict[str, Any]:
         topic_id = self._require_topic(topic_id)
@@ -121,14 +122,16 @@ class ManualAssetService:
             raise ValidationError(
                 f"unsupported {kind} extension; allowed: {allowed}"
             )
-        if not content:
+        size_bytes = _content_size(content)
+        if size_bytes == 0:
             raise ValidationError("asset file must not be empty")
-        if len(content) > int(spec["max_bytes"]):
+        if size_bytes > int(spec["max_bytes"]):
             raise ValidationError(
                 f"asset file exceeds {spec['max_bytes']} bytes"
             )
         self._require_active_scene(topic_id, scene_id)
         media = _inspect_media(extension, content)
+        content_sha256 = _content_sha256(content)
         index = self._load_index(topic_id)
         if any(
             asset["kind"] == kind
@@ -159,13 +162,24 @@ class ManualAssetService:
             "original_name": original_name,
             "stored_path": relative_path.as_posix(),
             "extension": extension,
-            "size_bytes": len(content),
-            "content_sha256": hashlib.sha256(content).hexdigest(),
+            "size_bytes": size_bytes,
+            "content_sha256": content_sha256,
+            "duplicate_of_asset_id": next(
+                (
+                    item["asset_id"]
+                    for item in index["assets"]
+                    if item.get("content_sha256") == content_sha256
+                ),
+                None,
+            ),
             "readable": True,
             "media": media,
             "imported_at": _timestamp(),
         }
-        atomic_write_bytes(target, content)
+        if isinstance(content, StagedUpload):
+            content.publish_to(target)
+        else:
+            atomic_write_bytes(target, content)
         try:
             index["assets"].append(record)
             self._save_index(topic_id, index)
@@ -363,49 +377,60 @@ class ManualAssetService:
         return validate_topic_id(scene_id)
 
 
-def _inspect_media(extension: str, content: bytes) -> dict[str, Any]:
-    if extension == ".png" and not content.startswith(b"\x89PNG\r\n\x1a\n"):
+def _inspect_media(
+    extension: str,
+    content: bytes | StagedUpload,
+) -> dict[str, Any]:
+    prefix = content.prefix if isinstance(content, StagedUpload) else content[:512]
+    if extension == ".png" and not prefix.startswith(b"\x89PNG\r\n\x1a\n"):
         raise ValidationError("PNG file signature is invalid")
     if extension in {".jpg", ".jpeg"} and not (
-        content.startswith(b"\xff\xd8") and content.endswith(b"\xff\xd9")
+        _content_size(content) >= 2
+        and prefix.startswith(b"\xff\xd8")
+        and _content_suffix(content, 2) == b"\xff\xd9"
     ):
         raise ValidationError("JPEG file signature is invalid")
     if extension == ".webp" and not (
-        len(content) >= 12
-        and content[:4] == b"RIFF"
-        and content[8:12] == b"WEBP"
+        _content_size(content) >= 12
+        and prefix[:4] == b"RIFF"
+        and prefix[8:12] == b"WEBP"
     ):
         raise ValidationError("WebP file signature is invalid")
-    if extension == ".flac" and not content.startswith(b"fLaC"):
+    if extension == ".flac" and not prefix.startswith(b"fLaC"):
         raise ValidationError("FLAC file signature is invalid")
     if extension == ".mp3" and not (
-        content.startswith(b"ID3")
+        prefix.startswith(b"ID3")
         or (
-            len(content) >= 2
-            and content[0] == 0xFF
-            and content[1] & 0xE0 == 0xE0
+            len(prefix) >= 2
+            and prefix[0] == 0xFF
+            and prefix[1] & 0xE0 == 0xE0
         )
     ):
         raise ValidationError("MP3 file signature is invalid")
     if extension == ".aac" and not (
-        len(content) >= 2
-        and content[0] == 0xFF
-        and content[1] & 0xF6 == 0xF0
+        len(prefix) >= 2
+        and prefix[0] == 0xFF
+        and prefix[1] & 0xF6 == 0xF0
     ):
         raise ValidationError("AAC file signature is invalid")
     if extension == ".m4a" and not (
-        len(content) >= 12 and content[4:8] == b"ftyp"
+        _content_size(content) >= 12 and prefix[4:8] == b"ftyp"
     ):
         raise ValidationError("M4A file signature is invalid")
     if extension == ".wav":
         if not (
-            len(content) >= 12
-            and content[:4] == b"RIFF"
-            and content[8:12] == b"WAVE"
+            _content_size(content) >= 12
+            and prefix[:4] == b"RIFF"
+            and prefix[8:12] == b"WAVE"
         ):
             raise ValidationError("WAV file signature is invalid")
         try:
-            with wave.open(io.BytesIO(content), "rb") as audio:
+            source = (
+                str(content.path)
+                if isinstance(content, StagedUpload)
+                else io.BytesIO(content)
+            )
+            with wave.open(source, "rb") as audio:
                 frames = audio.getnframes()
                 rate = audio.getframerate()
                 return {
@@ -416,8 +441,13 @@ def _inspect_media(extension: str, content: bytes) -> dict[str, Any]:
         except (wave.Error, EOFError) as exc:
             raise ValidationError(f"WAV file is unreadable: {exc}") from exc
     if extension in {".srt", ".vtt"}:
+        payload = (
+            content.read_bytes(max_bytes=ASSET_KINDS["subtitle"]["max_bytes"])
+            if isinstance(content, StagedUpload)
+            else content
+        )
         try:
-            text = content.decode("utf-8-sig")
+            text = payload.decode("utf-8-sig")
         except UnicodeDecodeError as exc:
             raise ValidationError("subtitle file must be UTF-8") from exc
         if extension == ".srt" and "-->" not in text:
@@ -426,6 +456,26 @@ def _inspect_media(extension: str, content: bytes) -> dict[str, Any]:
             raise ValidationError("VTT file must begin with WEBVTT")
         return {"cue_count": text.count("-->")}
     return {}
+
+
+def _content_size(content: bytes | StagedUpload) -> int:
+    return content.size_bytes if isinstance(content, StagedUpload) else len(content)
+
+
+def _content_sha256(content: bytes | StagedUpload) -> str:
+    return (
+        content.content_sha256
+        if isinstance(content, StagedUpload)
+        else hashlib.sha256(content).hexdigest()
+    )
+
+
+def _content_suffix(content: bytes | StagedUpload, length: int) -> bytes:
+    if isinstance(content, bytes):
+        return content[-length:]
+    with content.open() as stream:
+        stream.seek(-length, 2)
+        return stream.read(length)
 
 
 def _validate_filename(filename: str) -> str:

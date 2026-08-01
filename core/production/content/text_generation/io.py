@@ -4,11 +4,17 @@ import json
 from pathlib import Path
 
 from core.infrastructure.storage.atomic import atomic_write_text
+from core.infrastructure.storage.path_policy import (
+    make_parents,
+    native_path,
+    path_exists,
+    path_is_file,
+)
 from exceptions.validation import ValidationError
 
 
 def ensure_parent(path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    make_parents(path.parent)
 
 
 def write_json(path: Path, data: dict) -> Path:
@@ -17,13 +23,14 @@ def write_json(path: Path, data: dict) -> Path:
 
 
 def read_json(path: Path) -> dict:
-    if not path.exists():
+    if not path_exists(path):
         raise ValidationError(f"JSON artifact not found: {path}")
-    if not path.is_file():
+    if not path_is_file(path):
         raise ValidationError(f"JSON artifact path is not a file: {path}")
 
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        with open(native_path(path), "r", encoding="utf-8") as stream:
+            data = json.load(stream)
     except json.JSONDecodeError as exc:
         raise ValidationError(f"Invalid JSON artifact {path}: {exc}") from exc
 
