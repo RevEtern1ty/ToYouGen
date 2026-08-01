@@ -1,25 +1,26 @@
-export const NAV_ITEMS = [
-  ["context", "Context"],
-  ["sources", "Sources"],
-  ["prompts", "Prompts"],
-  ["outline", "Outline"],
-  ["scenes", "Scenes"],
-  ["scripts", "Scene Scripts"],
-  ["final", "Final Script"],
-  ["quality", "Quality"],
-  ["audio", "Audio"],
-  ["visuals", "Visuals"],
-  ["render", "Render"],
-  ["history", "History"],
-  ["jobs", "Jobs"],
-  ["export", "Export"],
-  ["settings", "Settings"],
-];
+export const VIEW_LABELS = {
+  context: "Context",
+  sources: "Sources",
+  prompts: "Prompts",
+  outline: "Outline",
+  scenes: "Scenes",
+  scripts: "Scene Scripts",
+  final: "Final Script",
+  quality: "Quality",
+  audio: "Audio",
+  visuals: "Visuals",
+  render: "Render",
+  history: "History",
+  jobs: "Jobs",
+  export: "Export",
+  settings: "Settings",
+};
 
 export const state = {
   projects: [],
   topicId: null,
   workspace: null,
+  workflow: null,
   view: "projects",
   jobs: [],
   dirty: false,
@@ -80,47 +81,12 @@ export function artifactStatus(summary) {
   return "NOT_GENERATED";
 }
 
-export function navStatus(key, workspace, jobs) {
-  if (!workspace) return "NOT_GENERATED";
-  if (key === "context") {
-    return workspace.context_summary.available ? "APPROVED" : "NOT_GENERATED";
-  }
-  if (key === "sources") return "GENERATED";
-  if (key === "prompts" || key === "settings") return "APPROVED";
-  if (key === "outline") return artifactStatus(workspace.outline.summary);
-  if (key === "scenes") return artifactStatus(workspace.scenes.scene_plan_summary);
-  if (key === "scripts") {
-    const scripts = workspace.scene_scripts;
-    if (!scripts.length) return "NOT_GENERATED";
-    if (scripts.some((item) => artifactStatus(item.summary) === "STALE")) return "STALE";
-    if (scripts.some((item) => artifactStatus(item.summary) === "DRAFT")) return "DRAFT";
-    if (scripts.every((item) => item.summary.approved_revision_id)) return "APPROVED";
-    if (scripts.some((item) => item.summary.available)) return "GENERATED";
-    return "NOT_GENERATED";
-  }
-  if (key === "final") return artifactStatus(workspace.final_script.summary);
-  if (key === "quality") {
-    const content = workspace.content_quality_summary;
-    if (content?.available) {
-      if (content.stale) return "STALE";
-      if (content.status === "blocked") return "INVALID";
-      if (content.status === "warning") return "WARNING";
-    }
-    const validation = workspace.validation_summary;
-    if (!validation.available) return "NOT_GENERATED";
-    if (validation.stale) return "STALE";
-    return validation.valid ? "APPROVED" : "INVALID";
-  }
-  if (["audio", "visuals", "render"].includes(key)) return "GENERATED";
-  if (key === "jobs") {
-    if (jobs.some((job) => ["QUEUED", "RUNNING", "CANCEL_REQUESTED"].includes(job.status))) {
-      return "RUNNING";
-    }
-    if (jobs.some((job) => job.status === "FAILED")) return "FAILED";
-    return jobs.length ? "APPROVED" : "NOT_GENERATED";
-  }
-  if (key === "history" || key === "export") return "GENERATED";
-  return "NOT_GENERATED";
+export function workflowStageForView(workflow, view) {
+  return workflow?.stages?.find((stage) => stage.views.includes(view)) || null;
+}
+
+export function navStatus(stage) {
+  return stage?.state || "FAILED";
 }
 
 export function countText(value) {

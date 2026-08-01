@@ -1,4 +1,11 @@
-import { NAV_ITEMS, artifactStatus, countText, navStatus, statusClass } from "./state.js";
+import {
+  VIEW_LABELS,
+  artifactStatus,
+  countText,
+  navStatus,
+  statusClass,
+  workflowStageForView,
+} from "./state.js";
 
 export function escapeHtml(value) {
   return String(value ?? "")
@@ -28,21 +35,50 @@ export function renderProjectRail(projects, topicId) {
     .join("");
 }
 
-export function renderNavigation(view, workspace, jobs) {
+export function renderNavigation(view, workspace, workflow) {
   if (!workspace) return "";
+  const stages = workflow?.stages || [];
+  if (!stages.length) {
+    return '<div class="nav-error" role="status">Workflow state is unavailable.</div>';
+  }
+  const currentStage = workflowStageForView(workflow, view) || stages[0];
   return `
     <div class="nav-heading">${escapeHtml(workspace.topic_id)}</div>
-    ${NAV_ITEMS.map(([key, label]) => {
-      const status = navStatus(key, workspace, jobs);
+    <div class="workflow-stages" aria-label="Production stages">
+    ${stages.map((stage, index) => {
+      const status = navStatus(stage);
+      const active = currentStage.key === stage.key;
+      const label = escapeHtml(stage.label);
+      const statusLabel = escapeHtml(status.replaceAll("_", " "));
       return `
-        <button class="nav-item ${view === key ? "active" : ""}"
+        <section class="workflow-stage ${active ? "active" : ""}">
+        <button class="stage-button ${active ? "active" : ""}"
                 type="button"
                 data-action="navigate"
-                data-view="${key}">
-          <span>${label}</span>
-          <span class="nav-dot ${statusClass(status)}" title="${escapeHtml(status)}"></span>
-        </button>`;
-    }).join("")}`;
+                data-view="${escapeHtml(stage.primary_view)}"
+                aria-current="${active ? "step" : "false"}"
+                aria-label="Stage ${index + 1}: ${label}, ${statusLabel}">
+          <span class="stage-index" aria-hidden="true">${index + 1}</span>
+          <span class="stage-label">${label}</span>
+          <span class="stage-status">
+            <span class="nav-dot ${statusClass(status)}" aria-hidden="true"></span>
+            <span>${statusLabel}</span>
+          </span>
+        </button>
+        ${active ? `
+          <div class="stage-views" aria-label="${label} screens">
+            ${stage.views.map((key) => `
+              <button class="stage-view ${view === key ? "active" : ""}"
+                      type="button"
+                      data-action="navigate"
+                      data-view="${escapeHtml(key)}"
+                      ${view === key ? 'aria-current="page"' : ""}>
+                ${escapeHtml(VIEW_LABELS[key] || key)}
+              </button>`).join("")}
+          </div>` : ""}
+        </section>`;
+    }).join("")}
+    </div>`;
 }
 
 export function renderProjects(
@@ -1531,6 +1567,7 @@ function contentQualityDetails(summary) {
 
 export function renderDoctor(diagnostics, recovery, logs = null) {
   const issues = recovery?.issues || [];
+  const migrationRequired = diagnostics.release?.status === "MIGRATION_REQUIRED";
   return `
     <section class="view wide">
       ${viewHeader("Doctor & Recovery", "First-run checks and reversible recovery", `
@@ -1538,7 +1575,9 @@ export function renderDoctor(diagnostics, recovery, logs = null) {
         <button type="button" data-action="export-support-bundle">Export support bundle</button>
         <button type="button" data-action="open-global" data-view="app_settings">Open Settings</button>
       `)}
-      ${diagnostics.first_run ? '<div class="warning-banner">First run: review these checks, save Settings, then create or open a project.</div>' : ""}
+      ${diagnostics.first_run || migrationRequired
+        ? firstRunGuide(diagnostics, migrationRequired)
+        : ""}
       <div class="badge-row" style="margin-bottom: 12px">${badge(diagnostics.status)}</div>
       <div class="diagnostic-list">
         ${diagnostics.checks.map((check) => `
@@ -1590,6 +1629,50 @@ export function renderDoctor(diagnostics, recovery, logs = null) {
               <button type="button" data-action="restore-recovery-move" data-move-id="${escapeHtml(move.move_id)}">Restore</button>
             </article>`).join("")}
         </div>` : ""}
+    </section>`;
+}
+
+function firstRunGuide(diagnostics, migrationRequired) {
+  const schemaBlocked = !diagnostics.release;
+  return `
+    <section class="setup-guide" aria-labelledby="setup-guide-title">
+      <div>
+        <div class="eyebrow">Guided setup</div>
+        <h2 id="setup-guide-title">Prepare this local workspace</h2>
+        <p>Complete these reversible steps before normal production work.</p>
+      </div>
+      <ol class="setup-steps">
+        <li class="setup-step">
+          <div>${badge(schemaBlocked ? "BLOCKED" : (migrationRequired ? "ACTION REQUIRED" : "READY"))}</div>
+          <div>
+            <strong>1. Confirm the data schema</strong>
+            <p>${schemaBlocked
+              ? "Release compatibility could not be established. Follow the failed Doctor check before opening project data."
+              : migrationRequired
+              ? `Runtime schema ${escapeHtml(diagnostics.release?.runtime_schema_version || "not initialized")} must be migrated to ${escapeHtml(diagnostics.release?.data_schema_version || "current")}. Existing projects are backed up first.`
+              : "The runtime schema is compatible with this application release."}</p>
+          </div>
+          ${migrationRequired
+            ? '<button class="primary" type="button" data-action="run-migration">Back up and migrate</button>'
+            : ""}
+        </li>
+        <li class="setup-step">
+          <div>${badge(diagnostics.first_run ? "ACTION REQUIRED" : "READY")}</div>
+          <div>
+            <strong>2. Review local settings</strong>
+            <p>Confirm storage folders, offline providers, FFmpeg, and media limits. Secrets stay redacted.</p>
+          </div>
+          <button type="button" data-action="open-global" data-view="app_settings">Open Settings</button>
+        </li>
+        <li class="setup-step">
+          <div>${badge("NEXT")}</div>
+          <div>
+            <strong>3. Create or open a project</strong>
+            <p>Doctor will remain available for diagnostics, recovery, backups, and support logs.</p>
+          </div>
+          <button type="button" data-action="show-projects">Open Projects</button>
+        </li>
+      </ol>
     </section>`;
 }
 

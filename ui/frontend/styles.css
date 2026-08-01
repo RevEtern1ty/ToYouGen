@@ -186,6 +186,7 @@ button[aria-busy="true"] {
 .diagnostic-item,
 .recovery-item,
 .backup-item {
+  min-width: 0;
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -196,6 +197,7 @@ button[aria-busy="true"] {
 .recovery-item p,
 .backup-item p {
   margin: 6px 0;
+  overflow-wrap: anywhere;
 }
 
 .settings-section {
@@ -204,6 +206,52 @@ button[aria-busy="true"] {
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--paper);
+}
+
+.setup-guide {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 18px;
+  padding: 18px;
+  border: 1px solid #a8cfcb;
+  border-radius: 7px;
+  background: var(--teal-soft);
+}
+
+.setup-guide h2,
+.setup-guide p {
+  margin: 4px 0 0;
+}
+
+.eyebrow {
+  color: var(--teal);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.setup-steps {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-step {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid rgb(37 122 120 / 24%);
+  border-radius: 6px;
+  background: var(--paper);
+}
+
+.setup-step p {
+  color: var(--muted);
 }
 
 .settings-section h2 {
@@ -218,7 +266,7 @@ button[aria-busy="true"] {
 
 .workspace-shell {
   display: grid;
-  grid-template-columns: 260px 190px minmax(0, 1fr);
+  grid-template-columns: 260px 230px minmax(0, 1fr);
   min-height: 0;
 }
 
@@ -307,14 +355,23 @@ button[aria-busy="true"] {
   text-transform: uppercase;
 }
 
-.nav-item {
+.workflow-stages {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px;
+}
+
+.workflow-stage {
+  display: grid;
+  gap: 3px;
+}
+
+.stage-button {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
   align-items: center;
   width: 100%;
-  min-height: 38px;
-  margin-bottom: 2px;
-  padding: 7px 9px;
+  min-height: 52px;
+  padding: 6px 8px;
   border: 0;
   border-radius: 4px;
   background: transparent;
@@ -322,14 +379,68 @@ button[aria-busy="true"] {
   cursor: pointer;
 }
 
-.nav-item:hover {
+.stage-button:hover,
+.stage-view:hover {
   background: var(--surface-strong);
 }
 
-.nav-item.active {
+.stage-button.active {
   background: #dce9e7;
   color: #165957;
   font-weight: 700;
+}
+
+.stage-index {
+  display: inline-grid;
+  grid-row: 1 / span 2;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.stage-label {
+  font-weight: 750;
+}
+
+.stage-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.stage-views {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 4px 36px;
+  padding-left: 6px;
+  border-left: 1px solid var(--line);
+}
+
+.stage-view {
+  min-height: 44px;
+  padding: 6px 9px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.stage-view.active {
+  background: var(--teal-soft);
+  color: #165957;
+  font-weight: 750;
+}
+
+.nav-error {
+  padding: 12px;
+  color: var(--red);
 }
 
 .nav-dot {
@@ -339,19 +450,22 @@ button[aria-busy="true"] {
   background: var(--line-strong);
 }
 
-.nav-dot.approved {
+.nav-dot.approved,
+.nav-dot.ready {
   background: var(--green);
 }
 
 .nav-dot.draft,
 .nav-dot.running,
-.nav-dot.warning {
+.nav-dot.warning,
+.nav-dot.in_progress {
   background: var(--amber);
 }
 
 .nav-dot.stale,
 .nav-dot.failed,
-.nav-dot.invalid {
+.nav-dot.invalid,
+.nav-dot.blocked {
   background: var(--red);
 }
 
@@ -399,8 +513,8 @@ button[aria-busy="true"] {
 
 button,
 .button {
-  min-height: 34px;
-  padding: 6px 12px;
+  min-height: 44px;
+  padding: 8px 12px;
   border: 1px solid var(--line-strong);
   border-radius: 4px;
   background: var(--paper);
@@ -440,17 +554,17 @@ button.secondary {
 .icon-button {
   display: inline-grid;
   place-items: center;
-  width: 34px;
-  min-width: 34px;
-  height: 34px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
   padding: 0;
   font-size: 18px;
 }
 
 .icon-button.compact {
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
 }
 
 .job-button {
@@ -562,8 +676,8 @@ select {
 
 input,
 select {
-  min-height: 36px;
-  padding: 6px 9px;
+  min-height: 44px;
+  padding: 8px 9px;
 }
 
 textarea {
@@ -647,6 +761,15 @@ textarea.script-editor {
   border-color: #dfc993;
   background: var(--amber-soft);
   color: #7b5312;
+}
+
+.panel-heading > *,
+.editor-heading > * {
+  min-width: 0;
+}
+
+.panel-heading .muted {
+  overflow-wrap: anywhere;
 }
 
 .badge.partial,
@@ -1259,7 +1382,7 @@ dialog::backdrop {
   }
 
   .workspace-shell {
-    grid-template-columns: 210px 158px minmax(0, 1fr);
+    grid-template-columns: 210px 200px minmax(0, 1fr);
   }
 
   .workspace-shell.project-mode {
@@ -1293,6 +1416,7 @@ dialog::backdrop {
 @media (max-width: 720px) {
   body {
     overflow: auto;
+    overflow-x: hidden;
   }
 
   .app-shell {
@@ -1345,8 +1469,7 @@ dialog::backdrop {
     position: sticky;
     top: 99px;
     z-index: 8;
-    display: flex;
-    gap: 4px;
+    display: block;
     padding: 7px;
     overflow-x: auto;
     border-right: 0;
@@ -1357,16 +1480,42 @@ dialog::backdrop {
     display: none;
   }
 
-  .nav-heading,
-  .nav-dot {
+  .nav-heading {
     display: none;
   }
 
-  .nav-item {
-    display: block;
+  .workflow-stages {
+    display: flex;
+    width: max-content;
+    gap: 4px;
+  }
+
+  .workflow-stage,
+  .stage-views {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .stage-button {
+    display: flex;
     width: auto;
     min-width: max-content;
-    margin: 0;
+    min-height: 44px;
+  }
+
+  .stage-index,
+  .stage-status span:last-child {
+    display: none;
+  }
+
+  .stage-view {
+    min-width: max-content;
+    min-height: 44px;
+    border: 1px solid var(--line);
   }
 
   .main-view {
@@ -1415,6 +1564,10 @@ dialog::backdrop {
 
   .job-item,
   .check-item {
+    grid-template-columns: 1fr;
+  }
+
+  .setup-step {
     grid-template-columns: 1fr;
   }
 

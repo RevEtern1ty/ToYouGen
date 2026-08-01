@@ -17,14 +17,14 @@
       </button>
       <div class="project-crumb" id="project-crumb">Projects</div>
       <div class="topbar-actions">
-        <span id="save-status" class="save-status saved">Saved</span>
-        <span id="connection-state" class="connection-state">Local</span>
+        <span id="save-status" class="save-status saved" role="status" aria-live="polite">Saved</span>
+        <span id="connection-state" class="connection-state" role="status" aria-live="polite">Local</span>
         <button type="button" data-action="open-global" data-view="doctor">Doctor</button>
         <button type="button" data-action="open-global" data-view="backups">Backups</button>
         <button type="button" data-action="open-global" data-view="app_settings">Settings</button>
         <button class="icon-button" type="button" data-action="refresh" title="Refresh" aria-label="Refresh workspace">&#8635;</button>
         <button class="job-button" type="button" data-action="open-jobs" title="Jobs">
-          Jobs <span id="job-count" class="counter">0</span>
+          Jobs <span id="job-count" class="counter" aria-live="polite">0</span>
         </button>
       </div>
     </header>

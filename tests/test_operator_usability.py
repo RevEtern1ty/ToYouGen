@@ -507,7 +507,9 @@ def test_windows_launcher_and_frontend_recovery_contracts() -> None:
     assert 'error.status === 409' in app
     assert 'button.setAttribute("aria-busy", "true")' in app
     assert '"archive-issue"' in app
+    assert '"run-migration"' in app
     assert "renderDoctor" in views
+    assert "Guided setup" in views
     assert "renderBackups" in views
     assert "renderAppSettings" in views
 

@@ -89,9 +89,17 @@ const cache = {
   renderPlan: null,
 };
 let polling = false;
+let pollTimer = null;
+let pollFailureCount = 0;
 let autosaveTimer = null;
 let autosaving = false;
 let pendingRecoveryBuffer = null;
+const JOB_POLL_DELAYS_MS = Object.freeze({
+  ACTIVE: 1500,
+  IDLE: 15000,
+  HIDDEN: 60000,
+  MAX_BACKOFF: 60000,
+});
 
 window.addEventListener("beforeunload", (event) => {
   if (!state.dirty) return;
@@ -135,6 +143,10 @@ document.addEventListener("change", (event) => {
     state.projectStatusFilter = event.target.value;
     renderProjectPage();
   }
+});
+
+document.addEventListener("visibilitychange", () => {
+  scheduleJobPoll(document.hidden ? JOB_POLL_DELAYS_MS.HIDDEN : 0);
 });
 
 function syncTextProviderDefaults(providerControlId) {
@@ -232,12 +244,13 @@ async function initialize() {
   } else {
     state.topicId = null;
     state.workspace = null;
+    state.workflow = null;
     state.view = "projects";
     rememberWorkspace();
     renderChrome();
     renderProjectPage();
   }
-  window.setInterval(() => void pollJobs(), 1000);
+  scheduleJobPoll();
 }
 
 async function loadProjects() {
@@ -254,15 +267,11 @@ async function openProject(topicId, preferredView = "context") {
   clearRecoveryBuffer();
   setDirty(false);
   elements.main.innerHTML = renderLoading();
-  const [workspace, jobs] = await Promise.all([
-    request(topicPath(topicId, "/workspace")),
-    request(`/api/jobs?topic_id=${encodeURIComponent(topicId)}`),
-  ]);
+  const production = await request(topicPath(topicId, "/production"));
   state.topicId = topicId;
-  state.workspace = workspace;
-  state.jobs = jobs.jobs;
+  applyProductionSnapshot(production);
   state.view = preferredView === "projects" ? "context" : preferredView;
-  state.sceneId = workspace.scenes.scenes[0]?.scene_id || null;
+  state.sceneId = state.workspace.scenes.scenes[0]?.scene_id || null;
   state.scriptSceneId = state.sceneId;
   state.lastTerminalJobIds = new Set(
     state.jobs.filter(isTerminalJob).map((job) => job.job_id),
@@ -271,6 +280,7 @@ async function openProject(topicId, preferredView = "context") {
   rememberWorkspace();
   renderChrome();
   await renderCurrentView();
+  scheduleJobPoll();
 }
 
 function clearCache() {
@@ -297,7 +307,7 @@ function renderChrome() {
   elements.workspaceNav.innerHTML = renderNavigation(
     state.view,
     state.workspace,
-    state.jobs,
+    state.workflow,
   );
   const project = state.projects.find((item) => item.topic_id === state.topicId);
   elements.crumb.textContent = project && !projectMode
@@ -424,6 +434,7 @@ async function handleAction(action, button) {
     "save-app-settings": saveAppSettings,
     "save-project-settings": saveProjectSettings,
     "run-diagnostics": () => openGlobalView("doctor"),
+    "run-migration": runMigration,
     "export-support-bundle": exportSupportBundle,
     "rebuild-registry": rebuildRegistry,
     "repair-issue": () => repairIssue(button.dataset.issueId),
@@ -722,6 +733,7 @@ async function safeDeleteProject(topicId) {
   if (state.topicId === topicId) {
     state.topicId = null;
     state.workspace = null;
+    state.workflow = null;
     state.jobs = [];
     state.view = "projects";
     setDirty(false);
@@ -1266,6 +1278,24 @@ async function rebuildRegistry() {
   await loadProjects();
   await openGlobalView("doctor");
   toast("Project registry rebuilt from valid folders.", "success");
+}
+
+async function runMigration() {
+  if (!window.confirm(
+    "Back up existing projects and migrate the local data schema?",
+  )) return;
+  const result = await request("/api/operator/migrate", {
+    method: "POST",
+    body: { confirmation: "MIGRATE" },
+  });
+  await openGlobalView("doctor");
+  toast(
+    result.backup
+      ? `Migration completed after verified backup ${result.backup.backup_id}.`
+      : "Local data schema initialized.",
+    "success",
+    6500,
+  );
 }
 
 async function repairIssue(issueId) {
@@ -2293,7 +2323,8 @@ async function showExport(exportId) {
 
 async function refreshWorkspace(render = true) {
   if (!state.topicId) return;
-  state.workspace = await request(topicPath(state.topicId, "/workspace"));
+  const production = await request(topicPath(state.topicId, "/production"));
+  applyProductionSnapshot(production);
   renderChrome();
   if (render) await renderCurrentView();
 }
@@ -2302,6 +2333,7 @@ async function refreshJobs(render = true) {
   if (!state.topicId) return;
   const payload = await request(`/api/jobs?topic_id=${encodeURIComponent(state.topicId)}`);
   state.jobs = payload.jobs;
+  if (payload.workflow) state.workflow = payload.workflow;
   renderChrome();
   if (render && state.view === "jobs") {
     elements.main.innerHTML = renderJobs(state.jobs, cache.jobLog);
@@ -2318,6 +2350,7 @@ async function pollJobs() {
       (job) => isTerminalJob(job) && !state.lastTerminalJobIds.has(job.job_id),
     );
     state.jobs = payload.jobs;
+    if (payload.workflow) state.workflow = payload.workflow;
     for (const job of payload.jobs.filter(isTerminalJob)) {
       state.lastTerminalJobIds.add(job.job_id);
     }
@@ -2346,7 +2379,9 @@ async function pollJobs() {
     ) {
       await refreshRender();
     }
+    pollFailureCount = 0;
   } catch (error) {
+    pollFailureCount += 1;
     if (error instanceof ApiError && error.code === "NETWORK_ERROR") {
       setConnection(false);
     }
@@ -2529,6 +2564,41 @@ async function runAutosave() {
   } finally {
     autosaving = false;
   }
+}
+
+function applyProductionSnapshot(snapshot) {
+  if (!snapshot?.workspace || !snapshot?.workflow || !Array.isArray(snapshot.jobs)) {
+    throw new ApiError("The production workflow snapshot is incomplete.", {
+      code: "MALFORMED_RESPONSE",
+    });
+  }
+  state.workspace = snapshot.workspace;
+  state.workflow = snapshot.workflow;
+  state.jobs = snapshot.jobs;
+}
+
+function scheduleJobPoll(delay = nextJobPollDelay()) {
+  if (pollTimer !== null) window.clearTimeout(pollTimer);
+  pollTimer = window.setTimeout(async () => {
+    pollTimer = null;
+    await pollJobs();
+    scheduleJobPoll();
+  }, Math.max(0, delay));
+}
+
+function nextJobPollDelay() {
+  if (document.hidden) return JOB_POLL_DELAYS_MS.HIDDEN;
+  const activeGeneration = state.jobs.some((job) => !isTerminalJob(job));
+  const activeRender = (cache.render?.jobs || []).some((job) =>
+    ["queued", "running", "cancelling"].includes(job.status)
+  );
+  const base = activeGeneration || activeRender
+    ? JOB_POLL_DELAYS_MS.ACTIVE
+    : JOB_POLL_DELAYS_MS.IDLE;
+  return Math.min(
+    JOB_POLL_DELAYS_MS.MAX_BACKOFF,
+    base * (2 ** Math.min(pollFailureCount, 6)),
+  );
 }
 
 function markSaved() {

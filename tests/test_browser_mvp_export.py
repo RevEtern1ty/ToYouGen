@@ -490,6 +490,34 @@ def test_operator_api_settings_backup_and_recovery_are_local(
         browser_runtime["data_dir"]
     )
 
+    status, rejected_migration = _http_json(
+        base_url,
+        "POST",
+        "/api/operator/migrate",
+        {"confirmation": "yes"},
+    )
+    assert status == 400
+    assert rejected_migration["error"]["code"] == "VALIDATION_ERROR"
+    status, migrated = _http_json(
+        base_url,
+        "POST",
+        "/api/operator/migrate",
+        {"confirmation": "MIGRATE"},
+    )
+    assert status == 200
+    assert migrated["migration"]["status"] == "MIGRATED"
+    assert migrated["migration"]["after"]["status"] == "COMPATIBLE"
+    assert migrated["backup"] is None
+    status, current = _http_json(
+        base_url,
+        "POST",
+        "/api/operator/migrate",
+        {"confirmation": "MIGRATE"},
+    )
+    assert status == 200
+    assert current["migration"]["status"] == "ALREADY_CURRENT"
+    assert current["backup"] is None
+
     status, saved = _http_json(
         base_url,
         "PUT",
@@ -663,6 +691,37 @@ def test_project_context_prompt_conflicts_and_safe_asset_import(
         if project["topic_id"] == "stale_reference"
     )
     assert stale["error"] == "Project data directory is missing."
+
+
+def test_empty_project_production_snapshot_is_truthful(
+    browser_runtime: dict,
+) -> None:
+    base_url = browser_runtime["base_url"]
+    status, _project = _create_project(base_url)
+    assert status == 201
+
+    status, snapshot = _http_json(
+        base_url,
+        "GET",
+        f"/api/topics/{TOPIC_ID}/production",
+    )
+
+    assert status == 200
+    stages = {item["key"]: item for item in snapshot["workflow"]["stages"]}
+    assert stages["write"]["state"] == "NOT_STARTED"
+    assert stages["review"]["state"] == "BLOCKED"
+    assert stages["produce"]["state"] == "BLOCKED"
+    assert stages["render"]["state"] == "BLOCKED"
+    assert stages["deliver"]["state"] == "BLOCKED"
+    assert snapshot["jobs"] == []
+
+    status, jobs = _http_json(
+        base_url,
+        "GET",
+        f"/api/jobs?topic_id={TOPIC_ID}",
+    )
+    assert status == 200
+    assert jobs["workflow"] == snapshot["workflow"]
 
 
 def test_project_sources_api_is_offline_deduplicated_and_toggleable(
@@ -1369,16 +1428,27 @@ def test_frontend_mvp_route_and_state_contract() -> None:
         "export",
         "settings",
     ):
-        assert f'["{view}",' in state
+        assert f'{view}:' in state
     assert "beforeunload" in app
     assert "rememberedProject && !rememberedProject.error" in app
-    assert "setInterval(() => void pollJobs(), 1000)" in app
+    assert 'request(topicPath(topicId, "/production"))' in app
+    assert 'document.addEventListener("visibilitychange"' in app
+    assert "JOB_POLL_DELAYS_MS" in app
+    assert "setInterval" not in app
+    assert "window.setTimeout" in app
     assert "guardUnsaved()" in app
     assert "subprocess" not in app
     assert (
         "summary.draft_content_sha256 === summary.approved_content_sha256"
         in state
     )
+    assert "workflow?.stages?.find" in state
+    assert 'class="workflow-stages"' in views
+    assert 'aria-current="${active ? "step" : "false"}"' in views
+    assert "stage.views.map" in views
+    assert '"run-migration": runMigration' in app
+    assert 'data-action="run-migration"' in views
+    assert "/api/operator/migrate" in routes
     assert '"asset_import"' in routes
     assert '"export_create"' in routes
     assert '"generate_scenes"' in routes

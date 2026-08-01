@@ -28,6 +28,7 @@ from core.application.operator import (
     BackupService,
     DiagnosticsService,
     OperatorSettingsService,
+    ReleaseService,
     StoragePolicyService,
     OperatorLogService,
     RecoveryService,
@@ -81,6 +82,7 @@ def _route(method: str, pattern: str, action: str) -> _Route:
 ROUTES = (
     _route("GET", r"/api/operator/health", "operator_health"),
     _route("GET", r"/api/operator/diagnostics", "operator_diagnostics"),
+    _route("POST", r"/api/operator/migrate", "operator_migrate"),
     _route("GET", r"/api/operator/logs", "operator_logs"),
     _route("POST", r"/api/operator/support-bundle", "operator_support_bundle"),
     _route("GET", r"/api/operator/settings", "operator_settings"),
@@ -665,6 +667,7 @@ class WorkspaceApi:
         export_service: FirstVideoExportService | None = None,
         operator_settings: OperatorSettingsService | None = None,
         diagnostics_service: DiagnosticsService | None = None,
+        release_service: ReleaseService | None = None,
         recovery_service: RecoveryService | None = None,
         backup_service: BackupService | None = None,
         log_service: OperatorLogService | None = None,
@@ -755,11 +758,13 @@ class WorkspaceApi:
             jobs=self.jobs,
             rendering=self.rendering,
             exports=self.exports,
+            sources=self.sources,
         )
         self.production_handler = ProductionHandler(self.production)
         self.diagnostics = diagnostics_service or DiagnosticsService(
             self.operator_settings
         )
+        self.release = release_service or ReleaseService(self.operator_settings)
         self.recovery = recovery_service or RecoveryService(
             self.operator_settings
         )
@@ -772,7 +777,7 @@ class WorkspaceApi:
         if handler is not None:
             return handler
         service = object.__new__(ProductionCommandService)
-        for name in ("workspace", "jobs", "rendering", "exports"):
+        for name in ("workspace", "jobs", "rendering", "exports", "sources"):
             if hasattr(self, name):
                 setattr(service, name, getattr(self, name))
         handler = ProductionHandler(service)
@@ -980,6 +985,33 @@ class WorkspaceApi:
             }, 200
         if action == "operator_diagnostics":
             return self.diagnostics.run(), 200
+        if action == "operator_migrate":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"confirmation"},
+                "runtime migration request",
+            )
+            if _required_string(data, "confirmation") != "MIGRATE":
+                raise ValidationError("migration confirmation must be MIGRATE")
+            before = self.release.inspect()
+            if before["status"] == "COMPATIBLE":
+                return {
+                    "migration": {
+                        "status": "ALREADY_CURRENT",
+                        "before": before,
+                        "after": before,
+                        "changed_projects": [],
+                    },
+                    "backup": None,
+                }, 200
+            backup = None
+            if before["project_count"]:
+                backup = self.backups.create_all_backup(include_exports=True)
+            return {
+                "migration": self.release.migrate(),
+                "backup": backup,
+            }, 200
         if action == "operator_logs":
             return self.logs.recent(), 200
         if action == "operator_support_bundle":
@@ -1188,13 +1220,24 @@ class WorkspaceApi:
         if action == "jobs":
             _reject_unknown_query_fields(query, {"topic_id"})
             topic_id = _optional_query_value(query, "topic_id")
-            return {
-                "jobs": [
+            workflow = None
+            if topic_id is not None:
+                snapshot, _status = self._production_action_handler().execute(
+                    "production_snapshot",
+                    topic_id=topic_id,
+                    params={"topic_id": topic_id},
+                    body_loader=lambda: {},
+                )
+                jobs = snapshot["jobs"]
+                workflow = snapshot["workflow"]
+            else:
+                jobs = [
                     job.to_dict()
-                    for job in self.jobs.job_service.list_jobs(
-                        topic_id=topic_id
-                    )
-                ],
+                    for job in self.jobs.job_service.list_jobs()
+                ]
+            return {
+                "jobs": jobs,
+                "workflow": workflow,
                 "scheduler": self.jobs.scheduler_snapshot(),
             }, 200
         if action == "job":
