@@ -8,6 +8,7 @@ from cli.commands.list_commands import cmd_list
 from cli.commands.lock_commands import handle_lock, handle_locks, handle_unlock
 from cli.commands.queue_commands import handle_queue
 from cli.commands.prompt_commands import handle_prompt
+from cli.commands.production_commands import handle_production
 from cli.commands.regenerate_commands import (
     handle_assemble,
     handle_regenerate,
@@ -94,6 +95,9 @@ def handle_command(args) -> int:
 
     if args.command == "jobs":
         return handle_jobs(args)
+
+    if args.command == "production":
+        return handle_production(args)
 
     if args.command == "run":
         return handle_run(args)

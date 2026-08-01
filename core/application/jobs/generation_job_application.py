@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 
+from core.application.config.effective_spec_service import effective_project_spec
 from core.application.generation import SelectiveRegenerationService
 from core.application.jobs.generation_job_service import (
     GenerationJobRunner,
@@ -405,12 +406,19 @@ class GenerationJobApplication:
         max_attempts: int,
         auto_start: bool,
     ) -> GenerationJob:
+        effective_spec = effective_project_spec(
+            topic_id,
+            data_dir=self.data_dir,
+        )
         job = self.job_service.create_job(
             topic_id,
             operation,
             target,
             target_scene=target_scene,
-            metadata=metadata,
+            metadata={
+                **metadata,
+                "effective_project_spec": effective_spec.to_dict(),
+            },
         )
         if auto_start:
             self.runner.submit(

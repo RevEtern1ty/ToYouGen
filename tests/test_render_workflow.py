@@ -8,6 +8,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from core.application.rendering import RenderStore, RenderWorkflowService
+from core.domain.config.generation_config import GenerationConfig
+from core.domain.production_spec import EffectiveProjectSpec, EffectiveRenderSpec
 from core.domain.rendering import (
     MediaValidationReport,
     RenderPlan,
@@ -168,14 +170,25 @@ def _plan(tmp_path: Path) -> RenderPlan:
         transition="none",
         transition_duration_sec=0.0,
     )
+    request = RenderRequest(topic="render_demo")
+    project_spec = EffectiveProjectSpec.from_config(
+        "render_demo",
+        GenerationConfig.from_dict({}),
+    )
+    render_spec = EffectiveRenderSpec.from_request(
+        project_spec,
+        request,
+        max_duration_sec=600,
+    )
     return RenderPlan(
         topic="render_demo",
         final_script_revision_id="rev_final",
         scene_plan_revision_id="rev_scene_plan",
-        request=RenderRequest(topic="render_demo"),
+        request=request,
         scenes=(scene,),
         total_duration_sec=4.0,
         created_at=NOW.isoformat(),
+        effective_render_spec=render_spec.to_dict(),
     )
 
 
@@ -222,6 +235,8 @@ def test_render_workflow_publishes_immutable_video_subtitle_and_manifest(tmp_pat
     assert workspace["manifest"]["video_codec"] == "h264"
     assert workspace["manifest"]["audio_codec"] == "aac"
     assert workspace["manifest"]["validation_state"] == "passed"
+    assert workspace["manifest"]["effective_project_spec"]["spec_sha256"]
+    assert workspace["manifest"]["effective_render_spec"]["spec_sha256"]
     assert video == b"rendered video"
     assert content_type == "video/mp4"
     assert b"Approved narration." in subtitle

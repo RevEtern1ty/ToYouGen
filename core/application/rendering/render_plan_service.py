@@ -6,8 +6,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from core.application.audio import AudioStore
-from core.application.config.generation_config_loader import load_generation_config
-from core.application.topic.validation import resolve_topic_path
+from core.application.config.effective_spec_service import effective_render_spec
 from core.application.visuals import VisualStore
 from core.application.workspace import TopicWorkspaceService
 from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
@@ -159,6 +158,11 @@ class RenderPlanService:
             cursor = end
         if set(audio_segments) != {scene.scene_id for scene in planned}:
             raise ValidationError("audio manifest contains inactive scene segments")
+        render_spec = effective_render_spec(
+            topic,
+            selected,
+            data_dir=self.workspace.data_dir,
+        )
         plan = RenderPlan(
             topic=topic,
             final_script_revision_id=final_id,
@@ -167,10 +171,9 @@ class RenderPlanService:
             scenes=tuple(planned),
             total_duration_sec=round(cursor, 4),
             created_at=self._timestamp(),
+            effective_render_spec=render_spec.to_dict(),
         )
-        maximum = load_generation_config(
-            resolve_topic_path(self.workspace.data_dir, topic)
-        ).video.max_duration_sec
+        maximum = render_spec.max_duration_sec
         if plan.total_duration_sec > maximum:
             raise ValidationError(
                 "render duration exceeds video.max_duration_sec: "

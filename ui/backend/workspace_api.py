@@ -32,6 +32,7 @@ from core.application.operator import (
     OperatorLogService,
     RecoveryService,
 )
+from core.application.production import ProductionCommandService
 from core.application.workspace.artifact_editor import artifact_ref_from_api
 from core.application.workspace.dtos import (
     ApprovalRequest,
@@ -46,6 +47,7 @@ from ui.backend.response import (
     structured_error_response,
     write_response,
 )
+from ui.backend.production_handler import PRODUCTION_ACTIONS, ProductionHandler
 
 
 MAX_JSON_BODY_BYTES = 1024 * 1024
@@ -160,6 +162,11 @@ ROUTES = (
         "job_log",
     ),
     _route("GET", r"/api/topics/(?P<topic_id>[^/]+)/workspace", "workspace"),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/production",
+        "production_snapshot",
+    ),
     _route(
         "GET",
         r"/api/topics/(?P<topic_id>[^/]+)/context",
@@ -665,6 +672,7 @@ class WorkspaceApi:
         audio_service: AudioWorkflowService | None = None,
         visual_service: VisualWorkflowService | None = None,
         rendering_service: RenderWorkflowService | None = None,
+        production_service: ProductionCommandService | None = None,
     ) -> None:
         operator_base_dir = (
             workspace_service.data_dir.parent
@@ -742,6 +750,13 @@ class WorkspaceApi:
             asset_service=self.assets,
             scheduler=self.scheduler,
         )
+        self.production = production_service or ProductionCommandService(
+            workspace=self.workspace,
+            jobs=self.jobs,
+            rendering=self.rendering,
+            exports=self.exports,
+        )
+        self.production_handler = ProductionHandler(self.production)
         self.diagnostics = diagnostics_service or DiagnosticsService(
             self.operator_settings
         )
@@ -751,6 +766,18 @@ class WorkspaceApi:
         self.backups = backup_service or BackupService(self.operator_settings)
         self.logs = log_service or OperatorLogService(self.operator_settings)
         self.storage = storage_service or StoragePolicyService(self.operator_settings)
+
+    def _production_action_handler(self) -> ProductionHandler:
+        handler = getattr(self, "production_handler", None)
+        if handler is not None:
+            return handler
+        service = object.__new__(ProductionCommandService)
+        for name in ("workspace", "jobs", "rendering", "exports"):
+            if hasattr(self, name):
+                setattr(service, name, getattr(self, name))
+        handler = ProductionHandler(service)
+        self.production_handler = handler
+        return handler
 
     def _recovery_action(self, data: dict[str, Any]) -> dict[str, Any]:
         _reject_unknown_fields(
@@ -1190,6 +1217,13 @@ class WorkspaceApi:
             return {"job_id": job.job_id, "log": text}, 200
 
         topic_id = params["topic_id"]
+        if action in PRODUCTION_ACTIONS:
+            return self._production_action_handler().execute(
+                action,
+                topic_id=topic_id,
+                params=params,
+                body_loader=body_loader,
+            )
         if action == "workspace":
             return self.workspace.get_workspace(topic_id).to_dict(), 200
         if action == "context":
@@ -1513,18 +1547,6 @@ class WorkspaceApi:
                 _optional_string(data, "revision_id"),
                 approved_by=_default_string(data, "approved_by", "workspace"),
             ), 200
-        if action == "render":
-            return self.rendering.get_workspace(topic_id), 200
-        if action == "render_plan":
-            return self.rendering.preview_plan(topic_id, body_loader()), 200
-        if action == "render_start":
-            return self.rendering.start(topic_id, body_loader()), 202
-        if action == "render_cancel":
-            data = body_loader()
-            _reject_unknown_fields(data, set(), "render cancel request")
-            return self.rendering.cancel(topic_id, params["job_id"]), 200
-        if action == "render_job_log":
-            return self.rendering.log(topic_id, params["job_id"]), 200
         if action == "sources":
             return self.sources.list_sources(topic_id), 200
         if action == "source":
@@ -1937,89 +1959,6 @@ class WorkspaceApi:
                 _single_query_value(query, "right_revision_id"),
             )
             return result.to_dict(), 200
-        if action == "regenerate_outline":
-            options = _generation_options(body_loader())
-            job = self.jobs.submit_regenerate_outline(
-                topic_id,
-                **options,
-            )
-            return job.to_dict(), 202
-        if action == "generate_scenes":
-            options = _generation_options(body_loader())
-            job = self.jobs.submit_generate_scene_plan(
-                topic_id,
-                **options,
-            )
-            return job.to_dict(), 202
-        if action == "regenerate_scene":
-            options = _generation_options(body_loader())
-            job = self.jobs.submit_regenerate_scene(
-                topic_id,
-                params["scene_id"],
-                **options,
-            )
-            return job.to_dict(), 202
-        if action == "regenerate_scene_script":
-            options = _generation_options(body_loader())
-            job = self.jobs.submit_regenerate_scene_script(
-                topic_id,
-                params["scene_id"],
-                **options,
-            )
-            return job.to_dict(), 202
-        if action == "assemble_job":
-            data = body_loader()
-            _reject_unknown_fields(
-                data,
-                {"max_attempts"},
-                "assembly request",
-            )
-            job = self.jobs.submit_assembly(
-                topic_id,
-                max_attempts=_default_integer(
-                    data,
-                    "max_attempts",
-                    1,
-                    minimum=1,
-                    maximum=10,
-                ),
-            )
-            return job.to_dict(), 202
-        if action in {
-            "validate_job",
-            "fact_check_job",
-            "content_quality_job",
-        }:
-            data = body_loader()
-            _reject_unknown_fields(
-                data,
-                {"artifact_kind", "artifact_id", "revision_id"},
-                "quality action request",
-            )
-            artifact_ref = artifact_ref_from_api(
-                _required_string(data, "artifact_kind"),
-                _required_string(data, "artifact_id"),
-            )
-            revision_id = _required_string(data, "revision_id")
-            if action == "validate_job":
-                job = self.jobs.submit_validation(
-                    topic_id,
-                    artifact_ref,
-                    revision_id,
-                )
-            elif action == "fact_check_job":
-                job = self.jobs.submit_fact_check(
-                    topic_id,
-                    artifact_ref,
-                    revision_id,
-                )
-            else:
-                job = self.jobs.submit_content_quality(
-                    topic_id,
-                    artifact_ref,
-                    revision_id,
-                )
-            return job.to_dict(), 202
         if action == "assets":
             return self.assets.list_assets(topic_id), 200
         if action == "asset_import":
@@ -2048,27 +1987,6 @@ class WorkspaceApi:
             return self.assets.update_youtube_metadata(
                 topic_id,
                 body_loader(),
-            ), 200
-        if action == "export_readiness":
-            return self.exports.readiness(topic_id), 200
-        if action == "exports":
-            return self.exports.list_exports(topic_id), 200
-        if action == "export_create":
-            data = body_loader()
-            _reject_unknown_fields(
-                data,
-                {"export_id", "quality_override"},
-                "export request",
-            )
-            return self.exports.create_export(
-                topic_id,
-                export_id=_optional_string(data, "export_id"),
-                quality_override=data.get("quality_override"),
-            ), 201
-        if action == "export":
-            return self.exports.get_export(
-                topic_id,
-                params["export_id"],
             ), 200
         raise ApiError("INTERNAL_ERROR", "Unknown API action", 500)
 
@@ -2453,28 +2371,6 @@ def _single_query_value(
             f"{field} must be provided exactly once"
         )
     return values[0]
-
-
-def _generation_options(data: dict[str, Any]) -> dict[str, Any]:
-    _reject_unknown_fields(
-        data,
-        {"prompt_revision_id", "mock", "max_attempts"},
-        "regeneration request",
-    )
-    return {
-        "prompt_revision_id": _optional_string(
-            data,
-            "prompt_revision_id",
-        ),
-        "mock": _default_bool(data, "mock", False),
-        "max_attempts": _default_integer(
-            data,
-            "max_attempts",
-            1,
-            minimum=1,
-            maximum=10,
-        ),
-    }
 
 
 def _default_bool(

@@ -9,6 +9,10 @@ from typing import Any, Callable, Mapping
 from uuid import uuid4
 
 from core.application.assets import ManualAssetService
+from core.application.config.effective_spec_service import (
+    effective_project_spec,
+    effective_render_spec,
+)
 from core.application.jobs.resource_scheduler import ResourceScheduler
 from core.application.operator import OperatorSettingsService
 from core.application.rendering.render_plan_service import RenderPlanService
@@ -121,6 +125,11 @@ class RenderWorkflowService:
             **stored,
             "profiles": [RenderProfile().to_dict()],
             "defaults": request.to_dict(),
+            "effective_spec": effective_render_spec(
+                topic,
+                request,
+                data_dir=self.workspace.data_dir,
+            ).to_dict(),
             "music_assets": music_assets,
             "readiness": {
                 "ready": not blockers,
@@ -133,6 +142,18 @@ class RenderWorkflowService:
                 "scene_count": len(plan.scenes) if plan is not None else 0,
             },
         }
+
+    def effective_spec(
+        self,
+        topic: str,
+        payload: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        request = self._request(topic, payload)
+        return effective_render_spec(
+            topic,
+            request,
+            data_dir=self.workspace.data_dir,
+        ).to_dict()
 
     def preview_plan(self, topic: str, payload: Mapping[str, Any]) -> dict[str, Any]:
         return self.plan_service.build(
@@ -487,6 +508,10 @@ class RenderWorkflowService:
         completed_at: str,
         validation: MediaValidationReport,
     ) -> RenderManifest:
+        project_spec = effective_project_spec(
+            plan.topic,
+            data_dir=self.workspace.data_dir,
+        )
         return RenderManifest(
             manifest_id=revision.manifest_id,
             topic=plan.topic,
@@ -518,6 +543,8 @@ class RenderWorkflowService:
             status="succeeded" if validation.valid else "failed",
             created_at=started_at,
             completed_at=completed_at,
+            effective_project_spec=project_spec.to_dict(),
+            effective_render_spec=plan.effective_render_spec,
         )
 
     def _timestamp(self) -> str:

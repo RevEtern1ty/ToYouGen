@@ -218,6 +218,10 @@ def test_render_plan_is_deterministic_and_revision_bound(tmp_path: Path) -> None
     assert first.final_script_revision_id == FINAL_ID
     assert first.scene_plan_revision_id == SCENE_PLAN_ID
     assert first.total_duration_sec == 11.0
+    assert first.effective_render_spec is not None
+    assert first.effective_render_spec["topic_id"] == TOPIC
+    assert first.effective_render_spec["max_duration_sec"] == 600
+    assert first.effective_render_spec["spec_sha256"]
     assert [scene.scene_id for scene in first.scenes] == ["scene_one", "scene_two"]
     assert first.scenes[0].subtitle_segments[0].timing_source == "provider_alignment"
     assert first.scenes[1].subtitle_segments[0].timing_source == "scene_duration"

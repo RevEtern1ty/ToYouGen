@@ -304,6 +304,25 @@ def build_parser() -> argparse.ArgumentParser:
     jobs_cancel = jobs_sub.add_parser("cancel")
     jobs_cancel.add_argument("job_id")
 
+    production_parser = sub.add_parser(
+        "production",
+        help="Inspect or deliver through the canonical browser application graph",
+    )
+    production_sub = production_parser.add_subparsers(
+        dest="production_cmd",
+        required=True,
+    )
+    for command in ("inspect", "readiness"):
+        action = production_sub.add_parser(command)
+        action.add_argument("topic")
+    render_plan = production_sub.add_parser("render-plan")
+    render_plan.add_argument("topic")
+    render_plan.add_argument("--request-json", default="{}")
+    production_export = production_sub.add_parser("export")
+    production_export.add_argument("topic")
+    production_export.add_argument("--export-id")
+    production_export.add_argument("--quality-override-json")
+
     # INIT
     init_parser = sub.add_parser("init", help="Create new topic")
     init_parser.add_argument("topic")

@@ -2,46 +2,48 @@ from __future__ import annotations
 
 import json
 
-from core.application.jobs import GenerationJobApplication
+from core.application.production import ProductionCommand, ProductionCommandService
 
 
 def handle_regenerate(args) -> int:
-    application = GenerationJobApplication()
-    common = {
+    service = ProductionCommandService()
+    payload = {
         "prompt_revision_id": args.prompt_revision,
         "mock": args.mock,
         "max_attempts": args.max_attempts,
-        "auto_start": False,
+        "execute": True,
     }
     if args.regenerate_kind == "outline":
-        job = application.submit_regenerate_outline(
-            args.topic,
-            **common,
-        )
+        command_name = "generation.regenerate_outline"
     elif args.regenerate_kind == "scene":
-        job = application.submit_regenerate_scene(
-            args.topic,
-            args.scene,
-            **common,
-        )
+        command_name = "generation.regenerate_scene"
+        payload["scene_id"] = args.scene
     else:
-        job = application.submit_regenerate_scene_script(
-            args.topic,
-            args.scene,
-            **common,
+        command_name = "generation.regenerate_scene_script"
+        payload["scene_id"] = args.scene
+    result = service.execute(
+        ProductionCommand(
+            name=command_name,
+            topic_id=args.topic,
+            payload=payload,
         )
-    completed = application.execute_queued_job(job.job_id)
-    print(json.dumps(completed.to_dict(), indent=2))
-    return 0 if completed.status.value == "SUCCEEDED" else 2
+    )
+    completed = dict(result.payload)
+    print(json.dumps(completed, indent=2))
+    return 0 if completed["status"] == "SUCCEEDED" else 2
 
 
 def handle_assemble(args) -> int:
-    application = GenerationJobApplication()
-    job = application.submit_assembly(
-        args.topic,
-        max_attempts=args.max_attempts,
-        auto_start=False,
+    result = ProductionCommandService().execute(
+        ProductionCommand(
+            name="generation.assemble_final_script",
+            topic_id=args.topic,
+            payload={
+                "max_attempts": args.max_attempts,
+                "execute": True,
+            },
+        )
     )
-    completed = application.execute_queued_job(job.job_id)
-    print(json.dumps(completed.to_dict(), indent=2))
-    return 0 if completed.status.value == "SUCCEEDED" else 2
+    completed = dict(result.payload)
+    print(json.dumps(completed, indent=2))
+    return 0 if completed["status"] == "SUCCEEDED" else 2

@@ -282,6 +282,7 @@ class RenderPlan:
     scenes: tuple[SceneRenderPlan, ...]
     total_duration_sec: float
     created_at: str
+    effective_render_spec: Mapping[str, Any] | None = None
     schema_version: int = RENDER_SCHEMA_VERSION
 
     def __post_init__(self) -> None:
@@ -307,6 +308,12 @@ class RenderPlan:
         if abs(self.scenes[-1].end_sec - self.total_duration_sec) > 0.01:
             raise ValidationError("render plan total duration is inconsistent")
         _timestamp(self.created_at, "created_at")
+        if self.effective_render_spec is not None:
+            _production_spec(
+                self.effective_render_spec,
+                "effective_render_spec",
+                self.topic,
+            )
 
     @property
     def plan_sha256(self) -> str:
@@ -331,6 +338,11 @@ class RenderPlan:
             "request": self.request.fingerprint_payload(),
             "scenes": [scene.to_dict() for scene in self.scenes],
             "total_duration_sec": self.total_duration_sec,
+            "effective_render_spec": (
+                dict(self.effective_render_spec)
+                if self.effective_render_spec is not None
+                else None
+            ),
         }
 
     def to_dict(self) -> dict[str, Any]:
@@ -432,6 +444,8 @@ class RenderManifest:
     status: str
     created_at: str
     completed_at: str
+    effective_project_spec: Mapping[str, Any] | None = None
+    effective_render_spec: Mapping[str, Any] | None = None
     schema_version: int = RENDER_SCHEMA_VERSION
 
     def __post_init__(self) -> None:
@@ -484,6 +498,18 @@ class RenderManifest:
             raise ValidationError("render manifest status is invalid")
         _timestamp(self.created_at, "created_at")
         _timestamp(self.completed_at, "completed_at")
+        if self.effective_project_spec is not None:
+            _production_spec(
+                self.effective_project_spec,
+                "effective_project_spec",
+                self.topic,
+            )
+        if self.effective_render_spec is not None:
+            _production_spec(
+                self.effective_render_spec,
+                "effective_render_spec",
+                self.topic,
+            )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -723,6 +749,31 @@ def _timestamp(value: Any, name: str) -> str:
     if parsed.tzinfo is None:
         raise ValidationError(f"{name} must include a timezone")
     return value
+
+
+def _production_spec(
+    value: Mapping[str, Any],
+    name: str,
+    topic: str,
+) -> None:
+    if not isinstance(value, Mapping):
+        raise ValidationError(f"{name} must be an object")
+    if value.get("schema_version") != 1:
+        raise ValidationError(f"{name} schema is unsupported")
+    if value.get("topic_id") != topic:
+        raise ValidationError(f"{name} topic does not match render topic")
+    digest = _sha256(value.get("spec_sha256"), f"{name}.spec_sha256")
+    try:
+        encoded = json.dumps(
+            {key: item for key, item in value.items() if key != "spec_sha256"},
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise ValidationError(f"{name} must be JSON serializable") from exc
+    if hashlib.sha256(encoded).hexdigest() != digest:
+        raise ValidationError(f"{name} checksum is invalid")
 
 
 def _greatest_common_divisor(left: int, right: int) -> int:
