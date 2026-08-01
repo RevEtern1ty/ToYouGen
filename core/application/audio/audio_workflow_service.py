@@ -38,6 +38,7 @@ from core.production.audio.providers.base import (
     AudioProviderResponse,
 )
 from core.production.audio.providers.factory import create_audio_provider
+from core.production.video.tool_resolver import MediaToolResolver
 from exceptions.validation import ValidationError
 
 
@@ -76,9 +77,15 @@ class AudioWorkflowService:
             base_dir=self.data_dir.parent,
         )
         settings = self.operator_settings.get_settings()["settings"]
-        self.processor = processor or AudioProcessor(
-            ffmpeg_path=settings["ffmpeg_path"]
-        )
+        if processor is not None:
+            self.processor = processor
+        else:
+            media_tools = MediaToolResolver(
+                explicit_ffmpeg=settings["ffmpeg_path"],
+            ).resolve()
+            self.processor = AudioProcessor(
+                ffmpeg_path=(media_tools.ffmpeg_path or settings["ffmpeg_path"])
+            )
         self._provider_factory = provider_factory or create_audio_provider
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._id_factory = id_factory or _new_id

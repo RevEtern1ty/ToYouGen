@@ -36,6 +36,7 @@ from core.production.visuals.visual_processor import (
     VisualInspection,
     VisualProcessor,
 )
+from core.production.video.tool_resolver import MediaToolResolver
 from exceptions.validation import ValidationError
 
 
@@ -87,7 +88,13 @@ class VisualWorkflowService:
             data_dir=self.data_dir,
             output_dir=self.output_dir,
         )
-        self.processor = processor or VisualProcessor()
+        if processor is not None:
+            self.processor = processor
+        else:
+            media_tools = MediaToolResolver().resolve()
+            self.processor = VisualProcessor(
+                ffprobe_path=media_tools.ffprobe_path or "ffprobe"
+            )
         self._provider_factory = provider_factory or create_visual_provider
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._id_factory = id_factory or _new_id

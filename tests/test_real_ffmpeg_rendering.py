@@ -19,11 +19,20 @@ from core.domain.rendering import (
     SubtitleSegment,
     VisualAllocation,
 )
-from core.production.video import FFmpegRunner, RenderEngine
+from core.production.video import FFmpegRunner, MediaToolResolver, RenderEngine
 
 
-FFMPEG_PATH = os.environ.get("TOYOUGEN_FFMPEG_PATH") or shutil.which("ffmpeg")
-FFPROBE_PATH = os.environ.get("TOYOUGEN_FFPROBE_PATH") or shutil.which("ffprobe")
+_MEDIA_TOOLS = MediaToolResolver().resolve()
+FFMPEG_PATH = (
+    os.environ.get("TOYOUGEN_FFMPEG_PATH")
+    or _MEDIA_TOOLS.ffmpeg_path
+    or shutil.which("ffmpeg")
+)
+FFPROBE_PATH = (
+    os.environ.get("TOYOUGEN_FFPROBE_PATH")
+    or _MEDIA_TOOLS.ffprobe_path
+    or shutil.which("ffprobe")
+)
 FFMPEG_AVAILABLE = bool(FFMPEG_PATH and FFPROBE_PATH)
 
 

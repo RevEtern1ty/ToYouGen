@@ -9,6 +9,7 @@ from typing import Any, Callable, Mapping
 from uuid import uuid4
 
 from core.application.assets import ManualAssetService
+from core.application.jobs.resource_scheduler import ResourceScheduler
 from core.application.operator import OperatorSettingsService
 from core.application.rendering.render_plan_service import RenderPlanService
 from core.application.rendering.render_store import RenderStore
@@ -26,6 +27,7 @@ from core.domain.rendering import (
 )
 from core.production.video import (
     FFmpegRunner,
+    MediaToolResolver,
     MediaValidator,
     RenderCancelledError,
     RenderEngine,
@@ -47,6 +49,7 @@ class RenderWorkflowService:
         engine: RenderEngine | None = None,
         validator: MediaValidator | None = None,
         executor: ThreadPoolExecutor | None = None,
+        scheduler: ResourceScheduler | None = None,
         clock: Callable[[], datetime] | None = None,
         id_factory: Callable[[str], str] | None = None,
     ) -> None:
@@ -68,17 +71,22 @@ class RenderWorkflowService:
             ffmpeg_path = self.operator_settings.get_settings()["settings"][
                 "ffmpeg_path"
             ]
+            resolution = MediaToolResolver(
+                explicit_ffmpeg=ffmpeg_path,
+            ).resolve()
             runner = FFmpegRunner(
-                ffmpeg_path=ffmpeg_path,
-                ffprobe_path=_ffprobe_path(ffmpeg_path),
+                ffmpeg_path=resolution.ffmpeg_path or ffmpeg_path,
+                ffprobe_path=(
+                    resolution.ffprobe_path or _ffprobe_path(ffmpeg_path)
+                ),
             )
             engine = engine or RenderEngine(runner)
             validator = validator or MediaValidator(runner)
         self.engine = engine
         self.validator = validator
-        self._executor = executor or ThreadPoolExecutor(
-            max_workers=2,
-            thread_name_prefix="toyougen-render",
+        self._executor = executor
+        self._scheduler = scheduler or (
+            None if executor is not None else ResourceScheduler()
         )
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._id_factory = id_factory or _new_id
@@ -142,7 +150,16 @@ class RenderWorkflowService:
         job = self._new_job(plan)
         with self._lock:
             self.store.create_job(job, plan)
-            future = self._executor.submit(self._execute, job, plan)
+            if self._scheduler is not None:
+                future = self._scheduler.submit(
+                    job.job_id,
+                    "render",
+                    lambda: self._execute(job, plan),
+                )
+            else:
+                if self._executor is None:
+                    raise RuntimeError("render executor is unavailable")
+                future = self._executor.submit(self._execute, job, plan)
             self._futures[job.job_id] = future
         return job.to_dict()
 

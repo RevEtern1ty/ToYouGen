@@ -93,7 +93,7 @@ def test_first_run_diagnostics_are_actionable_and_secret_safe(
     result = DiagnosticsService(service).run()
 
     assert result["status"] == "READY_WITH_WARNINGS"
-    assert len(result["checks"]) == 12
+    assert len(result["checks"]) == 13
     assert all(
         {"key", "label", "status", "message", "action"} <= set(check)
         for check in result["checks"]
@@ -106,6 +106,7 @@ def test_first_run_diagnostics_are_actionable_and_secret_safe(
         "output_dir",
         "export_dir",
         "backup_dir",
+        "path_budget",
         "ffmpeg",
         "text_provider",
         "tts_provider",
@@ -139,6 +140,9 @@ def test_backup_restore_checksums_conflicts_and_path_traversal(
 
     assert inspected["checksum_verified"] is True
     assert inspected["file_count"] >= 4
+    rehearsal = backups.rehearse_restore(created["backup_id"])
+    assert rehearsal["status"] == "PASSED"
+    assert rehearsal["runtime_modified"] is False
     restored = backups.restore_project(
         created["backup_id"],
         target_topic_id="backup_demo_copy",

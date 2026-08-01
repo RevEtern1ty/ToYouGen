@@ -3,6 +3,10 @@ from core.production.video.ffmpeg_runner import (
     FFmpegRunner,
     FFmpegUnavailableError,
 )
+from core.production.video.tool_resolver import (
+    MediaToolResolution,
+    MediaToolResolver,
+)
 from core.production.video.render_engine import (
     RenderCancelledError,
     RenderEngine,
@@ -14,6 +18,8 @@ from core.production.video.media_validator import MediaValidator
 __all__ = [
     "CommandResult",
     "FFmpegRunner",
+    "MediaToolResolution",
+    "MediaToolResolver",
     "FFmpegUnavailableError",
     "MediaValidator",
     "RenderCancelledError",

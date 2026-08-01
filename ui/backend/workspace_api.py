@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler
 from typing import Any, Callable, Mapping
 from urllib.parse import parse_qs, unquote, urlparse
 
-from core.application.assets import ManualAssetService
+from core.application.assets import ManualAssetService, StagedUpload, stage_upload
 from core.application.audio import AudioWorkflowService
 from core.application.export import FirstVideoExportService
 from core.domain.export_readiness import ExportReadinessError
@@ -23,10 +23,12 @@ from core.application.workspace import (
     TopicWorkspaceService,
 )
 from core.application.jobs import GenerationJobApplication
+from core.application.jobs import ResourceScheduler
 from core.application.operator import (
     BackupService,
     DiagnosticsService,
     OperatorSettingsService,
+    StoragePolicyService,
     OperatorLogService,
     RecoveryService,
 )
@@ -93,6 +95,10 @@ ROUTES = (
         "operator_recovery_restore",
     ),
     _route("GET", r"/api/operator/backups", "operator_backups"),
+    _route("GET", r"/api/operator/storage", "operator_storage"),
+    _route("POST", r"/api/operator/storage/preview", "operator_storage_preview"),
+    _route("POST", r"/api/operator/storage/cleanup", "operator_storage_cleanup"),
+    _route("POST", r"/api/operator/storage/pin", "operator_storage_pin"),
     _route("POST", r"/api/operator/backups", "operator_backup_create"),
     _route(
         "GET",
@@ -103,6 +109,11 @@ ROUTES = (
         "POST",
         r"/api/operator/backups/(?P<backup_id>[^/]+)/restore",
         "operator_backup_restore",
+    ),
+    _route(
+        "POST",
+        r"/api/operator/backups/(?P<backup_id>[^/]+)/rehearse",
+        "operator_backup_rehearse",
     ),
     _route("POST", r"/api/operator/shutdown", "operator_shutdown"),
     _route("GET", r"/api/projects", "projects"),
@@ -650,6 +661,7 @@ class WorkspaceApi:
         recovery_service: RecoveryService | None = None,
         backup_service: BackupService | None = None,
         log_service: OperatorLogService | None = None,
+        storage_service: StoragePolicyService | None = None,
         audio_service: AudioWorkflowService | None = None,
         visual_service: VisualWorkflowService | None = None,
         rendering_service: RenderWorkflowService | None = None,
@@ -675,6 +687,7 @@ class WorkspaceApi:
             operator_values["export_dir"],
             "export_dir",
         )
+        self.scheduler = ResourceScheduler()
         self.workspace = workspace_service or TopicWorkspaceService(
             data_dir=configured_data_dir,
             output_dir=configured_output_dir,
@@ -689,6 +702,7 @@ class WorkspaceApi:
         self.jobs = job_application or GenerationJobApplication(
             data_dir=self.workspace.data_dir,
             output_dir=self.workspace.output_dir,
+            scheduler=self.scheduler,
         )
         self.projects = project_service or ProjectService(
             data_dir=self.workspace.data_dir,
@@ -726,6 +740,7 @@ class WorkspaceApi:
             workspace_service=self.workspace,
             operator_settings=self.operator_settings,
             asset_service=self.assets,
+            scheduler=self.scheduler,
         )
         self.diagnostics = diagnostics_service or DiagnosticsService(
             self.operator_settings
@@ -735,6 +750,7 @@ class WorkspaceApi:
         )
         self.backups = backup_service or BackupService(self.operator_settings)
         self.logs = log_service or OperatorLogService(self.operator_settings)
+        self.storage = storage_service or StoragePolicyService(self.operator_settings)
 
     def _recovery_action(self, data: dict[str, Any]) -> dict[str, Any]:
         _reject_unknown_fields(
@@ -884,25 +900,39 @@ class WorkspaceApi:
                 daemon=True,
             ).start()
             return True
-        result, status = self._execute(
-            route.action,
-            params,
-            query,
-            lambda: read_json_body(handler),
-            lambda: read_binary_body(
-                handler,
-                max_bytes=(
-                    MAX_SOURCE_BYTES
-                    if route.action == "source_import"
-                    else (
-                        self.operator_settings.get_settings()["settings"]
-                        ["max_asset_size_mb"]
-                        * 1024
-                        * 1024
+        uploads: list[StagedUpload] = []
+
+        def binary_loader() -> StagedUpload:
+            if not uploads:
+                uploads.append(
+                    read_binary_upload(
+                        handler,
+                        temp_root=self.workspace.output_dir / ".ingest",
+                        max_bytes=(
+                            MAX_SOURCE_BYTES
+                            if route.action == "source_import"
+                            else (
+                                self.operator_settings.get_settings()["settings"]
+                                ["max_asset_size_mb"]
+                                * 1024
+                                * 1024
+                            )
+                        ),
                     )
-                ),
-            ),
-        )
+                )
+            return uploads[0]
+
+        try:
+            result, status = self._execute(
+                route.action,
+                params,
+                query,
+                lambda: read_json_body(handler),
+                binary_loader,
+            )
+        finally:
+            for upload in uploads:
+                upload.cleanup()
         json_response(handler, result, status=status)
         return True
 
@@ -912,7 +942,7 @@ class WorkspaceApi:
         params: dict[str, str],
         query: dict[str, list[str]],
         body_loader: Callable[[], dict[str, Any]],
-        binary_loader: Callable[[], bytes],
+        binary_loader: Callable[[], StagedUpload],
     ) -> tuple[dict[str, Any], int]:
         if action == "operator_health":
             return {
@@ -944,6 +974,28 @@ class WorkspaceApi:
             return self.recovery.restore_recovery_move(params["move_id"]), 200
         if action == "operator_backups":
             return {"backups": self.backups.list_backups()}, 200
+        if action == "operator_storage":
+            return self.storage.inventory(), 200
+        if action == "operator_storage_preview":
+            return self.storage.preview(body_loader()), 200
+        if action == "operator_storage_cleanup":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"plan_id", "confirmation"},
+                "storage cleanup request",
+            )
+            return self.storage.cleanup(
+                _required_string(data, "plan_id"),
+                confirmation=_required_string(data, "confirmation"),
+            ), 200
+        if action == "operator_storage_pin":
+            data = body_loader()
+            _reject_unknown_fields(data, {"item_id", "pinned"}, "storage pin request")
+            return self.storage.set_pin(
+                _required_string(data, "item_id"),
+                pinned=_default_bool(data, "pinned", True),
+            ), 200
         if action == "operator_backup":
             return self.backups.inspect_backup(params["backup_id"]), 200
         if action == "operator_backup_create":
@@ -981,6 +1033,10 @@ class WorkspaceApi:
                 source_topic_id=_optional_string(data, "source_topic_id"),
                 target_topic_id=_optional_string(data, "target_topic_id"),
             ), 201
+        if action == "operator_backup_rehearse":
+            data = body_loader()
+            _reject_unknown_fields(data, set(), "backup rehearsal request")
+            return self.backups.rehearse_restore(params["backup_id"]), 200
         if action == "projects":
             try:
                 projects = self.projects.list_projects()
@@ -1111,16 +1167,18 @@ class WorkspaceApi:
                     for job in self.jobs.job_service.list_jobs(
                         topic_id=topic_id
                     )
-                ]
+                ],
+                "scheduler": self.jobs.scheduler_snapshot(),
             }, 200
         if action == "job":
             return self.jobs.job_service.get_job(
                 params["job_id"]
             ).to_dict(), 200
         if action == "job_cancel":
-            return self.jobs.job_service.request_cancellation(
-                params["job_id"]
-            ).to_dict(), 200
+            job_id = params["job_id"]
+            cancelled = self.jobs.job_service.request_cancellation(job_id)
+            self.jobs.runner.scheduler.cancel(job_id)
+            return cancelled.to_dict(), 200
         if action == "job_log":
             job = self.jobs.job_service.get_job(params["job_id"])
             path = self.jobs.job_service.store.log_path(job.job_id)
@@ -1271,7 +1329,7 @@ class WorkspaceApi:
                 topic_id,
                 params["scene_id"],
                 filename=_single_query_value(query, "filename"),
-                audio_bytes=binary_loader(),
+                audio_bytes=_upload_bytes(binary_loader()),
             ), 201
         if action == "audio_approve":
             data = body_loader()
@@ -1364,7 +1422,7 @@ class WorkspaceApi:
                 params["scene_id"],
                 params["slot_kind"],
                 filename=_single_query_value(query, "filename"),
-                content=binary_loader(),
+                content=_upload_bytes(binary_loader()),
                 license_metadata=_visual_license_from_query(query),
             ), 201
         if action == "visual_approve":
@@ -1417,7 +1475,7 @@ class WorkspaceApi:
             return self.visuals.import_thumbnail(
                 topic_id,
                 filename=_single_query_value(query, "filename"),
-                content=binary_loader(),
+                content=_upload_bytes(binary_loader()),
                 prompt=_optional_query_value(query, "prompt") or "",
                 license_metadata=_visual_license_from_query(query),
             ), 201
@@ -1526,7 +1584,7 @@ class WorkspaceApi:
             return self.sources.import_file(
                 topic_id,
                 filename=_single_query_value(query, "filename"),
-                content=binary_loader(),
+                content=_upload_bytes(binary_loader(), max_bytes=MAX_SOURCE_BYTES),
                 **metadata,
             ), 201
         if action == "source_update":
@@ -2184,6 +2242,23 @@ def read_binary_body(
     *,
     max_bytes: int = MAX_BINARY_BODY_BYTES,
 ) -> bytes:
+    upload = read_binary_upload(
+        handler,
+        temp_root=RUNTIME_ROOT / ".ingest",
+        max_bytes=max_bytes,
+    )
+    try:
+        return upload.read_bytes(max_bytes=max_bytes)
+    finally:
+        upload.cleanup()
+
+
+def read_binary_upload(
+    handler: BaseHTTPRequestHandler,
+    *,
+    temp_root: Path,
+    max_bytes: int = MAX_BINARY_BODY_BYTES,
+) -> StagedUpload:
     content_type = handler.headers.get("Content-Type", "")
     media_type, _ = _parse_content_type(content_type)
     if media_type != "application/octet-stream":
@@ -2219,7 +2294,32 @@ def read_binary_body(
             f"Asset body exceeds {max_bytes} bytes",
             413,
         )
-    return handler.rfile.read(length)
+    try:
+        return stage_upload(
+            handler.rfile,
+            content_length=length,
+            max_bytes=max_bytes,
+            temp_root=temp_root,
+        )
+    except ValidationError as exc:
+        message = str(exc)
+        if "insufficient disk space" in message:
+            raise ApiError("INSUFFICIENT_STORAGE", message, 507) from exc
+        if "exceeds" in message:
+            raise ApiError("PAYLOAD_TOO_LARGE", message, 413) from exc
+        raise ApiError("INVALID_REQUEST", message, 400) from exc
+
+
+def _upload_bytes(
+    upload: StagedUpload | bytes,
+    *,
+    max_bytes: int = MAX_BINARY_BODY_BYTES,
+) -> bytes:
+    if isinstance(upload, bytes):
+        if len(upload) > max_bytes:
+            raise ValidationError(f"uploaded file exceeds {max_bytes} bytes")
+        return upload
+    return upload.read_bytes(max_bytes=max_bytes)
 
 
 def _parse_content_type(value: str) -> tuple[str, str | None]:

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import importlib.util
 import os
-import shutil
 import socket
 import sys
 import uuid
@@ -12,6 +11,13 @@ from typing import Any
 from core.application.operator.settings_service import OperatorSettingsService
 from core.application.operator.release_service import ReleaseService
 from core.infrastructure.storage.topic_registry import load_registry
+from core.infrastructure.storage.path_policy import (
+    PathBudget,
+    make_parents,
+    native_path,
+    unlink_path,
+)
+from core.production.video.tool_resolver import MediaToolResolver
 from exceptions.validation import ValidationError
 
 
@@ -78,15 +84,44 @@ class DiagnosticsService:
             ("backup_dir", "Backup directory"),
         ):
             checks.append(self._directory_check(field, label, values[field]))
+        path_diagnostics = [
+            PathBudget().diagnose(
+                self.settings.resolve_runtime_path(values[field], field)
+            )
+            for field in ("data_dir", "output_dir", "export_dir", "backup_dir")
+        ]
+        over_budget = [item for item in path_diagnostics if not item.within_budget]
+        checks.append(
+            _check(
+                "path_budget",
+                "Windows path budget",
+                "WARN" if over_budget else "PASS",
+                (
+                    "; ".join(
+                        f"{item.absolute_length}/{item.path_budget}: {item.path}"
+                        for item in over_budget
+                    )
+                    if over_budget
+                    else "Runtime roots are within the conservative path budget."
+                ),
+                "Choose a shorter application data root before media rendering.",
+            )
+        )
 
-        ffmpeg = values["ffmpeg_path"]
-        ffmpeg_found = _find_executable(ffmpeg)
+        media_tools = MediaToolResolver(
+            explicit_ffmpeg=values["ffmpeg_path"],
+        ).resolve()
         checks.append(
             _check(
                 "ffmpeg",
                 "FFmpeg",
-                "PASS" if ffmpeg_found else "WARN",
-                str(ffmpeg_found or "FFmpeg was not found."),
+                "PASS" if media_tools.ready else "WARN",
+                (
+                    f"{media_tools.source}: {media_tools.ffmpeg_path}; "
+                    f"ffprobe: {media_tools.ffprobe_path}"
+                    if media_tools.ready
+                    else str(media_tools.error)
+                ),
                 "Install FFmpeg or set its executable path in Settings.",
             )
         )
@@ -160,9 +195,9 @@ class DiagnosticsService:
         path = self.settings.resolve_runtime_path(raw_path, field)
         marker = path / f".write-check-{uuid.uuid4().hex}"
         try:
-            path.mkdir(parents=True, exist_ok=True)
-            marker.write_text("ok", encoding="utf-8")
-            marker.unlink()
+            make_parents(path)
+            Path(native_path(marker)).write_text("ok", encoding="utf-8")
+            unlink_path(marker)
         except OSError as exc:
             return _check(
                 field,
@@ -211,14 +246,6 @@ def _port_available(port: int) -> bool:
     except OSError:
         return False
     return True
-
-
-def _find_executable(value: str) -> Path | None:
-    candidate = Path(value)
-    if candidate.parent != Path("."):
-        return candidate.resolve() if candidate.is_file() else None
-    found = shutil.which(value)
-    return Path(found) if found else None
 
 
 def _check(

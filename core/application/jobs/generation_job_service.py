@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
+from concurrent.futures import Future
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,10 @@ from core.domain.generation_job import (
 )
 from core.infrastructure.storage.generation_job_store import (
     GenerationJobStore,
+)
+from core.application.jobs.resource_scheduler import (
+    ResourceScheduler,
+    generation_resource_class,
 )
 from exceptions.validation import ValidationError
 
@@ -362,11 +367,12 @@ class GenerationJobRunner:
         service: GenerationJobService,
         *,
         retry_delay: Callable[[int], None] | None = None,
+        scheduler: ResourceScheduler | None = None,
     ) -> None:
         self.service = service
         self.retry_delay = retry_delay or (lambda retry_count: None)
-        self._threads: dict[str, threading.Thread] = {}
-        self._threads_lock = threading.Lock()
+        self.scheduler = scheduler or ResourceScheduler()
+        self._futures: dict[str, Future[Any]] = {}
 
     def execute(
         self,
@@ -416,32 +422,22 @@ class GenerationJobRunner:
         *,
         max_attempts: int = 1,
     ) -> GenerationJob:
-        thread = threading.Thread(
-            target=self._execute_thread,
-            args=(job.job_id, operation, max_attempts),
-            daemon=True,
-            name=f"generation-{job.job_id}",
-        )
-        with self._threads_lock:
-            self._threads[job.job_id] = thread
-        thread.start()
-        return job
-
-    def _execute_thread(
-        self,
-        job_id: str,
-        operation: Callable[[JobOperationControl], Any],
-        max_attempts: int,
-    ) -> None:
         try:
-            self.execute(
-                job_id,
-                operation,
-                max_attempts=max_attempts,
+            future = self.scheduler.submit(
+                job.job_id,
+                generation_resource_class(job.operation),
+                lambda: self.execute(
+                    job.job_id,
+                    operation,
+                    max_attempts=max_attempts,
+                ),
             )
-        finally:
-            with self._threads_lock:
-                self._threads.pop(job_id, None)
+        except Exception as exc:
+            self.service.start(job.job_id)
+            self.service.fail(job.job_id, exc, retryable=True)
+            raise
+        self._futures[job.job_id] = future
+        return job
 
 
 def _is_retryable(error: Exception) -> bool:

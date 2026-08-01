@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
 
+from core.production.video.tool_resolver import MediaToolResolver
 from exceptions.validation import ValidationError
 
 
@@ -32,6 +33,11 @@ class FFmpegRunner:
     ) -> None:
         if not isinstance(timeout_sec, (int, float)) or timeout_sec <= 0:
             raise ValidationError("FFmpeg timeout_sec must be positive")
+        if ffmpeg_path == "ffmpeg" and ffprobe_path == "ffprobe":
+            resolution = MediaToolResolver().resolve()
+            if resolution.ready:
+                ffmpeg_path = resolution.ffmpeg_path or ffmpeg_path
+                ffprobe_path = resolution.ffprobe_path or ffprobe_path
         self.ffmpeg_path = ffmpeg_path
         self.ffprobe_path = ffprobe_path
         self.timeout_sec = float(timeout_sec)

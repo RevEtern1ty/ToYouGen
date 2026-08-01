@@ -7,6 +7,11 @@ from core.application.jobs.generation_job_service import (
 from core.application.jobs.generation_job_application import (
     GenerationJobApplication,
 )
+from core.application.jobs.resource_scheduler import (
+    ResourceBudget,
+    ResourceScheduler,
+    generation_resource_class,
+)
 
 __all__ = [
     "GenerationJobRunner",
@@ -14,4 +19,7 @@ __all__ = [
     "GenerationJobApplication",
     "JobCancelledError",
     "JobOperationControl",
+    "ResourceBudget",
+    "ResourceScheduler",
+    "generation_resource_class",
 ]

@@ -9,6 +9,7 @@ from core.application.jobs.generation_job_service import (
     GenerationJobService,
     JobOperationControl,
 )
+from core.application.jobs.resource_scheduler import ResourceScheduler
 from core.application.quality import QualityActionService
 from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.domain.generation_job import GenerationJob
@@ -25,6 +26,7 @@ class GenerationJobApplication:
         runner: GenerationJobRunner | None = None,
         regeneration_service: SelectiveRegenerationService | None = None,
         quality_service: QualityActionService | None = None,
+        scheduler: ResourceScheduler | None = None,
     ) -> None:
         self.data_dir = Path(data_dir) if data_dir is not None else DATA_DIR
         self.output_dir = (
@@ -33,7 +35,10 @@ class GenerationJobApplication:
         self.job_service = job_service or GenerationJobService(
             self.output_dir
         )
-        self.runner = runner or GenerationJobRunner(self.job_service)
+        self.runner = runner or GenerationJobRunner(
+            self.job_service,
+            scheduler=scheduler,
+        )
         self.regeneration = (
             regeneration_service
             or SelectiveRegenerationService(
@@ -384,6 +389,9 @@ class GenerationJobApplication:
             operation,
             max_attempts=max_attempts,
         )
+
+    def scheduler_snapshot(self) -> dict[str, Any]:
+        return self.runner.scheduler.snapshot()
 
     def _submit(
         self,
