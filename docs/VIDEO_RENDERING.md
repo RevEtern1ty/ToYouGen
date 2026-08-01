@@ -18,11 +18,14 @@ ffmpeg -version
 ffprobe -version
 ```
 
-If they are not on `PATH`, open top-bar **Settings** and set **FFmpeg path** to
-the full `ffmpeg.exe` path. ToYouGen derives the companion `ffprobe.exe` path
-from that location. **Doctor** and the Render readiness panel report whether
-both tools are available. Text, audio mock, and visual preparation remain
-usable when the tools are missing, but **Start render** stays disabled.
+ToYouGen resolves one coherent FFmpeg/ffprobe pair in this order: the explicit
+Settings path, `TOYOUGEN_FFMPEG_PATH` plus `TOYOUGEN_FFPROBE_PATH`, an
+application-local `tools` or `bin` directory, and finally `PATH`. An explicit
+or environment pair is strict and does not silently fall through when invalid.
+Both executables receive a bounded `-version` smoke probe. **Doctor** and the
+Render readiness panel report the selected source and whether both tools are
+ready. Text, audio mock, and visual preparation remain usable when the tools are
+missing, but **Start render** stays disabled.
 
 ## Required approved inputs
 
@@ -80,9 +83,10 @@ bound to the exact final-script and scene-script revisions.
 ## Jobs, cancellation, and resume
 
 Before starting, use **Preview plan** to inspect scene count, estimated
-duration, plan ID, and plan SHA-256. **Start render** creates a persistent job.
-The screen shows stage progress, logs, cancellation, validation, current
-preview, and prior video revisions.
+duration, plan ID, and plan SHA-256. The preview is rejected when its computed
+duration exceeds `video.max_duration_sec`; equality is allowed. **Start
+render** creates a persistent job. The screen shows stage progress, logs,
+cancellation, validation, current preview, and prior video revisions.
 
 FFmpeg is invoked only with argument arrays and `shell=False`. The job stores:
 
@@ -96,6 +100,10 @@ Cancellation is cooperative between FFmpeg stages. A retry resumes only a
 scene intermediate whose completion marker matches both the plan checksum and
 the file checksum. Failed, cancelled, corrupt, or invalid results remain in
 diagnostic history and never replace the current validated video.
+
+Generation and render work share a bounded scheduler. The default global limit
+is four running tasks with 32 queued; only one render runs at a time. A full
+queue returns an actionable error instead of creating an unbounded thread.
 
 Persistent render data lives under:
 
@@ -148,7 +156,9 @@ metadata/youtube_metadata.json
 
 The package manifest records the video, render-manifest, subtitle, final-script
 revision IDs, plan hash, output hash, and validation status. Missing,
-checksum-invalid, failed, or stale video revisions are never copied.
+checksum-invalid, failed, stale, or over-limit video revisions are never copied.
+Export readiness reports `render.duration_limit` when the current validated
+render exceeds `video.max_duration_sec`.
 
 ## Tests
 

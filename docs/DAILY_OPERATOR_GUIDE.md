@@ -80,6 +80,10 @@ next export only while it still matches the approved final script.
 See [Local Video Rendering](VIDEO_RENDERING.md) for FFmpeg configuration,
 storage, resume behavior, validation limits, and export paths.
 
+Doctor also reports conservative Windows path-budget warnings. ToYouGen keeps
+its own revision and quality-report publication long-path safe, but FFmpeg or
+another external tool may still need a shorter application data root.
+
 ## Back up important work
 
 Use **Backup** on a project card before a risky edit or use top-bar **Backups**
@@ -92,6 +96,12 @@ copies project inputs and configuration, adds `(copy)` to the title, and resets
 generated state to keep project identity consistent.
 
 Read [Backup and Recovery](BACKUP_AND_RECOVERY.md) before a restore.
+
+For retention cleanup, always inspect the generated preview, pin anything that
+must be preserved, and type the exact plan ID to confirm. Project data, project
+history, exports, backups, and active work are protected by policy. Cleanup is
+audited but deleted eligible files are not recoverable, so rehearse a current
+backup first.
 
 ## End a work session
 

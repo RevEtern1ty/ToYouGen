@@ -77,6 +77,30 @@ checksum. The failed file stays in revision history for diagnosis but never
 becomes current and is not copied to export. See
 [Local Video Rendering](VIDEO_RENDERING.md).
 
+If readiness reports `render.duration_limit`, the validated render is longer
+than `video.max_duration_sec`. Shorten scene timing or raise the validated
+project limit, rebuild the plan, render again, and rerun export readiness. There
+is no silent duration override.
+
+## Doctor reports a Windows path-budget warning
+
+ToYouGen storage uses native long-path operations and compact quality-report
+directories, so the warning does not by itself mean project data is unreadable.
+It means an external tool may reject a future derived path. Prefer a shorter
+application data root before large media jobs. Do not manually rename revision,
+quality, job, or render folders; their semantic IDs are stored in metadata.
+
+## An upload or job is rejected before it starts
+
+Uploads require an exact positive `Content-Length`, the configured size limit,
+and enough free disk space for the staged file plus reserve. A disconnect or
+validation error removes the partial `.part` file automatically. Retry only
+after correcting the reported length, size, signature, or disk-space issue.
+
+Generation and rendering use a bounded queue. A `job queue is full` response
+means the configured running-plus-queued capacity is occupied; wait for active
+work or cancel a queued job. Do not repeatedly resubmit the same task ID.
+
 ## A provider request fails
 
 Check project provider, model, endpoint, timeout, and retry settings. `mock`

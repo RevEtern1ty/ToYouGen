@@ -31,6 +31,17 @@ support notes when investigating a failure.
 The application never writes API keys into a backup. Operator secrets live in a
 separate runtime file outside project backup contents.
 
+Before relying on a backup for cleanup or upgrade work, rehearse it. The
+rehearsal route extracts the archive into an isolated temporary directory,
+validates containment, checksums, and project metadata, and then removes the
+temporary copy. It reports `runtime_modified: false` and never changes the
+registry, project data, or output:
+
+```text
+POST /api/operator/backups/<backup_id>/rehearse
+{}
+```
+
 ## Restore a backup
 
 1. Open **Backups**.
@@ -72,6 +83,21 @@ Actions have deliberately narrow meanings:
 
 Recovery moves and registry snapshots live under `backups\recovery`. Do not
 manually rearrange that directory while ToYouGen is running.
+
+## Retention cleanup
+
+Storage inventory protects project data, current and historical project output,
+exports, backups, active jobs, active render work, and pinned items. Only
+classified cache, staged-upload, log, diagnostic, and inactive render
+intermediate files are eligible for retention cleanup.
+
+Cleanup requires a persisted preview followed by exact plan-ID confirmation.
+The plan expires after 24 hours. Every file is rechecked immediately before
+deletion and changed or newly protected files are skipped. Cleanup removes
+contained files individually and writes an audit record; it is not recoverable.
+Create and rehearse a backup before deleting any material operator state. See
+[Production Reliability Contracts](QUALITY_BUILD_RELIABILITY.md) for the API
+and default retention periods.
 
 ## Failure rules
 

@@ -6,27 +6,28 @@ Audited starting revision: `0a17345152a993a4042013fe0c637e9f62ce961a`
 
 ## Current Phase
 
-Phase 1 - Accuracy is complete. The implementation commits are:
+Phase 2 - Reliability is complete. The implementation commits are:
 
-1. `e69afa1` - multilingual fact report schema 2, exact evidence spans,
-   fail-closed verdicts, suspicious extraction coverage, and locale-aware
-   content-quality analyzer version 2.
-2. `4af594a` - versioned export readiness, structured blockers, strict report
-   freshness, warning-only human overrides, API/UI state, and manifest audit.
+1. `f11bbb7` - native Windows long-path publication, compact quality-report
+   storage with legacy reads, classified retention, streaming upload ingest,
+   free-space preflight, and isolated backup rehearsal.
+2. `e87ab17` - shared resource-bounded scheduler, workspace backpressure and
+   state, unified FFmpeg/ffprobe discovery, Doctor integration, and reliability
+   regression coverage.
+3. `c80b5c6` - render-plan and export enforcement of
+   `video.max_duration_sec`.
 
-The next required work is Phase 2 - Reliability:
+The next required work is Phase 3 - Canonical pipeline:
 
-1. IMP-004: centralize safe Windows path budgeting and short atomic paths.
-2. IMP-006: add classified storage inventory, retention preview, and protected
-   cleanup.
-3. IMP-007: replace whole-body media upload reads with bounded streaming ingest.
-4. IMP-008: introduce a persisted, resource-bounded job scheduler.
-5. IMP-013: enforce maximum video duration in the effective render and export
-   specification.
-6. IMP-014: centralize FFmpeg and ffprobe discovery and diagnostics.
+1. IMP-003: make the browser application graph canonical and make CLI/API thin
+   adapters over the same versioned application commands.
+2. IMP-024: verify Tk dynamic use and browser parity, then add an evidence-based
+   deprecation path without speculative removal.
+3. IMP-025: classify every dead-code/stub candidate after static and dynamic
+   inspection; remove only candidates with a tested replacement.
 
-Do not start Phase 3 until all Phase 2 issue-level acceptance tests and the
-complete offline suite pass.
+Do not start Phase 4 until CLI/API deterministic fixture equivalence, legacy
+compatibility behavior, browser parity, and the complete offline suite pass.
 
 ## Baseline Evidence
 
@@ -59,6 +60,27 @@ complete offline suite pass.
 - Safety and migration behavior are documented in
   `docs/FACTUAL_AND_EXPORT_SAFETY.md`.
 
+## Phase 2 Evidence
+
+- Implementation commits: `f11bbb7`, `e87ab17`, and `c80b5c6`.
+- Atomic short-path regression: 10 passed.
+- The three calibrated long-root failures from the baseline now pass.
+- Streaming upload disconnect, exact-length, rolling-hash, atomic-publication,
+  duplicate, and cleanup contracts pass.
+- Storage preview/confirmation, protected-file recheck, pin, audit,
+  free-space-preflight, and isolated backup-rehearsal contracts pass.
+- Scheduler capacity, queue overflow, resource pools, cancellation, and
+  single-render behavior pass.
+- Real FFmpeg suite: 12 passed through the central resolver without explicit
+  environment paths.
+- Full normal-path suite: `627 passed, 3 skipped`.
+- Full calibrated long-path suite: `627 passed, 3 skipped` in 42.02 seconds.
+  The single warning came from pytest's own cache directory, not a product path.
+- Python compile and JavaScript syntax checks pass.
+- No paid provider request was sent.
+- Reliability, migration, API, and operator contracts are documented in
+  `docs/QUALITY_BUILD_RELIABILITY.md`.
+
 Full commands, environment data, storage measurements, and browser measurements are in `docs/QUALITY_BUILD_BASELINE.md`. The issue contract is in `docs/QUALITY_BUILD_ISSUE_MATRIX.md`.
 
 ## Repository State Contract
@@ -74,10 +96,10 @@ Full commands, environment data, storage measurements, and browser measurements 
 
 ## Continuation Prompt
 
-Continue autonomously from Phase 2 using the imported audit and issue matrix.
-Start with a shared path-budget contract and calibrated long-root regressions,
-then implement storage inventory/retention, bounded upload streaming, scheduler
-budgets, duration enforcement, and unified FFmpeg discovery in coherent logical
-commits. Preserve compatibility and real user data, run issue-specific tests and
-the complete offline suite, update the issue matrix and this handoff, and only
-then continue to Phase 3.
+Continue autonomously from Phase 3 using the imported audit and issue matrix.
+First inventory every production entry point and build one deterministic fixture
+that can run through CLI and API over the same application commands. Preserve
+legacy names with explicit deprecation behavior. Inspect Tk and zero-static-use
+candidates dynamically before classifying or removing anything. Commit adapters,
+compatibility/deprecation work, and proven removals separately; run phase-specific
+equivalence tests and the complete offline suite before continuing to Phase 4.

@@ -21,17 +21,17 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 | IMP-001 | P0 | 1 | Fabricated Russian claim can be `supported` from year/name overlap | CLOSED | `e69afa1` |
 | IMP-002 | P0 | 1 | Export does not require a fresh content-quality report | CLOSED | `4af594a` |
 | IMP-003 | P1 | 3 | Legacy media path is mock-only; browser media path is real | OPEN | - |
-| IMP-004 | P1 | 2 | 3 failures under calibrated 83-character test root | OPEN | - |
+| IMP-004 | P1 | 2 | 3 failures under calibrated 83-character test root | CLOSED | `f11bbb7` |
 | IMP-005 | P1 | 4 | Empty project displays false generated/approved states | OPEN | - |
-| IMP-006 | P1 | 2 | No complete retention policy; output exceeds 1.46 GB | OPEN | - |
-| IMP-007 | P1 | 2 | Upload handler reads up to 500 MB into memory | OPEN | - |
-| IMP-008 | P1 | 2 | Ad-hoc job threads lack a shared resource budget | OPEN | - |
+| IMP-006 | P1 | 2 | No complete retention policy; output exceeds 1.46 GB | CLOSED | `f11bbb7`, `e87ab17` |
+| IMP-007 | P1 | 2 | Upload handler reads up to 500 MB into memory | CLOSED | `f11bbb7`, `e87ab17` |
+| IMP-008 | P1 | 2 | Ad-hoc job threads lack a shared resource budget | CLOSED | `e87ab17` |
 | IMP-009 | P1 | 5 | `local_http` text mode accepts remote HTTPS | OPEN | - |
 | IMP-010 | P1 | 4 | 390x844 Doctor overflow; most controls below 44x44 | OPEN | - |
 | IMP-011 | P1 | 5 | No authorized live provider qualification evidence | OPEN | - |
 | IMP-012 | P2 | 5 | Provider secrets are persisted in plaintext JSON | OPEN | - |
-| IMP-013 | P2 | 2 | `video.max_duration_sec` is not enforced by render | OPEN | - |
-| IMP-014 | P2 | 2 | Existing FFmpeg is skipped without explicit environment paths | OPEN | - |
+| IMP-013 | P2 | 2 | `video.max_duration_sec` is not enforced by render | CLOSED | `c80b5c6` |
+| IMP-014 | P2 | 2 | Existing FFmpeg is skipped without explicit environment paths | CLOSED | `e87ab17` |
 | IMP-015 | P2 | 6 | Baseline `/api/projects` p95 exceeded the target | OPEN | - |
 | IMP-016 | P2 | 4 | Frontend polls jobs every second while idle or hidden | OPEN | - |
 | IMP-017 | P2 | 6 | First-video visual assets remain static for about 20-33 seconds | OPEN | - |
@@ -99,7 +99,12 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** existing projects remain readable; new paths use short IDs; no silent rename of real project directories.
 - **Tests:** 120-320 character matrices through purpose-built roots, Unicode and spaces, revision/quality/render/export/backup/restore, interrupted migration.
 - **Documentation:** storage policy, migration runbook, troubleshooting.
-- **Status / commit:** OPEN / `-`.
+- **Status / commit:** CLOSED / `f11bbb7`.
+- **Closing evidence:** short sibling publication, native Windows long-path
+  operations, compact quality-report paths, legacy reads, and Doctor path
+  diagnostics are implemented. The three calibrated failures now pass, and the
+  complete suite passes from the longer calibrated root with 627 passed and
+  three skipped.
 - **Remaining limitation:** external tools and OS policies may impose lower limits; diagnostics must report them.
 
 ### IMP-005 - Backend workflow truth
@@ -122,8 +127,13 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Chosen design:** classified inventory, policy preview, dry run, explicit cleanup, audit log, pin/active/latest-export protection, free-space preflight, compact failure bundle, isolated restore rehearsal.
 - **Migration impact:** default policy is non-destructive until previewed; existing files are classified without immediate deletion.
 - **Tests:** dry run, pinned/active/latest preservation, expiry, idempotency, containment, low/full disk, interrupted cleanup and restore rehearsal.
-- **Documentation:** `QUALITY_BUILD_STORAGE_POLICY.md` and operator recovery guide.
-- **Status / commit:** OPEN / `-`.
+- **Documentation:** `QUALITY_BUILD_RELIABILITY.md` and operator recovery guide.
+- **Status / commit:** CLOSED / `f11bbb7`, `e87ab17`.
+- **Closing evidence:** the classified inventory protects project data,
+  current/history output, exports, backups, pins, active jobs, and active
+  renders. Persisted 24-hour previews require exact confirmation; cleanup
+  rechecks changed/protected files and appends an audit record. Free-space
+  preflight and isolated backup rehearsal have regression coverage.
 - **Remaining limitation:** real user cleanup requires explicit operator action until policy confidence is proven.
 
 ### IMP-007 - Streaming upload
@@ -135,7 +145,12 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** API response gains hash/deduplication metadata; accepted file types are validated more strictly.
 - **Tests:** synthetic 500 MB stream with peak memory budget, disconnect, mismatch, over-limit, signature, duplicate, low disk, traversal and atomic publish.
 - **Documentation:** upload limits and recovery behavior.
-- **Status / commit:** OPEN / `-`.
+- **Status / commit:** CLOSED / `f11bbb7`, `e87ab17`.
+- **Closing evidence:** the HTTP path stages exact-length request bodies in 64
+  KiB chunks with a rolling SHA-256, disk reserve, signature prefix, atomic
+  publication, duplicate metadata, and cleanup on success, validation failure,
+  and disconnect. Bounded-stream tests prove that the handler no longer uses a
+  whole-body 500 MB read.
 - **Remaining limitation:** browser/client upload progress depends on transport-level reporting.
 
 ### IMP-008 - Bounded job scheduler
@@ -147,7 +162,11 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** queued legacy jobs are normalized or failed with actionable recovery; no duplicate execution.
 - **Tests:** worker and provider limits, queue overflow, single render, cancel/restart/retry budget, duplicate prevention and cleanup protection.
 - **Documentation:** scheduler operations and recovery.
-- **Status / commit:** OPEN / `-`.
+- **Status / commit:** CLOSED / `e87ab17`.
+- **Closing evidence:** generation and render use one workspace scheduler with
+  global running/queue bounds and provider, I/O, CPU, and single-render pools.
+  Queue overflow is actionable, duplicate active IDs are rejected, queued
+  cancellation releases capacity, and the jobs API exposes resource state.
 - **Remaining limitation:** hard process termination can only be recovered at persisted stage boundaries.
 
 ### IMP-009 - Local versus remote providers
@@ -207,7 +226,11 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** old configurations retain their value; over-limit plans become blocked with remediation.
 - **Tests:** below/equal/above limit, stale UI, old config and explicit override if supported.
 - **Documentation:** video limits and effective spec.
-- **Status / commit:** OPEN / `-`.
+- **Status / commit:** CLOSED / `c80b5c6`.
+- **Closing evidence:** render planning rejects computed duration above the
+  configured maximum, equality remains valid, and export independently emits
+  `render.duration_limit` for an over-limit validated render. Plan and readiness
+  regressions pass in both complete suite gates.
 - **Remaining limitation:** externally imported video policy needs a documented exception decision.
 
 ### IMP-014 - FFmpeg discovery
@@ -219,7 +242,11 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** existing explicit settings remain highest priority; invalid binaries produce actionable diagnostics.
 - **Tests:** explicit/app-local/PATH/missing/wrong/timeout/unsupported/missing-ffprobe/release-package.
 - **Documentation:** resolver order and installation remediation.
-- **Status / commit:** OPEN / `-`.
+- **Status / commit:** CLOSED / `e87ab17`.
+- **Closing evidence:** Doctor and every media workflow use one resolver with
+  explicit, environment, application-local, and `PATH` precedence plus bounded
+  `-version` probes for a coherent pair. Twelve real FFmpeg tests execute without
+  explicit environment paths; missing, invalid, and timeout cases are covered.
 - **Remaining limitation:** bundled binary licensing and offline distribution remain Phase 7 decisions.
 
 ### IMP-015 - API performance
@@ -363,7 +390,7 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 |---|---|---|---|
 | 0 - Baseline | All initialized | COMPLETE | `00d3b27` |
 | 1 - Accuracy | IMP-001, IMP-002, IMP-018 | COMPLETE | `e69afa1`, `4af594a`, documentation gate commit |
-| 2 - Reliability | IMP-004, IMP-006, IMP-007, IMP-008, IMP-013, IMP-014 | NOT STARTED | - |
+| 2 - Reliability | IMP-004, IMP-006, IMP-007, IMP-008, IMP-013, IMP-014 | COMPLETE | `f11bbb7`, `e87ab17`, `c80b5c6`, documentation gate commit |
 | 3 - Canonical pipeline | IMP-003, IMP-024, IMP-025 | NOT STARTED | - |
 | 4 - UX truth | IMP-005, IMP-010, IMP-016, IMP-021, IMP-023 | NOT STARTED | - |
 | 5 - Providers | IMP-009, IMP-011, IMP-012, IMP-022 | NOT STARTED | - |
