@@ -43,9 +43,13 @@ must not be exposed to an untrusted network.
 17. Review publish readiness and create an immutable export package.
 
 Every editor warns before navigation or reload when it has unsaved changes.
-The last project and view are stored in browser local storage. Persisted jobs
-are polled once per second, and the workspace refreshes after terminal job
-transitions.
+The last project and view are stored in browser local storage. The primary
+navigation follows the backend-derived Project, Research, Write, Review,
+Produce, Render, and Deliver stages. Advanced screens are disclosed only for
+the selected stage. Persisted jobs are refreshed every 1.5 seconds while work
+is active, every 15 seconds while visible and idle, and every 60 seconds while
+hidden. Network failures back off to a 60-second maximum, and the workspace
+refreshes immediately after terminal job transitions and relevant user actions.
 
 ## Screens
 
@@ -76,6 +80,10 @@ transitions.
 - **Export**: inspect readiness, manage manual assets and metadata, create
   packages, and inspect manifests.
 - **Settings**: inspect the effective non-secret generation configuration.
+
+Stage labels, blockers, and next actions come from the versioned backend
+workflow snapshot. See [Workflow UX Contract](WORKFLOW_UX_CONTRACT.md) for the
+state evidence, first-run flow, refresh budget, and accessibility contract.
 
 ## Application Boundaries
 

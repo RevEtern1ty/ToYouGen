@@ -353,6 +353,11 @@ management, versioned prompts, outline and scene editing, scene scripts, final
 assembly, revision history, quality jobs, safe manual media imports, publishing
 readiness, local video rendering, and deterministic export packages.
 
+Its seven-stage Project-to-Deliver navigation is derived from persisted backend
+evidence. It progressively reveals advanced screens, reports blockers without
+inventing local completion state, guides first-run schema preparation, and uses
+visibility-aware job refresh intervals.
+
 Browser writes call application services directly through typed local HTTP
 routes. They do not construct or execute CLI subprocesses. Text and prompt
 writes use content hashes for compare-and-swap conflict protection; approval is
@@ -367,6 +372,9 @@ profiles, subtitles, job recovery, validation, and final-video export.
 See [Canonical Production Pipeline](docs/CANONICAL_PRODUCTION_PIPELINE.md) for
 the command schema, effective-spec contract, dependency rules, and legacy
 migration dates.
+See [Workflow UX Contract](docs/WORKFLOW_UX_CONTRACT.md) for the stage-state
+machine, progressive navigation, first-run, polling, responsive, and
+accessibility contracts.
 
 ---
 

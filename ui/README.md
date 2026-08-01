@@ -29,6 +29,11 @@ The project snapshot route is `GET /api/topics/<topic>/production`. Generation,
 quality, render, and export actions pass through versioned application commands
 and persist effective project/render specifications.
 
+The snapshot also carries the schema-versioned seven-stage workflow derived
+from artifacts, approvals, freshness, jobs, readiness checks, and exports. The
+frontend renders this backend state and progressively discloses the selected
+stage's advanced screens.
+
 `/api/command` and `/api/run` remain compatibility endpoints but are not used by
 the current frontend. They must not gain new production behavior.
 
@@ -48,3 +53,5 @@ python -m cli.main delete topic <topic> --yes
 
 See [Canonical Production Pipeline](../docs/CANONICAL_PRODUCTION_PIPELINE.md)
 for command contracts, migration, dependency rules, and dynamic-use evidence.
+See [Workflow UX Contract](../docs/WORKFLOW_UX_CONTRACT.md) for workflow state,
+first-run, adaptive polling, responsive, and accessibility behavior.

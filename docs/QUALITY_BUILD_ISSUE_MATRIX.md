@@ -22,25 +22,25 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 | IMP-002 | P0 | 1 | Export does not require a fresh content-quality report | CLOSED | `4af594a` |
 | IMP-003 | P1 | 3 | Legacy media path is mock-only; browser media path is real | CLOSED | `7ad79c3`, `d1dd756` |
 | IMP-004 | P1 | 2 | 3 failures under calibrated 83-character test root | CLOSED | `f11bbb7` |
-| IMP-005 | P1 | 4 | Empty project displays false generated/approved states | OPEN | - |
+| IMP-005 | P1 | 4 | Empty project displays false generated/approved states | CLOSED | `5694002`, `4f47eef` |
 | IMP-006 | P1 | 2 | No complete retention policy; output exceeds 1.46 GB | CLOSED | `f11bbb7`, `e87ab17` |
 | IMP-007 | P1 | 2 | Upload handler reads up to 500 MB into memory | CLOSED | `f11bbb7`, `e87ab17` |
 | IMP-008 | P1 | 2 | Ad-hoc job threads lack a shared resource budget | CLOSED | `e87ab17` |
 | IMP-009 | P1 | 5 | `local_http` text mode accepts remote HTTPS | OPEN | - |
-| IMP-010 | P1 | 4 | 390x844 Doctor overflow; most controls below 44x44 | OPEN | - |
+| IMP-010 | P1 | 4 | 390x844 Doctor overflow; most controls below 44x44 | CLOSED | `4f47eef` |
 | IMP-011 | P1 | 5 | No authorized live provider qualification evidence | OPEN | - |
 | IMP-012 | P2 | 5 | Provider secrets are persisted in plaintext JSON | OPEN | - |
 | IMP-013 | P2 | 2 | `video.max_duration_sec` is not enforced by render | CLOSED | `c80b5c6` |
 | IMP-014 | P2 | 2 | Existing FFmpeg is skipped without explicit environment paths | CLOSED | `e87ab17` |
 | IMP-015 | P2 | 6 | Baseline `/api/projects` p95 exceeded the target | OPEN | - |
-| IMP-016 | P2 | 4 | Frontend polls jobs every second while idle or hidden | OPEN | - |
+| IMP-016 | P2 | 4 | Frontend polls jobs every second while idle or hidden | CLOSED | `4f47eef` |
 | IMP-017 | P2 | 6 | First-video visual assets remain static for about 20-33 seconds | OPEN | - |
 | IMP-018 | P2 | 1 | English regexes evaluate localized hooks, CTA, and transitions | CLOSED | `e69afa1` |
 | IMP-019 | P2 | 7 | Source bootstrap may be mistaken for an offline Windows bundle | OPEN | - |
 | IMP-020 | P2 | 7 | 12 tracked text files contain 30,503 Cyrillic characters | OPEN | - |
-| IMP-021 | P2 | 4 | Uninitialized direct UI run shows migration-required state | OPEN | - |
+| IMP-021 | P2 | 4 | Uninitialized direct UI run shows migration-required state | CLOSED | `4f47eef` |
 | IMP-022 | P2 | 5 | Provider prices are hard-coded without effective dates | OPEN | - |
-| IMP-023 | P2 | 4 | Workspace exposes 15 flat technical tabs | OPEN | - |
+| IMP-023 | P2 | 4 | Workspace exposes 15 flat technical tabs | CLOSED | `5694002`, `4f47eef` |
 | IMP-024 | P3 | 3 | Tk and browser UI layers duplicate builders and runners | CLOSED | `d1dd756` |
 | IMP-025 | P3 | 3 | Zero-static-import stubs and duplicate helpers need dynamic-use review | CLOSED | `99c0407` |
 
@@ -123,7 +123,13 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** labels change; no stored artifact migration is required.
 - **Tests:** empty, partial, stale, failed, approved, blocked render, completed export, reload and two-tab conflict.
 - **Documentation:** UX workflow and state contract.
-- **Status / commit:** OPEN / `-`.
+- **Status / commit:** CLOSED / `5694002`, `4f47eef`.
+- **Closing evidence:** schema-versioned Project, Research, Write, Review,
+  Produce, Render, and Deliver states are derived from persisted artifacts,
+  approvals, staleness, jobs, validation, readiness, and exports. Production
+  and jobs responses carry the same workflow object, and the frontend renders
+  it without local positive-state defaults. Empty, partial, stale, failed,
+  approved, validated-render, and completed-export fixtures pass.
 - **Remaining limitation:** detailed artifact state remains available in advanced views.
 
 ### IMP-006 - Storage and retention
@@ -197,7 +203,13 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** visual layout and navigation change; route/artifact semantics remain stable.
 - **Tests:** 390x844, 768x1024, 1280x720, 1920x1080 screenshots; overflow, target size, keyboard, focus and accessible-name checks.
 - **Documentation:** guided workflow and accessibility notes.
-- **Status / commit:** OPEN / `-`.
+- **Status / commit:** CLOSED / `4f47eef`.
+- **Closing evidence:** in-app browser checks at 390x844, 768x1024,
+  1280x720, and 1920x1080 show no document overflow and no visible control
+  below 44x44. Mobile stage scrolling is contained, long diagnostic paths
+  wrap, accessible stage names include state, the live region is present, and
+  keyboard focus has a visible 3-pixel outline. No console warning or error was
+  observed.
 - **Remaining limitation:** five human usability sessions require participants and cannot be fabricated by automation.
 
 ### IMP-011 - Provider qualification
@@ -277,7 +289,11 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** no persisted data change.
 - **Tests:** hidden request count, idle budget, active responsiveness, visibility resume, restart and multiple tabs.
 - **Documentation:** UI runtime behavior.
-- **Status / commit:** OPEN / `-`.
+- **Status / commit:** CLOSED / `4f47eef`.
+- **Closing evidence:** recursive timeout polling uses 1.5-second active,
+  15-second visible-idle, and 60-second hidden budgets. Failure backoff is
+  capped at 60 seconds, visibility resume refreshes immediately, and contract
+  tests prohibit fixed-interval polling.
 - **Remaining limitation:** SSE/WebSocket remains optional and will not be added unless simpler than polling.
 
 ### IMP-017 - Visual event quality
@@ -340,7 +356,12 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** existing compatible runtimes are unchanged; migration remains explicit and journaled.
 - **Tests:** empty, old, current, newer/unsupported, failure and retry states.
 - **Documentation:** one canonical startup flow for installed and developer modes.
-- **Status / commit:** OPEN / `-`.
+- **Status / commit:** CLOSED / `4f47eef`.
+- **Closing evidence:** Doctor guides schema, settings, and project setup in
+  order. Migration requires exact `MIGRATE` confirmation, performs an automatic
+  verified all-project backup when projects exist, is idempotent for a current
+  schema, and leaves unsupported future schemas fail-closed. The flow was
+  verified in an isolated browser runtime.
 - **Remaining limitation:** unsupported future schema must remain fail-closed.
 
 ### IMP-022 - Versioned pricing
@@ -364,7 +385,12 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** bookmarked client-side stage names need compatibility mapping; API routes remain available.
 - **Tests:** novice happy path, advanced access, stage routing, responsive screenshots and state truth.
 - **Documentation:** guided production workflow.
-- **Status / commit:** OPEN / `-`.
+- **Status / commit:** CLOSED / `5694002`, `4f47eef`.
+- **Closing evidence:** the 15 technical views remain compatible but are
+  progressively disclosed beneath seven backend-defined production stages.
+  Mobile and desktop browser checks verify stage routing, advanced Write
+  access, accessible stage/state names, truthful blockers, and contained
+  navigation overflow.
 - **Remaining limitation:** five recorded human usability sessions require external participants.
 
 ### IMP-024 - Tk UI deprecation
@@ -409,7 +435,7 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 | 1 - Accuracy | IMP-001, IMP-002, IMP-018 | COMPLETE | `e69afa1`, `4af594a`, documentation gate commit |
 | 2 - Reliability | IMP-004, IMP-006, IMP-007, IMP-008, IMP-013, IMP-014 | COMPLETE | `f11bbb7`, `e87ab17`, `c80b5c6`, documentation gate commit |
 | 3 - Canonical pipeline | IMP-003, IMP-024, IMP-025 | COMPLETE | `7ad79c3`, `d1dd756`, `99c0407`, documentation gate commit |
-| 4 - UX truth | IMP-005, IMP-010, IMP-016, IMP-021, IMP-023 | NOT STARTED | - |
+| 4 - UX truth | IMP-005, IMP-010, IMP-016, IMP-021, IMP-023 | COMPLETE | `5694002`, `4f47eef`, documentation gate commit |
 | 5 - Providers | IMP-009, IMP-011, IMP-012, IMP-022 | NOT STARTED | - |
 | 6 - Quality and scale | IMP-015, IMP-017 | NOT STARTED | - |
 | 7 - Release | IMP-019, IMP-020 and final Go gates | NOT STARTED | - |

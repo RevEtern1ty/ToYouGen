@@ -13,6 +13,13 @@ settings should be changed in the UI, not by editing YAML or JSON files.
 Starting again while ToYouGen is already running reuses the healthy local
 instance instead of starting a duplicate.
 
+The workspace groups daily work into seven stages: **Project** (context,
+prompts, settings), **Research** (sources), **Write** (outline, scenes, scene
+scripts, final script), **Review** (quality and history), **Produce** (audio and
+visuals), **Render** (render and jobs), and **Deliver** (export). Select a stage
+to reveal its detailed screens. The state, next action, and blockers come from
+persisted backend evidence, so reloads and tabs do not invent completion.
+
 ## Find and manage projects
 
 The Projects page lists recent work first and shows the current stage, status,
@@ -102,6 +109,9 @@ must be preserved, and type the exact plan ID to confirm. Project data, project
 history, exports, backups, and active work are protected by policy. Cleanup is
 audited but deleted eligible files are not recoverable, so rehearse a current
 backup first.
+
+See [Workflow UX Contract](WORKFLOW_UX_CONTRACT.md) for stage completion
+evidence, guided first run, adaptive refresh behavior, and accessibility notes.
 
 ## End a work session
 

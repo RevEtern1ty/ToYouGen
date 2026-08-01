@@ -6,31 +6,29 @@ Audited starting revision: `0a17345152a993a4042013fe0c637e9f62ce961a`
 
 ## Current Phase
 
-Phase 3 - Canonical pipeline is complete. The implementation commits are:
+Phase 4 - UX truth is complete. The implementation commits are:
 
-1. `7ad79c3` - schema-versioned production commands shared by CLI/HTTP,
-   production handler extraction, canonical snapshot route, and immutable
-   effective project/render specs in jobs, plans, manifests, and UI responses.
-2. `d1dd756` - explicit legacy mock-media and Tk deprecation notices with a
-   not-before 2026-12-01 / 1.2.0 removal window.
-3. `99c0407` - separate removal of three candidates proven unused by static and
-   dynamic inspection, with retained registry/compatibility candidates tested.
+1. `5694002` - schema-versioned backend workflow state derived from persisted
+   artifacts, approvals, staleness, jobs, validation, readiness, and exports.
+2. `4f47eef` - truthful seven-stage progressive navigation, adaptive polling,
+   guided first run, responsive controls, keyboard focus, and accessible status.
 
-The next required work is Phase 4 - UX truth:
+The next required work is Phase 5 - Providers:
 
-1. IMP-005: derive every stage state from a versioned backend workflow state
-   machine; remove false generated/approved frontend derivation.
-2. IMP-010: make the browser usable at 390x844 and enforce 44x44 primary targets,
-   keyboard flow, focus visibility, accessible names, and non-color status.
-3. IMP-016: replace one-second idle/hidden polling with visibility-aware
-   backoff or a simpler event mechanism.
-4. IMP-021: guide uninitialized and migration-required first run safely.
-5. IMP-023: replace 15 flat technical tabs with seven progressive workflow
-   stages while preserving advanced access and compatibility mapping.
+1. IMP-009: split local and remote HTTP provider semantics, enforce loopback for
+   local endpoints, and require persisted informed consent for remote endpoints.
+2. IMP-011: add a provider qualification lifecycle and deterministic fault
+   matrix. Keep live canaries disabled without explicit authorization,
+   credentials, and a cost cap.
+3. IMP-012: introduce a platform `SecretStore`, migrate legacy plaintext
+   values safely, and keep secrets out of frontend and support artifacts.
+4. IMP-022: move price estimates into a versioned provenance catalog with
+   effective and last-verified dates plus honest unknown/expired states.
 
-Do not start Phase 5 until empty/partial/stale/error state fixtures, responsive
-viewport checks, keyboard/accessibility checks, polling budgets, first-run
-migration flows, and the complete offline suite pass.
+Do not start Phase 6 until local/remote endpoint confusion, redirects, consent,
+secret migration and leak scans, fake qualification faults, price expiry, and
+the complete offline suite pass. Do not send a live or paid provider request
+without explicit user authorization.
 
 ## Baseline Evidence
 
@@ -104,6 +102,32 @@ migration flows, and the complete offline suite pass.
 - Architecture, migration, deprecation, and dynamic-use evidence are documented
   in `docs/CANONICAL_PRODUCTION_PIPELINE.md`.
 
+## Phase 4 Evidence
+
+- Implementation commits: `5694002` and `4f47eef`.
+- The canonical production and jobs snapshots expose the same schema-versioned
+  seven-stage workflow; the frontend contains no positive local status default.
+- Empty, partial, stale, failed, approved, validated-render, and export state
+  fixtures pass.
+- Project, Research, Write, Review, Produce, Render, and Deliver progressively
+  disclose all 15 compatible technical screens.
+- Polling budgets are 1.5 seconds active, 15 seconds visible-idle, 60 seconds
+  hidden, with failure backoff capped at 60 seconds.
+- Guided first run verifies schema first, creates a verified all-project backup
+  before migrating existing projects, requires exact confirmation, and leaves
+  unsupported schemas fail-closed.
+- In-app browser checks at 390x844, 768x1024, 1280x720, and 1920x1080 show no
+  document overflow, no visible control under 44x44, a contained mobile stage
+  rail, accessible status names, visible keyboard focus, and no console errors.
+- Five human usability sessions were not performed; external participants are
+  still required and automation is not represented as human evidence.
+- Targeted impacted suite: `43 passed`.
+- Full offline suite: `647 passed, 3 skipped` in 37.05 seconds.
+- Python compile and JavaScript syntax checks pass.
+- No paid provider request was sent.
+- State, navigation, first-run, polling, responsive, and accessibility behavior
+  are documented in `docs/WORKFLOW_UX_CONTRACT.md`.
+
 Full commands, environment data, storage measurements, and browser measurements are in `docs/QUALITY_BUILD_BASELINE.md`. The issue contract is in `docs/QUALITY_BUILD_ISSUE_MATRIX.md`.
 
 ## Repository State Contract
@@ -119,11 +143,10 @@ Full commands, environment data, storage measurements, and browser measurements 
 
 ## Continuation Prompt
 
-Continue autonomously from Phase 4 using the imported audit and issue matrix.
-Start with a backend stage-state contract derived from artifacts, approvals,
-freshness, blockers, active jobs, and failures, then make the frontend render it
-without inventing state. Introduce the seven-stage compatibility map before
-changing navigation. Add visibility-aware polling, guided first-run migration,
-responsive 390/768/1280/1920 checks, keyboard/accessibility contracts, and
-browser screenshots. Preserve advanced routes and do not claim human usability
-evidence without real participants. Run the complete offline suite before Phase 5.
+Continue autonomously from Phase 5 using the imported audit and issue matrix.
+Start with the provider configuration and persistence boundaries, then define
+explicit local/remote endpoint types and the `SecretStore` port before changing
+the UI. Add deterministic qualification fault fixtures and the versioned price
+catalog without making live calls. Migrate plaintext secrets with leak scans,
+preserve redaction in backups/support/logs, and run the complete offline suite
+before Phase 6.
