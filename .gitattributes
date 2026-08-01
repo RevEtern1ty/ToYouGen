@@ -1,2 +1,3 @@
 audit_reports/**/*.pdf binary
 audit_reports/**/*.docx binary
+audit_input/**/*.pdf binary

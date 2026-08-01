@@ -1,0 +1,360 @@
+# ToYouGen Production Quality Issue Matrix
+
+Initialized: 2026-08-01
+Starting revision: `0a17345152a993a4042013fe0c637e9f62ce961a`
+Working branch: `Development-step-20-production-quality`
+
+## Status Definitions
+
+- `OPEN`: reproduced or confirmed; implementation has not started.
+- `IN_PROGRESS`: implementation exists but the issue gate is not fully proven.
+- `CLOSED`: all required behavior, tests, documentation, migration, and phase gate evidence are complete.
+- `ACCEPTED_RISK`: an external or non-automatable limitation has a named owner, scope, and expiry.
+- `NOT_APPLICABLE`: evidence proves that the issue does not apply to the current revision.
+
+An issue is not marked `CLOSED` because code was written. It is closed only when the issue-specific acceptance evidence and the containing phase gate are complete.
+
+## Master Register
+
+| ID | Priority | Phase | Initial evidence | Status | Closing commit |
+|---|---|---:|---|---|---|
+| IMP-001 | P0 | 1 | Fabricated Russian claim can be `supported` from year/name overlap | OPEN | - |
+| IMP-002 | P0 | 1 | Export does not require a fresh content-quality report | OPEN | - |
+| IMP-003 | P1 | 3 | Legacy media path is mock-only; browser media path is real | OPEN | - |
+| IMP-004 | P1 | 2 | 3 failures under calibrated 83-character test root | OPEN | - |
+| IMP-005 | P1 | 4 | Empty project displays false generated/approved states | OPEN | - |
+| IMP-006 | P1 | 2 | No complete retention policy; output exceeds 1.46 GB | OPEN | - |
+| IMP-007 | P1 | 2 | Upload handler reads up to 500 MB into memory | OPEN | - |
+| IMP-008 | P1 | 2 | Ad-hoc job threads lack a shared resource budget | OPEN | - |
+| IMP-009 | P1 | 5 | `local_http` text mode accepts remote HTTPS | OPEN | - |
+| IMP-010 | P1 | 4 | 390x844 Doctor overflow; most controls below 44x44 | OPEN | - |
+| IMP-011 | P1 | 5 | No authorized live provider qualification evidence | OPEN | - |
+| IMP-012 | P2 | 5 | Provider secrets are persisted in plaintext JSON | OPEN | - |
+| IMP-013 | P2 | 2 | `video.max_duration_sec` is not enforced by render | OPEN | - |
+| IMP-014 | P2 | 2 | Existing FFmpeg is skipped without explicit environment paths | OPEN | - |
+| IMP-015 | P2 | 6 | Baseline `/api/projects` p95 exceeded the target | OPEN | - |
+| IMP-016 | P2 | 4 | Frontend polls jobs every second while idle or hidden | OPEN | - |
+| IMP-017 | P2 | 6 | First-video visual assets remain static for about 20-33 seconds | OPEN | - |
+| IMP-018 | P2 | 1 | English regexes evaluate localized hooks, CTA, and transitions | OPEN | - |
+| IMP-019 | P2 | 7 | Source bootstrap may be mistaken for an offline Windows bundle | OPEN | - |
+| IMP-020 | P2 | 7 | 12 tracked text files contain 30,503 Cyrillic characters | OPEN | - |
+| IMP-021 | P2 | 4 | Uninitialized direct UI run shows migration-required state | OPEN | - |
+| IMP-022 | P2 | 5 | Provider prices are hard-coded without effective dates | OPEN | - |
+| IMP-023 | P2 | 4 | Workspace exposes 15 flat technical tabs | OPEN | - |
+| IMP-024 | P3 | 3 | Tk and browser UI layers duplicate builders and runners | OPEN | - |
+| IMP-025 | P3 | 3 | Zero-static-import stubs and duplicate helpers need dynamic-use review | OPEN | - |
+
+## Detailed Issue Records
+
+### IMP-001 - Multilingual factual safety
+
+- **Verified evidence:** `evidence_matcher.py` uses ASCII-oriented token extraction and English stopwords. A fabricated Russian claim sharing `1974` and `Loftus` with unrelated evidence received `supported` with confidence `0.875`. The first-video script has 1,041 words but only four extracted claims.
+- **Root cause:** sentence segmentation, claim extraction, tokenization, stopwords, and overlap scoring assume English/Latin text and do not enforce meaningful-token or source-span coverage.
+- **Affected files:** `core/production/content/script_fact_check/claim_extractor.py`, `evidence_matcher.py`, report domain/validation/store code, quality action service, fact-check tests.
+- **Chosen design:** deterministic Unicode normalization and segmentation, language detection/inheritance, locale stopwords, meaningful-token coverage, exact source spans, contradiction checks, explicit confidence components, versioned matcher metadata, and fail-closed verdicts.
+- **Migration impact:** old fact reports remain readable only as legacy evidence but are not export-eligible; regeneration creates the new schema.
+- **Tests:** at least 30 RU/UK/EN adversarial fixtures, exact source-span assertions, number/name-only rejection, negation and changed-number cases, suspicious extraction coverage.
+- **Documentation:** quality model, architecture, release gates, issue matrix, handoff.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** deterministic lexical safety will not replace semantic editorial review or a future NLI reranker.
+
+### IMP-002 - Fail-closed export quality gate
+
+- **Verified evidence:** first-video export readiness requires validation/fact evidence but does not require a fresh content-quality report bound to the same approved revision and hash.
+- **Root cause:** export readiness predates the content-quality service and has no versioned cross-report freshness contract.
+- **Affected files:** `core/application/export/first_video_export_service.py`, export domain models, workspace API handlers, manifests, export tests.
+- **Chosen design:** versioned `ExportReadinessContract`, machine-readable blockers, `NOT_READY`/`READY_WITH_WARNINGS`/`READY`, strict revision/hash/schema freshness, media validation, and scoped auditable human overrides.
+- **Migration impact:** existing exports remain immutable; new exports require regenerated reports. Legacy reports cannot satisfy the new gate.
+- **Tests:** missing/stale/mismatched reports, contradiction, insufficient evidence, schema mismatch, valid and invalid overrides, blocker response and manifest audit trail.
+- **Documentation:** quality gate, operator remediation, release gates.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** a valid override still represents human risk acceptance and must be visible in the package.
+
+### IMP-003 - Canonical production pipeline
+
+- **Verified evidence:** `core/pipeline` registers media products but rejects real mode; production Audio/Visuals/Render exists in browser application services.
+- **Root cause:** the legacy CLI pipeline and later browser workflow evolved as separate product graphs.
+- **Affected files:** `core/pipeline/**`, CLI commands, `ui/backend/**`, application generation/render/export services, contract tests.
+- **Chosen design:** browser application graph becomes canonical; CLI and API are thin adapters over versioned application commands; mock behavior is provider injection, not a separate product.
+- **Migration impact:** old CLI names receive deprecation messages and documented replacements before removal.
+- **Tests:** identical deterministic fixture through CLI/API, readiness/blocker/effective-spec equivalence, export manifest equivalence.
+- **Documentation:** canonical pipeline architecture and CLI migration guide.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** compatibility wrappers may remain until the announced removal release.
+
+### IMP-004 - Windows path strategy
+
+- **Verified evidence:** calibrated long-root suite produced three quality-path failures at atomic publication; an extreme root also breaks pytest's own directories.
+- **Root cause:** repeated semantic directory names, long revision/report names, and deep test paths consume the Windows path budget.
+- **Affected files:** storage path helpers, revision/report/job/render/export stores, atomic publisher, migration and restore code.
+- **Chosen design:** central `PathBudget`, `ShortIdAllocator`, `PathDiagnostics`, short atomic siblings, metadata display names, conservative fail-fast budgeting, and journaled opt-in migration.
+- **Migration impact:** existing projects remain readable; new paths use short IDs; no silent rename of real project directories.
+- **Tests:** 120-320 character matrices through purpose-built roots, Unicode and spaces, revision/quality/render/export/backup/restore, interrupted migration.
+- **Documentation:** storage policy, migration runbook, troubleshooting.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** external tools and OS policies may impose lower limits; diagnostics must report them.
+
+### IMP-005 - Backend workflow truth
+
+- **Verified evidence:** an empty project displays Sources/Audio/Visuals/Render/History/Export as `GENERATED`; Render itself reports `BLOCKED`.
+- **Root cause:** `ui/static/js/state.js` assigns status labels independently of backend artifact/readiness truth.
+- **Affected files:** backend workspace/readiness services, API DTOs, frontend state/selectors/views, browser tests.
+- **Chosen design:** versioned backend stage state machine with `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED`, `READY`, `STALE`, `FAILED`; frontend renders returned state only.
+- **Migration impact:** labels change; no stored artifact migration is required.
+- **Tests:** empty, partial, stale, failed, approved, blocked render, completed export, reload and two-tab conflict.
+- **Documentation:** UX workflow and state contract.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** detailed artifact state remains available in advanced views.
+
+### IMP-006 - Storage and retention
+
+- **Verified evidence:** `output` contains 3,266 files and 1,465,744,022 bytes; no complete class-based retention/cleanup contract is exposed.
+- **Root cause:** each subsystem owns files but no central inventory, eligibility, quota, pin, or active-job policy exists.
+- **Affected files:** operator/storage services, jobs, render/export/backup stores, workspace API, settings.
+- **Chosen design:** classified inventory, policy preview, dry run, explicit cleanup, audit log, pin/active/latest-export protection, free-space preflight, compact failure bundle, isolated restore rehearsal.
+- **Migration impact:** default policy is non-destructive until previewed; existing files are classified without immediate deletion.
+- **Tests:** dry run, pinned/active/latest preservation, expiry, idempotency, containment, low/full disk, interrupted cleanup and restore rehearsal.
+- **Documentation:** `QUALITY_BUILD_STORAGE_POLICY.md` and operator recovery guide.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** real user cleanup requires explicit operator action until policy confidence is proven.
+
+### IMP-007 - Streaming upload
+
+- **Verified evidence:** the request handler permits 500 MB and performs a full `rfile.read(length)`.
+- **Root cause:** binary upload reused small JSON request handling rather than a bounded ingest service.
+- **Affected files:** HTTP handler/workspace API, manual asset service, temporary storage and media validators.
+- **Chosen design:** chunked temporary ingest with rolling SHA-256, quota and length enforcement, signature sniffing, validation, cancellation, atomic publish and failure cleanup.
+- **Migration impact:** API response gains hash/deduplication metadata; accepted file types are validated more strictly.
+- **Tests:** synthetic 500 MB stream with peak memory budget, disconnect, mismatch, over-limit, signature, duplicate, low disk, traversal and atomic publish.
+- **Documentation:** upload limits and recovery behavior.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** browser/client upload progress depends on transport-level reporting.
+
+### IMP-008 - Bounded job scheduler
+
+- **Verified evidence:** request threads and generation jobs lack a shared queue/resource budget; render has only a local executor limit.
+- **Root cause:** subsystem-specific asynchronous execution was added incrementally.
+- **Affected files:** generation job service/store, render executor, export/backup tasks, API and settings.
+- **Chosen design:** one persisted scheduler with resource classes, worker/queue limits, leases, backpressure, retry/cost budgets, cancellation, restart recovery and deterministic states.
+- **Migration impact:** queued legacy jobs are normalized or failed with actionable recovery; no duplicate execution.
+- **Tests:** worker and provider limits, queue overflow, single render, cancel/restart/retry budget, duplicate prevention and cleanup protection.
+- **Documentation:** scheduler operations and recovery.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** hard process termination can only be recovered at persisted stage boundaries.
+
+### IMP-009 - Local versus remote providers
+
+- **Verified evidence:** the text provider called `local_http` accepts a remote HTTPS endpoint while visual local HTTP is loopback-only.
+- **Root cause:** endpoint validation checks syntax but not provider privacy semantics.
+- **Affected files:** text provider config/domain, local adapter, settings UI/API, support bundle.
+- **Chosen design:** explicit `LOCAL_HTTP` and `REMOTE_HTTP` types; loopback validation for local; hostname preview, privacy warning and persisted consent for remote.
+- **Migration impact:** legacy non-loopback `local_http` configuration becomes blocked until explicitly migrated to remote mode.
+- **Tests:** localhost/IP/IPv6, remote rejection, consent, hostname confusion, redirects, proxy and redaction.
+- **Documentation:** provider privacy and migration guide.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** DNS rebinding and proxy behavior require fail-closed redirect/address checks.
+
+### IMP-010 - Responsive and accessible UI
+
+- **Verified evidence:** Doctor width is 424 pixels at a 390-pixel viewport; workspace topbar/nav overflow internally; 21 of 23 workspace controls are below 44x44.
+- **Root cause:** fixed/dense desktop layout, horizontal stage navigation, and 34-pixel controls.
+- **Affected files:** `ui/static/css/styles.css`, UI markup/views, accessibility state, browser tests.
+- **Chosen design:** responsive seven-stage navigation, minimum 44x44 primary targets, visible focus, keyboard flow, labels/live regions, non-color status and scoped destructive previews.
+- **Migration impact:** visual layout and navigation change; route/artifact semantics remain stable.
+- **Tests:** 390x844, 768x1024, 1280x720, 1920x1080 screenshots; overflow, target size, keyboard, focus and accessible-name checks.
+- **Documentation:** guided workflow and accessibility notes.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** five human usability sessions require participants and cannot be fabricated by automation.
+
+### IMP-011 - Provider qualification
+
+- **Verified evidence:** no current authorized OpenAI, ElevenLabs, or real visual qualification evidence exists; local Ollama was unavailable during audit.
+- **Root cause:** unit adapter tests exist but qualification state, cost cap and saved canary evidence are not first-class.
+- **Affected files:** provider adapters, qualification service/store, settings UI/API, release evidence.
+- **Chosen design:** fake fault matrix plus explicit status lifecycle; live canary requires user authorization, credentials and cost cap.
+- **Migration impact:** existing configured providers start as `NOT_TESTED`, never `QUALIFIED`.
+- **Tests:** fake 401/403/404/429/5xx/timeout/truncation/schema/content-type/cancel; no unapproved live calls.
+- **Documentation:** provider qualification procedure and evidence schema.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** live qualification cannot close without explicit authorization and credentials; honest `NOT_CONFIGURED` is acceptable for the build.
+
+### IMP-012 - Secret storage
+
+- **Verified evidence:** API keys are stored as plaintext JSON in application data.
+- **Root cause:** configuration persistence predates a platform secret-store abstraction.
+- **Affected files:** operator settings/store, provider factories, backup/export/support/log redaction, UI.
+- **Chosen design:** `SecretStore` port with Windows DPAPI/Credential Manager implementation and warned, consented portable fallback; frontend sees metadata only.
+- **Migration impact:** one-way copy then verified deletion of legacy plaintext values, with rollback metadata but no plaintext backup.
+- **Tests:** migration, wrong-user decryption, unavailable store, update/delete, and leak scans across all artifact types.
+- **Documentation:** security model and secret recovery.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** a compromised logged-in Windows account remains inside the local threat boundary.
+
+### IMP-013 - Maximum video duration
+
+- **Verified evidence:** `video.max_duration_sec` is validated and displayed but not enforced by render or export.
+- **Root cause:** configuration validation is disconnected from the effective render specification.
+- **Affected files:** config models, render planning/workflow, readiness/export and UI.
+- **Chosen design:** enforce the limit in validation, immutable render spec, job start and export readiness.
+- **Migration impact:** old configurations retain their value; over-limit plans become blocked with remediation.
+- **Tests:** below/equal/above limit, stale UI, old config and explicit override if supported.
+- **Documentation:** video limits and effective spec.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** externally imported video policy needs a documented exception decision.
+
+### IMP-014 - FFmpeg discovery
+
+- **Verified evidence:** 12 real tests pass with explicit paths, while two skip in the normal suite and Doctor reports unavailable in an isolated runtime.
+- **Root cause:** settings, environment, application-local tools and test discovery use different resolution logic.
+- **Affected files:** Doctor/environment service, render/tool runner, CLI, tests and release scripts.
+- **Chosen design:** central resolver with explicit precedence and bounded smoke probe for both ffmpeg and ffprobe.
+- **Migration impact:** existing explicit settings remain highest priority; invalid binaries produce actionable diagnostics.
+- **Tests:** explicit/app-local/PATH/missing/wrong/timeout/unsupported/missing-ffprobe/release-package.
+- **Documentation:** resolver order and installation remediation.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** bundled binary licensing and offline distribution remain Phase 7 decisions.
+
+### IMP-015 - API performance
+
+- **Verified evidence:** audit `/api/projects` median 215.63 ms and p95 518.85 ms for a small response; workspace median about 173-199 ms.
+- **Root cause:** unprofiled filesystem/config/revision aggregation and potentially repeated scans.
+- **Affected files:** project listing, workspace aggregation, registry/config stores, API response models.
+- **Chosen design:** profile first, then bounded summaries, pagination and revision-ID invalidation without loading full revision contents.
+- **Migration impact:** list responses may gain pagination metadata while preserving compatibility defaults.
+- **Tests:** 100 projects, 100 scenes, 1,000 revisions, 500 assets and response-size/p95 budgets.
+- **Documentation:** API performance budgets and profiling evidence.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** antivirus and host filesystem variance must be reported separately from application time.
+
+### IMP-016 - Adaptive polling
+
+- **Verified evidence:** frontend polls jobs every second indefinitely, including idle and hidden states.
+- **Root cause:** a fixed interval was used as the simplest initial job refresh strategy.
+- **Affected files:** frontend app/state/jobs modules and browser tests.
+- **Chosen design:** visible active ~1 second with jitter; visible idle 5-15 seconds; hidden paused/slow; failure backoff and immediate user-action refresh.
+- **Migration impact:** no persisted data change.
+- **Tests:** hidden request count, idle budget, active responsiveness, visibility resume, restart and multiple tabs.
+- **Documentation:** UI runtime behavior.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** SSE/WebSocket remains optional and will not be added unless simpler than polling.
+
+### IMP-017 - Visual event quality
+
+- **Verified evidence:** first-video assets remain on screen approximately 19.678-32.653 seconds and are predominantly similar text/diagram cards.
+- **Root cause:** visual planning is scene-level rather than beat-level and lacks cadence/diversity metrics.
+- **Affected files:** visual domain/planning/workflow, thumbnails, quality reports and UI.
+- **Chosen design:** beat-level visual intents, 5-10 second target cadence, transparent diversity/static/duplicate/safe-area/crop metrics, 2-3 title/thumbnail hypotheses and human review.
+- **Migration impact:** existing visual manifests remain valid but lack new planning metrics; no claim of retroactive creative improvement.
+- **Tests:** cadence, type diversity, duplicate sequences, safe areas, crop compatibility and human-rubric fixtures.
+- **Documentation:** creative and visual review workflow.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** objective media metrics cannot determine subjective artistic quality.
+
+### IMP-018 - Locale-aware content quality
+
+- **Verified evidence:** hook/CTA/conclusion/transition rules are English-oriented; a question mark or number can create a false hook.
+- **Root cause:** a single regex set is used without language routing or explicit quality dimensions.
+- **Affected files:** content quality analyzer/domain/report/UI/tests.
+- **Chosen design:** versioned `en`, `ru`, and `uk` rule packs; language detection/fallback; transparent metrics for hook, promise, transition, payoff, CTA, repetition, load, duration and source coverage.
+- **Migration impact:** old reports are stale and cannot satisfy new export readiness.
+- **Tests:** Russian non-hook question and hook without question mark, Russian conclusion/CTA, Ukrainian transition, English regression, mixed language, number false positive and fallback.
+- **Documentation:** locale rule packs and editorial interpretation.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** rule packs remain heuristics and require editorial approval.
+
+### IMP-019 - Windows delivery model
+
+- **Verified evidence:** current ZIP is a reproducible source bootstrap that requires Python, network package installation and external FFmpeg.
+- **Root cause:** package naming and operator material do not consistently distinguish bootstrap from offline bundle expectations.
+- **Affected files:** release manifest/scripts/docs, installer/update/troubleshooting and package tests.
+- **Chosen design:** write an ADR and select exactly one next-RC model; current evidence favors an explicitly named source bootstrap unless offline dependencies are deliberately bundled and licensed.
+- **Migration impact:** package name, preflight and support boundary may change; user data is preserved.
+- **Tests:** clean root install/update/restore, offline failure messaging and package verification.
+- **Documentation:** ADR, installation, update, support and rollback.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** clean Windows VM evidence may remain unverified if no VM is available.
+
+### IMP-020 - English-only repository
+
+- **Verified evidence:** 12 tracked text files contain 30,503 Cyrillic characters; README contains a mixed-script typo.
+- **Root cause:** release and historical verification documents were authored in Russian without a repository policy checker.
+- **Affected files:** listed baseline documents, README, changelog, CI/test policy.
+- **Chosen design:** translate permanent technical content; Unicode-script checker with explicit file/reason allowlist for audit reports and i18n fixtures; filename and confusable checks.
+- **Migration impact:** documentation-only; localized fixtures remain.
+- **Tests:** allowed fixture/report, forbidden script, mixed confusable, filename and actionable line/column diagnostics.
+- **Documentation:** language policy and allowlist governance.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** user-facing audit reports remain intentionally localized.
+
+### IMP-021 - Guided first run
+
+- **Verified evidence:** direct UI on uninitialized app data reports `MIGRATION_REQUIRED`; a manual migrate produced a compatible isolated runtime.
+- **Root cause:** installed scripts perform migration, while direct developer/UI startup does not guide the same operation.
+- **Affected files:** release/diagnostics service, UI Doctor/onboarding, startup documentation and tests.
+- **Chosen design:** detect uninitialized state, preview scope, offer safe migration/backup, show failure remediation and continue to app.
+- **Migration impact:** existing compatible runtimes are unchanged; migration remains explicit and journaled.
+- **Tests:** empty, old, current, newer/unsupported, failure and retry states.
+- **Documentation:** one canonical startup flow for installed and developer modes.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** unsupported future schema must remain fail-closed.
+
+### IMP-022 - Versioned pricing
+
+- **Verified evidence:** OpenAI price values are hard-coded without effective or verified dates.
+- **Root cause:** cost estimation metadata is embedded in adapter code.
+- **Affected files:** provider adapters/config, cost models, settings UI, release evidence.
+- **Chosen design:** versioned provider/model/unit/currency entries with source, effective and last-verified dates; unknown/expired state; estimate separate from actual usage.
+- **Migration impact:** missing or expired prices display `UNKNOWN` and require acknowledgement rather than a false estimate.
+- **Tests:** current/expired/unknown, currency, provider usage and catalog migration.
+- **Documentation:** pricing provenance and acknowledgement behavior.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** catalog freshness requires operational maintenance.
+
+### IMP-023 - Seven-stage information architecture
+
+- **Verified evidence:** workspace exposes 15 flat tabs and a 1,056-pixel mobile navigation rail.
+- **Root cause:** internal artifact types map directly to top-level navigation.
+- **Affected files:** frontend views/state/styles, backend stage contract, browser docs/tests.
+- **Chosen design:** Project, Research, Write, Review, Produce, Render, Deliver with progressive disclosure, next action, blockers and completion criteria.
+- **Migration impact:** bookmarked client-side stage names need compatibility mapping; API routes remain available.
+- **Tests:** novice happy path, advanced access, stage routing, responsive screenshots and state truth.
+- **Documentation:** guided production workflow.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** five recorded human usability sessions require external participants.
+
+### IMP-024 - Tk UI deprecation
+
+- **Verified evidence:** Tk and browser layers both contain command builders/runners and separate maintenance surfaces.
+- **Root cause:** browser UI was added while legacy UI remained supported.
+- **Affected files:** `ui/core`, `ui/views`, `ui/widgets`, browser backend, CLI/UI docs and tests.
+- **Chosen design:** verify dynamic use and browser parity, announce deprecation version/date, block new Tk features, provide migration; remove only in a later separate commit if conditions pass.
+- **Migration impact:** legacy users receive a documented browser replacement and transition window.
+- **Tests:** browser parity and deprecation output.
+- **Documentation:** deprecation and migration note.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** legacy compatibility may remain until the removal release.
+
+### IMP-025 - Dead code and stubs
+
+- **Verified evidence:** no-op OpenAI client, progress/topic reader candidates, duplicate helpers and zero-static-import modules were identified.
+- **Root cause:** earlier pipeline layers and replacements left uncertain dynamic-use candidates.
+- **Affected files:** candidates under application/infrastructure/UI plus registries, scripts, package entries and docs.
+- **Chosen design:** classify every candidate as KEEP, DOCUMENT, MOVE_TO_TEST_FIXTURE, DEPRECATE or REMOVE after static and dynamic inspection.
+- **Migration impact:** removals require a replacement and separate commit; dynamic contracts remain protected.
+- **Tests:** import/registry/entry-point and replacement regressions.
+- **Documentation:** architecture inventory and deprecation record.
+- **Status / commit:** OPEN / `-`.
+- **Remaining limitation:** zero static imports alone never authorize removal.
+
+## Phase Closure Summary
+
+| Phase | Issues | Status | Gate commit |
+|---|---|---|---|
+| 0 - Baseline | All initialized | COMPLETE | Pending baseline documentation commit |
+| 1 - Accuracy | IMP-001, IMP-002, IMP-018 | NOT STARTED | - |
+| 2 - Reliability | IMP-004, IMP-006, IMP-007, IMP-008, IMP-013, IMP-014 | NOT STARTED | - |
+| 3 - Canonical pipeline | IMP-003, IMP-024, IMP-025 | NOT STARTED | - |
+| 4 - UX truth | IMP-005, IMP-010, IMP-016, IMP-021, IMP-023 | NOT STARTED | - |
+| 5 - Providers | IMP-009, IMP-011, IMP-012, IMP-022 | NOT STARTED | - |
+| 6 - Quality and scale | IMP-015, IMP-017 | NOT STARTED | - |
+| 7 - Release | IMP-019, IMP-020 and final Go gates | NOT STARTED | - |
