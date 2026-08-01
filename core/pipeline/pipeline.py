@@ -367,6 +367,8 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool | None = None,
 
     log("[CONFIG] Config loaded")
     log(f"   Text provider: {pr.text_provider}")
+    for notice in execution_profile.deprecation_notices:
+        log(f"[WARN] {notice['message']}")
     if pr.topic_status_at_start:
         log(f"   Topic status at start: {pr.topic_status_at_start}")
     log(f"   Fail fast: {pr.fail_fast}")

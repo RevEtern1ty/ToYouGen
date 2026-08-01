@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 
+from core.application.legacy_surface_policy import legacy_media_notice
 from core.production.content.text_generation.providers import (
     resolve_text_generation_provider_name,
 )
@@ -11,6 +12,7 @@ class PipelineExecutionProfile:
     mode: str
     product: str
     text_provider: str
+    deprecation_notices: tuple[dict[str, str], ...] = ()
 
 
 def validate_pipeline_readiness(
@@ -37,8 +39,12 @@ def validate_pipeline_readiness(
     if issues:
         raise ValidationError("Pipeline preflight failed: " + "; ".join(issues))
 
+    deprecation = legacy_media_notice(product)
     return PipelineExecutionProfile(
         mode="MOCK" if mock else "REAL",
         product=product,
         text_provider=text_provider,
+        deprecation_notices=(
+            (deprecation.to_dict(),) if deprecation is not None else ()
+        ),
     )
