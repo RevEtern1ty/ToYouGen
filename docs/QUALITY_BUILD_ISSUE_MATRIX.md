@@ -18,8 +18,8 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 
 | ID | Priority | Phase | Initial evidence | Status | Closing commit |
 |---|---|---:|---|---|---|
-| IMP-001 | P0 | 1 | Fabricated Russian claim can be `supported` from year/name overlap | OPEN | - |
-| IMP-002 | P0 | 1 | Export does not require a fresh content-quality report | OPEN | - |
+| IMP-001 | P0 | 1 | Fabricated Russian claim can be `supported` from year/name overlap | CLOSED | `e69afa1` |
+| IMP-002 | P0 | 1 | Export does not require a fresh content-quality report | CLOSED | `4af594a` |
 | IMP-003 | P1 | 3 | Legacy media path is mock-only; browser media path is real | OPEN | - |
 | IMP-004 | P1 | 2 | 3 failures under calibrated 83-character test root | OPEN | - |
 | IMP-005 | P1 | 4 | Empty project displays false generated/approved states | OPEN | - |
@@ -35,7 +35,7 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 | IMP-015 | P2 | 6 | Baseline `/api/projects` p95 exceeded the target | OPEN | - |
 | IMP-016 | P2 | 4 | Frontend polls jobs every second while idle or hidden | OPEN | - |
 | IMP-017 | P2 | 6 | First-video visual assets remain static for about 20-33 seconds | OPEN | - |
-| IMP-018 | P2 | 1 | English regexes evaluate localized hooks, CTA, and transitions | OPEN | - |
+| IMP-018 | P2 | 1 | English regexes evaluate localized hooks, CTA, and transitions | CLOSED | `e69afa1` |
 | IMP-019 | P2 | 7 | Source bootstrap may be mistaken for an offline Windows bundle | OPEN | - |
 | IMP-020 | P2 | 7 | 12 tracked text files contain 30,503 Cyrillic characters | OPEN | - |
 | IMP-021 | P2 | 4 | Uninitialized direct UI run shows migration-required state | OPEN | - |
@@ -55,7 +55,11 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** old fact reports remain readable only as legacy evidence but are not export-eligible; regeneration creates the new schema.
 - **Tests:** at least 30 RU/UK/EN adversarial fixtures, exact source-span assertions, number/name-only rejection, negation and changed-number cases, suspicious extraction coverage.
 - **Documentation:** quality model, architecture, release gates, issue matrix, handoff.
-- **Status / commit:** OPEN / `-`.
+- **Status / commit:** CLOSED / `e69afa1`.
+- **Closing evidence:** 32 multilingual adversarial and exact-span tests pass;
+  the full offline suite passes with 618 passed and 5 skipped. Reanalysis of the
+  first-video script returns five `insufficient` claims and suspicious
+  extraction instead of unsafe support. Its schema-1 report is export-ineligible.
 - **Remaining limitation:** deterministic lexical safety will not replace semantic editorial review or a future NLI reranker.
 
 ### IMP-002 - Fail-closed export quality gate
@@ -67,7 +71,11 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** existing exports remain immutable; new exports require regenerated reports. Legacy reports cannot satisfy the new gate.
 - **Tests:** missing/stale/mismatched reports, contradiction, insufficient evidence, schema mismatch, valid and invalid overrides, blocker response and manifest audit trail.
 - **Documentation:** quality gate, operator remediation, release gates.
-- **Status / commit:** OPEN / `-`.
+- **Status / commit:** CLOSED / `4af594a`.
+- **Closing evidence:** 13 readiness/override regressions and the complete
+  browser backend export workflow pass. Missing, stale, mismatched, legacy,
+  suspicious, contradicted, insufficient, and content-blocked states all fail
+  closed with structured blockers; accepted warning overrides are manifest-audited.
 - **Remaining limitation:** a valid override still represents human risk acceptance and must be visible in the package.
 
 ### IMP-003 - Canonical production pipeline
@@ -259,7 +267,10 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** old reports are stale and cannot satisfy new export readiness.
 - **Tests:** Russian non-hook question and hook without question mark, Russian conclusion/CTA, Ukrainian transition, English regression, mixed language, number false positive and fallback.
 - **Documentation:** locale rule packs and editorial interpretation.
-- **Status / commit:** OPEN / `-`.
+- **Status / commit:** CLOSED / `e69afa1`.
+- **Closing evidence:** 10 locale-rule tests pass for English, Russian,
+  Ukrainian, mixed language, fallback, and false question/number hooks. Analyzer
+  version 2 is revision/hash-bound and required by export readiness.
 - **Remaining limitation:** rule packs remain heuristics and require editorial approval.
 
 ### IMP-019 - Windows delivery model
@@ -350,8 +361,8 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 
 | Phase | Issues | Status | Gate commit |
 |---|---|---|---|
-| 0 - Baseline | All initialized | COMPLETE | Pending baseline documentation commit |
-| 1 - Accuracy | IMP-001, IMP-002, IMP-018 | NOT STARTED | - |
+| 0 - Baseline | All initialized | COMPLETE | `00d3b27` |
+| 1 - Accuracy | IMP-001, IMP-002, IMP-018 | COMPLETE | `e69afa1`, `4af594a`, documentation gate commit |
 | 2 - Reliability | IMP-004, IMP-006, IMP-007, IMP-008, IMP-013, IMP-014 | NOT STARTED | - |
 | 3 - Canonical pipeline | IMP-003, IMP-024, IMP-025 | NOT STARTED | - |
 | 4 - UX truth | IMP-005, IMP-010, IMP-016, IMP-021, IMP-023 | NOT STARTED | - |

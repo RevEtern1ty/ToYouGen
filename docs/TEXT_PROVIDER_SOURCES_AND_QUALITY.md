@@ -91,18 +91,20 @@ comes from operator-provided context and enabled local sources.
 
 ## Evidence and quality reports
 
-Evidence mapping is explicit:
+Fact report schema 2 uses four fail-closed verdicts:
 
-- `direct`: strong local support;
-- `partial`: some support, but incomplete coverage;
-- `unsupported`: no adequate local evidence;
-- `contradicted`: matching local evidence contains a conflicting value;
-- `opinion`: intentionally non-factual judgment;
-- `creative`: intentionally imaginative narration.
+- `supported`: an exact local source span covers the claim's meaningful
+  content, predicates, anchors, and numbers without a detected conflict;
+- `contradicted`: relevant local evidence contains an explicit conflict;
+- `insufficient`: overlap or context exists, but support is incomplete;
+- `not_checkable`: opinion, creative narration, or another statement unsuitable
+  for deterministic evidence checking.
 
-Each factual claim records source IDs, excerpts, confidence, support type, and
-contradiction state. Deterministic matching is deliberately conservative and is
-not a substitute for expert review.
+Each claim records language, exact source sentence and character offsets,
+coverage components, confidence, source IDs, and contradiction signals. A year,
+number, or proper name alone cannot create support. Suspiciously low extraction
+coverage blocks the report. Deterministic matching is deliberately conservative
+and is not a substitute for expert review.
 
 Open **Project Settings > Content quality policy** to configure audience, style
 preset, pacing, duration tolerance, scene bounds, repetition limits, hook,
@@ -124,3 +126,10 @@ and SHA-256. It reports blockers, warnings, metrics, recommendations, evidence,
 and unresolved claims. Editing or approving a different revision makes the
 previous report visibly stale. Approval remains an explicit operator action;
 the analyzer does not silently rewrite or approve text.
+
+Analyzer version 2 uses explicit English, Russian, and Ukrainian rule packs for
+hook, promise, transitions, payoff, conclusion, CTA, placeholders, repetition,
+duration, terminology density, and source coverage. A question mark or number
+alone does not count as a hook. See
+`docs/FACTUAL_AND_EXPORT_SAFETY.md` for report migration, export readiness, and
+warning-override rules.
