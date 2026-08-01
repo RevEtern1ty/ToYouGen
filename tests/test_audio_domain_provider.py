@@ -247,6 +247,22 @@ def test_elevenlabs_auth_error_is_not_retried_and_redacts_secret():
     assert "[REDACTED]" in str(provider.last_error_body)
 
 
+def test_elevenlabs_rejects_wrong_content_type():
+    response = _success_response()
+    response.headers["content-type"] = "audio/mpeg"
+    provider = ElevenLabsAudioProvider(
+        api_key="tts-secret",
+        urlopen=lambda request, timeout: response,
+        retry_count=0,
+    )
+
+    with pytest.raises(AudioProviderError) as captured:
+        provider.synthesize(_request())
+
+    assert captured.value.code == "wrong_content_type"
+    assert provider.last_error_body is not None
+
+
 @pytest.mark.skipif(
     os.environ.get("TOYOUGEN_ELEVENLABS_SMOKE") != "1"
     or not os.environ.get("ELEVENLABS_API_KEY")

@@ -979,7 +979,7 @@ export function renderSettings(settings) {
         </label>
         <label>Text provider
           <select id="project-setting-provider" data-dirty="true">
-            ${["mock", "local_http", "openai"].map((value) => `<option value="${value}" ${settings.provider === value ? "selected" : ""}>${value}</option>`).join("")}
+            ${["mock", "local_http", "remote_http", "openai"].map((value) => `<option value="${value}" ${settings.provider === value ? "selected" : ""}>${value}</option>`).join("")}
           </select>
         </label>
         <label>Model
@@ -988,6 +988,7 @@ export function renderSettings(settings) {
         <label class="full-span">Endpoint
           <input id="project-setting-endpoint" data-dirty="true" value="${escapeHtml(settings.endpoint)}">
         </label>
+        <label class="full-span"><input id="project-setting-remote-consent" data-dirty="true" type="checkbox" ${settings.remote_consent ? "checked" : ""} ${["remote_http", "openai"].includes(settings.provider) ? "" : "disabled"}> I understand that prompts and source context will be sent to remote host <strong id="project-remote-host-preview">${escapeHtml(settings.remote_consent_host || "shown in Endpoint")}</strong>.</label>
         <label>Timeout (seconds)
           <input id="project-setting-timeout" data-dirty="true" type="number" min="1" max="3600" value="${escapeHtml(settings.timeout_sec)}">
         </label>
@@ -1676,9 +1677,12 @@ function firstRunGuide(diagnostics, migrationRequired) {
     </section>`;
 }
 
-export function renderAppSettings(snapshot) {
+export function renderAppSettings(snapshot, qualification = null) {
   const settings = snapshot.settings;
   const secrets = snapshot.secret_status;
+  const secretStore = snapshot.secret_store || {};
+  const privacy = snapshot.provider_privacy || {};
+  const pricing = snapshot.pricing || {};
   return `
     <section class="view wide">
       ${viewHeader("Application Settings", "Local defaults; secrets remain redacted", `
@@ -1700,17 +1704,19 @@ export function renderAppSettings(snapshot) {
         <div class="field-grid three">
           <label>Provider
             <select id="setting-text-provider">
-              ${["mock", "local_http", "openai"].map((value) => `<option value="${value}" ${settings.text_provider === value ? "selected" : ""}>${value}</option>`).join("")}
+              ${["mock", "local_http", "remote_http", "openai"].map((value) => `<option value="${value}" ${settings.text_provider === value ? "selected" : ""}>${value}</option>`).join("")}
             </select>
           </label>
           <label>Model<input id="setting-text-model" value="${escapeHtml(settings.text_model)}"></label>
           <label>Timeout (seconds)<input id="setting-text-timeout-sec" type="number" min="1" max="3600" value="${settings.text_timeout_sec}"></label>
           <label class="full-span">Endpoint<input id="setting-text-endpoint" value="${escapeHtml(settings.text_endpoint)}"></label>
+          <label class="full-span"><input id="setting-text-remote-consent" type="checkbox" ${privacy.remote_consent_recorded ? "checked" : ""} ${privacy.remote_consent_required ? "" : "disabled"}> I understand that prompts and source context will be sent to remote host <strong id="setting-remote-host-preview">${escapeHtml(privacy.hostname || "shown in Endpoint")}</strong>.</label>
           <label>Retry count<input id="setting-retry-count" type="number" min="0" max="10" value="${settings.retry_count}"></label>
           <label>Default language<input id="setting-default-language" value="${escapeHtml(settings.default_language)}"></label>
           <label>Default channel style<input id="setting-default-channel-style" value="${escapeHtml(settings.default_channel_style)}"></label>
           <label>Default duration (minutes)<input id="setting-default-duration" type="number" min="1" max="360" value="${Math.round(settings.default_target_duration_sec / 60)}"></label>
           <label>Text API key (${secrets.text_api_key ? "configured" : "not configured"})<input id="setting-text-api-key" type="password" autocomplete="new-password" placeholder="Leave blank to keep current value"></label>
+          ${secrets.text_api_key ? '<label><input id="setting-clear-text-api-key" type="checkbox"> Delete stored text key</label>' : ""}
         </div>
       </div>
       <div class="settings-section">
@@ -1725,9 +1731,35 @@ export function renderAppSettings(snapshot) {
           <label>TTS endpoint<input id="setting-tts-endpoint" value="${escapeHtml(settings.tts_endpoint)}"></label>
           <label>TTS timeout (seconds)<input id="setting-tts-timeout-sec" type="number" min="1" max="3600" value="${settings.tts_timeout_sec}"></label>
           <label>TTS API key (${secrets.tts_api_key ? "configured" : "not configured"})<input id="setting-tts-api-key" type="password" autocomplete="new-password" placeholder="Leave blank to keep current value"></label>
+          ${secrets.tts_api_key ? '<label><input id="setting-clear-tts-api-key" type="checkbox"> Delete stored TTS key</label>' : ""}
         </div>
       </div>
-      <div class="info-banner">Saved settings live in ignored local runtime files. API responses expose only whether a secret is configured.</div>
+      <div class="settings-section">
+        <h2>Provider qualification</h2>
+        <p>Real provider checks never run automatically. A configured provider remains NOT TESTED until an explicitly authorized, cost-capped canary has current saved evidence.</p>
+        <div class="check-list">
+          ${(qualification?.providers || []).map((provider) => `
+            <div class="check-item">
+              <strong>${escapeHtml(provider.kind)} / ${escapeHtml(provider.provider)}</strong>
+              <span>${provider.configured ? "Configured" : "Not configured"}</span>
+              ${badge(provider.state)}
+            </div>`).join("") || '<div class="empty-state">Qualification state unavailable.</div>'}
+        </div>
+      </div>
+      <div class="settings-section">
+        <h2>Pricing provenance</h2>
+        <p>Catalog ${escapeHtml(pricing.catalog_version || "unavailable")}. Estimates are separate from actual provider usage.</p>
+        <div class="check-list">
+          ${[pricing.text, pricing.tts].filter(Boolean).map((estimate) => `
+            <div class="check-item">
+              <strong>${escapeHtml(estimate.provider)} / ${escapeHtml(estimate.model)}</strong>
+              <span>${estimate.status === "CURRENT" ? "Current verified catalog entry" : escapeHtml(estimate.reason || "Price unknown")}</span>
+              ${badge(estimate.status)}
+            </div>`).join("") || '<div class="empty-state">No priced remote provider is selected.</div>'}
+        </div>
+        ${(pricing.text?.acknowledgement_required || pricing.tts?.acknowledgement_required) ? '<div class="warning-banner">A selected provider price is UNKNOWN or EXPIRED. Do not rely on a cost estimate until the catalog is refreshed and acknowledged.</div>' : ""}
+      </div>
+      ${secretStore.portable_fallback_warning ? '<div class="warning-banner"><strong>Portable secret fallback is not encrypted.</strong> Continue only on a trusted single-user system. <label><input id="setting-portable-secret-consent" type="checkbox"> I accept this portable-storage risk.</label></div>' : `<div class="info-banner">Provider secrets are protected by ${escapeHtml(secretStore.backend || "the platform secret store")}. API responses expose metadata only.</div>`}
     </section>`;
 }
 

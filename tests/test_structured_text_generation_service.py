@@ -1,9 +1,6 @@
 import pytest
 
 import core.production.content.text_generation.artifact_store as artifact_store
-from core.production.content.text_generation.providers import (
-    local_http_provider,
-)
 from core.production.content.text_generation import StructuredTextGenerationService
 from core.production.content.text_generation.providers import LocalHttpTextProvider
 from exceptions.generation import GenerationError
@@ -96,11 +93,6 @@ def test_service_persists_http_envelope_before_provider_parse_error(
         def read(self, size: int = -1) -> bytes:
             return response_body if size < 0 else response_body[:size]
 
-    monkeypatch.setattr(
-        local_http_provider.urllib.request,
-        "urlopen",
-        lambda request, timeout: FakeHttpResponse(),
-    )
     provider = LocalHttpTextProvider(
         {
             "script": {
@@ -109,7 +101,8 @@ def test_service_persists_http_envelope_before_provider_parse_error(
                     "model": "llama3.1:8b",
                 }
             }
-        }
+        },
+        urlopen=lambda request, timeout: FakeHttpResponse(),
     )
     service = StructuredTextGenerationService(provider=provider)
 

@@ -87,6 +87,7 @@ class TextProviderResponse:
     request_id: str | None = None
     usage: TextProviderUsage = field(default_factory=TextProviderUsage)
     estimated_cost_usd: float | None = None
+    cost_estimate: dict[str, Any] | None = None
 
     def __post_init__(self) -> None:
         require_prompt(self.text)
@@ -94,6 +95,11 @@ class TextProviderResponse:
             raise ValueError("elapsed_ms must be non-negative")
         if self.attempt_count < 1:
             raise ValueError("attempt_count must be >= 1")
+        if self.cost_estimate is not None and not isinstance(
+            self.cost_estimate,
+            dict,
+        ):
+            raise ValueError("cost_estimate must be an object or null")
 
     def metadata_dict(self) -> dict[str, Any]:
         return {
@@ -105,6 +111,11 @@ class TextProviderResponse:
             "attempt_count": self.attempt_count,
             "usage": self.usage.to_dict(),
             "estimated_cost_usd": self.estimated_cost_usd,
+            "cost_estimate": (
+                dict(self.cost_estimate)
+                if self.cost_estimate is not None
+                else None
+            ),
         }
 
 

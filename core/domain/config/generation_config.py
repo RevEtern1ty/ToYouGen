@@ -1,7 +1,12 @@
 from dataclasses import dataclass, field, fields
 from enum import Enum
 
-from core.domain.config.url_validation import require_http_endpoint
+from core.domain.config.url_validation import (
+    require_http_endpoint,
+    require_loopback_endpoint,
+    require_remote_consent,
+    require_remote_https_endpoint,
+)
 
 
 SUPPORTED_CONFIG_SECTIONS = frozenset(
@@ -125,15 +130,32 @@ class ScriptGenerationConfig:
     model: str = "llama3.1:8b"
     timeout_sec: float = 30
     temperature: float = 0.7
+    remote_consent_host: str = ""
 
     def validate(self) -> None:
         _require_text(self.provider, "script.generation.provider")
-        if self.provider not in {"mock", "local_http", "openai"}:
+        if self.provider not in {"mock", "local_http", "remote_http", "openai"}:
             raise ValueError(
                 "script.generation.provider must be one of: "
-                "mock, local_http, openai"
+                "mock, local_http, remote_http, openai"
             )
-        require_http_endpoint(self.endpoint, "script.generation.endpoint")
+        if self.provider == "local_http":
+            require_loopback_endpoint(
+                self.endpoint,
+                "script.generation.endpoint",
+            )
+        elif self.provider in {"remote_http", "openai"}:
+            require_remote_https_endpoint(
+                self.endpoint,
+                "script.generation.endpoint",
+            )
+            require_remote_consent(
+                self.endpoint,
+                self.remote_consent_host,
+                "script.generation.endpoint",
+            )
+        else:
+            require_http_endpoint(self.endpoint, "script.generation.endpoint")
         if (
             self.provider == "openai"
             and self.endpoint != "https://api.openai.com/v1/responses"
@@ -162,6 +184,7 @@ class ScriptGenerationConfig:
             model=data.get("model", "llama3.1:8b"),
             timeout_sec=data.get("timeout_sec", 30),
             temperature=data.get("temperature", 0.7),
+            remote_consent_host=data.get("remote_consent_host", ""),
         )
 
 

@@ -30,6 +30,7 @@ class AudioProviderResponse:
     request_id: str | None = None
     character_cost: int | None = None
     estimated_cost_usd: float | None = None
+    cost_estimate: dict[str, Any] | None = None
     alignment: dict[str, Any] | None = None
     response_metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -56,6 +57,11 @@ class AudioProviderResponse:
             raise ValueError("character_cost must be non-negative or null")
         if self.estimated_cost_usd is not None and self.estimated_cost_usd < 0:
             raise ValueError("estimated_cost_usd must be non-negative or null")
+        if self.cost_estimate is not None and not isinstance(
+            self.cost_estimate,
+            dict,
+        ):
+            raise ValueError("cost_estimate must be an object or null")
         if self.alignment is not None and not isinstance(self.alignment, dict):
             raise ValueError("alignment must be an object or null")
         if not isinstance(self.response_metadata, dict):
@@ -74,6 +80,11 @@ class AudioProviderResponse:
             "request_id": self.request_id,
             "character_cost": self.character_cost,
             "estimated_cost_usd": self.estimated_cost_usd,
+            "cost_estimate": (
+                dict(self.cost_estimate)
+                if self.cost_estimate is not None
+                else None
+            ),
             "alignment": self.alignment,
             "response_metadata": dict(self.response_metadata),
         }

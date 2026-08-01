@@ -73,6 +73,7 @@ const cache = {
   settings: null,
   sources: null,
   operatorSettings: null,
+  providerQualification: null,
   diagnostics: null,
   recovery: null,
   backups: [],
@@ -113,6 +114,15 @@ document.addEventListener("input", (event) => {
     renderProjectPage();
     document.querySelector("#project-search")?.focus();
     return;
+  }
+  if (["setting-text-endpoint", "project-setting-endpoint"].includes(event.target.id)) {
+    const consent = document.querySelector(
+      event.target.id === "setting-text-endpoint"
+        ? "#setting-text-remote-consent"
+        : "#project-setting-remote-consent",
+    );
+    if (consent) consent.checked = false;
+    updateRemoteHostPreview(event.target.id === "project-setting-endpoint");
   }
   if (event.target.matches("[data-dirty='true']")) {
     setDirty(true);
@@ -158,6 +168,9 @@ function syncTextProviderDefaults(providerControlId) {
   const model = document.querySelector(
     project ? "#project-setting-model" : "#setting-text-model",
   );
+  const consent = document.querySelector(
+    project ? "#project-setting-remote-consent" : "#setting-text-remote-consent",
+  );
   if (!endpoint || !model) return;
   if (provider === "openai") {
     endpoint.value = "https://api.openai.com/v1/responses";
@@ -167,6 +180,26 @@ function syncTextProviderDefaults(providerControlId) {
       endpoint.value = "http://localhost:11434/api/generate";
     }
     if (!model.value || model.value.startsWith("gpt-")) model.value = "llama3.1:8b";
+  }
+  if (consent) {
+    consent.checked = false;
+    consent.disabled = !["remote_http", "openai"].includes(provider);
+  }
+  updateRemoteHostPreview(project);
+}
+
+function updateRemoteHostPreview(project) {
+  const endpoint = document.querySelector(
+    project ? "#project-setting-endpoint" : "#setting-text-endpoint",
+  );
+  const preview = document.querySelector(
+    project ? "#project-remote-host-preview" : "#setting-remote-host-preview",
+  );
+  if (!endpoint || !preview) return;
+  try {
+    preview.textContent = new URL(endpoint.value).hostname || "invalid endpoint";
+  } catch (_error) {
+    preview.textContent = "invalid endpoint";
   }
 }
 
@@ -339,8 +372,14 @@ async function renderCurrentView() {
     return;
   }
   if (state.view === "app_settings") {
-    cache.operatorSettings = await request("/api/operator/settings");
-    elements.main.innerHTML = renderAppSettings(cache.operatorSettings);
+    [cache.operatorSettings, cache.providerQualification] = await Promise.all([
+      request("/api/operator/settings"),
+      request("/api/operator/provider-qualification"),
+    ]);
+    elements.main.innerHTML = renderAppSettings(
+      cache.operatorSettings,
+      cache.providerQualification,
+    );
     return;
   }
   if (state.view === "backups") {
@@ -753,6 +792,9 @@ async function saveAppSettings() {
     text_provider: value("#setting-text-provider"),
     text_model: value("#setting-text-model"),
     text_endpoint: value("#setting-text-endpoint"),
+    text_remote_consent: Boolean(
+      document.querySelector("#setting-text-remote-consent")?.checked,
+    ),
     text_timeout_sec: integerValue(value("#setting-text-timeout-sec"), "Text timeout"),
     retry_count: integerValue(value("#setting-retry-count"), "Retry count"),
     default_language: value("#setting-default-language"),
@@ -767,15 +809,28 @@ async function saveAppSettings() {
     max_asset_size_mb: integerValue(value("#setting-max-asset-size"), "Asset size limit"),
     application_port: integerValue(value("#setting-application-port"), "Application port"),
     secrets: {
-      text_api_key: value("#setting-text-api-key"),
-      tts_api_key: value("#setting-tts-api-key"),
+      text_api_key: document.querySelector("#setting-clear-text-api-key")?.checked
+        ? null
+        : value("#setting-text-api-key"),
+      tts_api_key: document.querySelector("#setting-clear-tts-api-key")?.checked
+        ? null
+        : value("#setting-tts-api-key"),
     },
+    portable_secret_store_consent: Boolean(
+      document.querySelector("#setting-portable-secret-consent")?.checked,
+    ),
   };
   cache.operatorSettings = await request("/api/operator/settings", {
     method: "PUT",
     body: payload,
   });
-  elements.main.innerHTML = renderAppSettings(cache.operatorSettings);
+  cache.providerQualification = await request(
+    "/api/operator/provider-qualification",
+  );
+  elements.main.innerHTML = renderAppSettings(
+    cache.operatorSettings,
+    cache.providerQualification,
+  );
   toast("Application settings saved. Restart to apply a port change.", "success", 6500);
 }
 
@@ -791,6 +846,9 @@ async function saveProjectSettings() {
       provider: value("#project-setting-provider"),
       model: value("#project-setting-model"),
       endpoint: value("#project-setting-endpoint"),
+      remote_consent: Boolean(
+        document.querySelector("#project-setting-remote-consent")?.checked,
+      ),
       timeout_sec: integerValue(value("#project-setting-timeout"), "Timeout"),
       retry_count: integerValue(value("#project-setting-retries"), "Retry count"),
       temperature: Number(value("#project-setting-temperature")),

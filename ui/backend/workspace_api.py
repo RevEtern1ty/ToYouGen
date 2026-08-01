@@ -28,6 +28,7 @@ from core.application.operator import (
     BackupService,
     DiagnosticsService,
     OperatorSettingsService,
+    ProviderQualificationService,
     ReleaseService,
     StoragePolicyService,
     OperatorLogService,
@@ -87,6 +88,11 @@ ROUTES = (
     _route("POST", r"/api/operator/support-bundle", "operator_support_bundle"),
     _route("GET", r"/api/operator/settings", "operator_settings"),
     _route("PUT", r"/api/operator/settings", "operator_settings_save"),
+    _route(
+        "GET",
+        r"/api/operator/provider-qualification",
+        "operator_provider_qualification",
+    ),
     _route("GET", r"/api/operator/recovery", "operator_recovery"),
     _route(
         "POST",
@@ -672,6 +678,7 @@ class WorkspaceApi:
         backup_service: BackupService | None = None,
         log_service: OperatorLogService | None = None,
         storage_service: StoragePolicyService | None = None,
+        provider_qualification_service: ProviderQualificationService | None = None,
         audio_service: AudioWorkflowService | None = None,
         visual_service: VisualWorkflowService | None = None,
         rendering_service: RenderWorkflowService | None = None,
@@ -771,6 +778,10 @@ class WorkspaceApi:
         self.backups = backup_service or BackupService(self.operator_settings)
         self.logs = log_service or OperatorLogService(self.operator_settings)
         self.storage = storage_service or StoragePolicyService(self.operator_settings)
+        self.provider_qualification = (
+            provider_qualification_service
+            or ProviderQualificationService(self.operator_settings)
+        )
 
     def _production_action_handler(self) -> ProductionHandler:
         handler = getattr(self, "production_handler", None)
@@ -1025,6 +1036,8 @@ class WorkspaceApi:
             return self.operator_settings.get_settings(), 200
         if action == "operator_settings_save":
             return self.operator_settings.update_settings(body_loader()), 200
+        if action == "operator_provider_qualification":
+            return self.provider_qualification.snapshot(), 200
         if action == "operator_recovery":
             return self.recovery.inspect(), 200
         if action == "operator_recovery_action":
@@ -1176,6 +1189,9 @@ class WorkspaceApi:
                 timeout_sec=defaults["text_timeout_sec"],
                 temperature=0.7,
                 retry_count=defaults["retry_count"],
+                remote_consent=bool(
+                    defaults.get("text_remote_consent_host")
+                ),
             )
             return project, 201
         if action == "project_rename":
@@ -1303,6 +1319,7 @@ class WorkspaceApi:
                     "timeout_sec",
                     "temperature",
                     "retry_count",
+                    "remote_consent",
                     "quality",
                     "scene_mode",
                     "fixed_scene_count",
@@ -1340,6 +1357,11 @@ class WorkspaceApi:
                     3,
                     minimum=0,
                     maximum=10,
+                ),
+                remote_consent=_default_bool(
+                    data,
+                    "remote_consent",
+                    False,
                 ),
                 quality=_optional_mapping(data, "quality"),
                 scene_mode=_optional_string(data, "scene_mode"),

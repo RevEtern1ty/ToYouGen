@@ -10,7 +10,14 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
-from core.infrastructure.storage.paths import DATA_DIR
+from core.infrastructure.security import PlatformSecretStore
+from core.domain.config.url_validation import (
+    require_remote_consent,
+    require_remote_https_endpoint,
+)
+from core.infrastructure.network import EndpointScope, open_provider_request
+from core.infrastructure.storage.paths import SECRETS_DIR
+from core.domain.pricing import PricingCatalog, default_pricing_catalog
 from core.production.content.text_generation.providers.base import (
     ProviderError,
     TextProviderRequest,
@@ -25,14 +32,6 @@ from core.production.content.text_generation.providers.base import (
 OPENAI_RESPONSES_ENDPOINT = "https://api.openai.com/v1/responses"
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 _RETRYABLE_STATUS_CODES = frozenset({408, 409, 429, 500, 502, 503, 504})
-_MODEL_PRICES_PER_MILLION = {
-    "gpt-5.6-sol": (5.0, 0.50, 30.0),
-    "gpt-5.6": (5.0, 0.50, 30.0),
-    "gpt-5.6-terra": (2.50, 0.25, 15.0),
-    "gpt-5.6-luna": (1.0, 0.10, 6.0),
-}
-
-
 class OpenAIResponsesTextProvider:
     """OpenAI Responses API provider with bounded, observable retries."""
 
@@ -48,6 +47,8 @@ class OpenAIResponsesTextProvider:
         sleep: Callable[[float], None] | None = None,
         monotonic: Callable[[], float] | None = None,
         random_value: Callable[[], float] | None = None,
+        resolver: Callable[..., Any] = socket.getaddrinfo,
+        pricing_catalog: PricingCatalog | None = None,
     ) -> None:
         endpoint = str(
             get_config_value(
@@ -56,11 +57,24 @@ class OpenAIResponsesTextProvider:
                 OPENAI_RESPONSES_ENDPOINT,
             )
         ).strip()
+        endpoint = require_remote_https_endpoint(
+            endpoint,
+            "script.generation.endpoint",
+        )
         if endpoint != OPENAI_RESPONSES_ENDPOINT:
             raise ValueError(
                 "OpenAI provider endpoint must be " + OPENAI_RESPONSES_ENDPOINT
             )
         self.endpoint = endpoint
+        self.remote_consent_host = require_remote_consent(
+            endpoint,
+            get_config_value(
+                config,
+                "script.generation.remote_consent_host",
+                "",
+            ),
+            "script.generation.endpoint",
+        )
         self.model = _required_text(
             get_config_value(
                 config,
@@ -80,9 +94,11 @@ class OpenAIResponsesTextProvider:
         self.retry_count = min(_non_negative_int(configured_retries), 5)
         self._api_key = _resolve_api_key(
             api_key,
-            secrets_path or DATA_DIR / ".toyougen" / "secrets.json",
+            secrets_path or SECRETS_DIR / "secrets.json",
         )
-        self._urlopen = urlopen or urllib.request.urlopen
+        self._urlopen = urlopen
+        self._resolver = resolver
+        self._pricing_catalog = pricing_catalog or default_pricing_catalog()
         self._sleep = sleep or time.sleep
         self._monotonic = monotonic or time.monotonic
         self._random = random_value or random.random
@@ -100,10 +116,24 @@ class OpenAIResponsesTextProvider:
             try:
                 raw, request_id = self._request(request)
                 payload = _parse_payload(raw)
+                model = str(payload.get("model") or request.model)
+                usage = _usage(payload.get("usage"))
+                cost_estimate = self._pricing_catalog.estimate(
+                    "openai",
+                    model,
+                    {
+                        "input_tokens": max(
+                            0,
+                            usage.input_tokens - usage.cached_input_tokens,
+                        ),
+                        "cached_input_tokens": usage.cached_input_tokens,
+                        "output_tokens": usage.output_tokens,
+                    },
+                )
                 response = TextProviderResponse(
                     text=_response_text(payload),
                     provider=self.name,
-                    model=str(payload.get("model") or request.model),
+                    model=model,
                     response_id=_optional_text(payload.get("id")),
                     request_id=request_id,
                     elapsed_ms=max(
@@ -111,11 +141,9 @@ class OpenAIResponsesTextProvider:
                         round((self._monotonic() - started) * 1000),
                     ),
                     attempt_count=attempt,
-                    usage=_usage(payload.get("usage")),
-                    estimated_cost_usd=_estimated_cost(
-                        str(payload.get("model") or request.model),
-                        _usage(payload.get("usage")),
-                    ),
+                    usage=usage,
+                    estimated_cost_usd=cost_estimate.amount_usd,
+                    cost_estimate=cost_estimate.to_dict(),
                     raw_response=raw,
                 )
                 self.last_response = response
@@ -196,12 +224,17 @@ class OpenAIResponsesTextProvider:
             method="POST",
         )
         try:
-            with self._urlopen(
+            with open_provider_request(
                 http_request,
                 timeout=request.timeout_sec,
+                scope=EndpointScope.REMOTE_HTTP,
+                consent_host=self.remote_consent_host,
+                resolver=self._resolver,
+                urlopen=self._urlopen,
             ) as response:
                 raw_bytes = response.read(MAX_RESPONSE_BYTES + 1)
                 request_id = _response_header(response, "x-request-id")
+                content_type = _response_header(response, "content-type")
         except urllib.error.HTTPError as exc:
             raw = _redact(_read_error_body(exc), self._api_key)
             self.last_raw_response = raw or None
@@ -232,6 +265,15 @@ class OpenAIResponsesTextProvider:
                 f"OpenAI response exceeds {MAX_RESPONSE_BYTES} bytes",
                 code="response_too_large",
             )
+        if content_type and not _is_json_content_type(content_type):
+            self.last_raw_response = _redact(
+                raw_bytes.decode("utf-8", errors="replace"),
+                self._api_key,
+            )
+            raise ProviderError(
+                "OpenAI response Content-Type must be JSON",
+                code="wrong_content_type",
+            )
         raw = _redact(
             raw_bytes.decode("utf-8", errors="replace"),
             self._api_key,
@@ -245,14 +287,12 @@ def _resolve_api_key(explicit: str | None, secrets_path: Path) -> str:
     if candidate and candidate.strip():
         return candidate.strip()
     if secrets_path.is_file():
-        try:
-            payload = json.loads(secrets_path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
-            raise ValueError("OpenAI secret storage is invalid") from exc
-        if isinstance(payload, dict):
-            candidate = payload.get("text_api_key")
-            if isinstance(candidate, str) and candidate.strip():
-                return candidate.strip()
+        candidate = PlatformSecretStore(
+            secrets_path,
+            allowed_fields={"text_api_key", "tts_api_key"},
+        ).get("text_api_key")
+        if candidate and candidate.strip():
+            return candidate.strip()
     raise ValueError(
         "OpenAI API key is not configured; set OPENAI_API_KEY or Text API key"
     )
@@ -317,20 +357,6 @@ def _usage(value: Any) -> TextProviderUsage:
     )
 
 
-def _estimated_cost(model: str, usage: TextProviderUsage) -> float | None:
-    prices = _MODEL_PRICES_PER_MILLION.get(model)
-    if prices is None:
-        return None
-    input_price, cached_price, output_price = prices
-    uncached = max(0, usage.input_tokens - usage.cached_input_tokens)
-    total = (
-        uncached * input_price
-        + usage.cached_input_tokens * cached_price
-        + usage.output_tokens * output_price
-    ) / 1_000_000
-    return round(total, 8)
-
-
 def _http_error_fields(status: int, raw: str) -> tuple[str, str, bool]:
     error_type = "http_error"
     detail = ""
@@ -388,6 +414,11 @@ def _retry_after(headers: Any) -> float | None:
 
 def _response_header(response: Any, name: str) -> str | None:
     return _header(getattr(response, "headers", None), name)
+
+
+def _is_json_content_type(value: str) -> bool:
+    media_type = value.partition(";")[0].strip().casefold()
+    return media_type == "application/json" or media_type.endswith("+json")
 
 
 def _header(headers: Any, name: str) -> str | None:

@@ -13,7 +13,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 from core.domain.audio import AudioGenerationRequest
-from core.infrastructure.storage.paths import DATA_DIR
+from core.infrastructure.security import PlatformSecretStore
+from core.infrastructure.storage.paths import SECRETS_DIR
+from core.domain.pricing import PricingCatalog, default_pricing_catalog
 from core.production.audio.providers.base import (
     AudioProviderError,
     AudioProviderResponse,
@@ -55,6 +57,7 @@ class ElevenLabsAudioProvider:
         sleep: Callable[[float], None] | None = None,
         monotonic: Callable[[], float] | None = None,
         random_value: Callable[[], float] | None = None,
+        pricing_catalog: PricingCatalog | None = None,
     ) -> None:
         if api_root.rstrip("/") != ELEVENLABS_API_ROOT:
             raise ValueError(
@@ -73,12 +76,13 @@ class ElevenLabsAudioProvider:
         self.retry_count = retry_count
         self._api_key = _resolve_api_key(
             api_key,
-            secrets_path or DATA_DIR / ".toyougen" / "secrets.json",
+            secrets_path or SECRETS_DIR / "secrets.json",
         )
         self._urlopen = urlopen or urllib.request.urlopen
         self._sleep = sleep or time.sleep
         self._monotonic = monotonic or time.monotonic
         self._random = random_value or random.random
+        self._pricing_catalog = pricing_catalog or default_pricing_catalog()
         self.last_response: AudioProviderResponse | None = None
         self.last_error: AudioProviderError | None = None
         self.last_error_body: str | None = None
@@ -101,6 +105,11 @@ class ElevenLabsAudioProvider:
                 audio_format, sample_rate = _output_format(
                     request.profile.output_format
                 )
+                cost_estimate = self._pricing_catalog.estimate(
+                    "elevenlabs",
+                    request.profile.model,
+                    {"characters": len(request.effective_text)},
+                )
                 response = AudioProviderResponse(
                     audio_bytes=audio_bytes,
                     provider=self.name,
@@ -119,6 +128,8 @@ class ElevenLabsAudioProvider:
                         or _header(headers, "x-request-id")
                     ),
                     character_cost=_header_int(headers, "character-cost"),
+                    estimated_cost_usd=cost_estimate.amount_usd,
+                    cost_estimate=cost_estimate.to_dict(),
                     alignment=_alignment(payload),
                     response_metadata={
                         "trace_id": _header(headers, "x-trace-id"),
@@ -215,6 +226,16 @@ class ElevenLabsAudioProvider:
                 f"ElevenLabs response exceeds {MAX_RESPONSE_BYTES} bytes",
                 code="response_too_large",
             )
+        content_type = _header(headers, "content-type")
+        if content_type and not _is_json_content_type(content_type):
+            self.last_error_body = _redact(
+                raw_bytes.decode("utf-8", errors="replace"),
+                self._api_key,
+            )
+            raise AudioProviderError(
+                "ElevenLabs response Content-Type must be JSON",
+                code="wrong_content_type",
+            )
         try:
             payload = json.loads(raw_bytes.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -235,14 +256,12 @@ def _resolve_api_key(explicit: str | None, secrets_path: Path) -> str:
     if candidate and candidate.strip():
         return candidate.strip()
     if secrets_path.is_file():
-        try:
-            payload = json.loads(secrets_path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
-            raise ValueError("TTS secret storage is invalid") from exc
-        if isinstance(payload, dict):
-            candidate = payload.get("tts_api_key")
-            if isinstance(candidate, str) and candidate.strip():
-                return candidate.strip()
+        candidate = PlatformSecretStore(
+            secrets_path,
+            allowed_fields={"text_api_key", "tts_api_key"},
+        ).get("tts_api_key")
+        if candidate and candidate.strip():
+            return candidate.strip()
     raise ValueError(
         "ElevenLabs API key is not configured; set ELEVENLABS_API_KEY "
         "or the TTS API key"
@@ -319,6 +338,11 @@ def _output_format(value: str) -> tuple[str, int]:
     if not 8000 <= sample_rate <= 48000:
         raise ValueError("ElevenLabs output_format sample rate is invalid")
     return codec, sample_rate
+
+
+def _is_json_content_type(value: str) -> bool:
+    media_type = value.partition(";")[0].strip().casefold()
+    return media_type == "application/json" or media_type.endswith("+json")
 
 
 def _http_error_fields(status: int, raw: str) -> tuple[str, str, bool]:

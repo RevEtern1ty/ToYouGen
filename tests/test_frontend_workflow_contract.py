@@ -60,3 +60,21 @@ def test_first_run_is_guided_without_terminal_commands() -> None:
     assert "Open Projects" in views
     assert 'body: { confirmation: "MIGRATE" }' in app
     assert 'r"/api/operator/migrate"' in routes
+
+
+def test_provider_settings_expose_privacy_qualification_and_pricing_truth() -> None:
+    app = Path("ui/frontend/app.js").read_text(encoding="utf-8")
+    views = Path("ui/frontend/views.js").read_text(encoding="utf-8")
+    routes = Path("ui/backend/workspace_api.py").read_text(encoding="utf-8")
+
+    assert '"remote_http"' in views
+    assert "setting-text-remote-consent" in views
+    assert "setting-remote-host-preview" in views
+    assert "portable_secret_store_consent" in app
+    assert "Delete stored text key" in views
+    assert "Provider qualification" in views
+    assert "never run automatically" in views
+    assert "/api/operator/provider-qualification" in app
+    assert "Pricing provenance" in views
+    assert "UNKNOWN or EXPIRED" in views
+    assert 'r"/api/operator/provider-qualification"' in routes

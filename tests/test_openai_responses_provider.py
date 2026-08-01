@@ -2,6 +2,7 @@ import io
 import json
 import os
 import urllib.error
+from datetime import date
 
 import pytest
 
@@ -17,6 +18,7 @@ from core.production.content.text_generation.providers import (
     create_text_generation_provider,
 )
 from core.production.content.text_generation.schemas import OUTLINE_SCHEMA
+from core.domain.pricing import DEFAULT_PRICING_PATH, PricingCatalog
 
 
 def test_openai_provider_posts_separated_messages_schema_and_auth():
@@ -56,6 +58,8 @@ def test_openai_provider_posts_separated_messages_schema_and_auth():
         api_key="sk-private",
         urlopen=fake_urlopen,
         monotonic=lambda: next(clock),
+        resolver=_public_resolver,
+        pricing_catalog=_pricing_catalog(),
     )
     response = provider.generate(_request())
 
@@ -89,6 +93,8 @@ def test_openai_provider_posts_separated_messages_schema_and_auth():
     assert response.elapsed_ms == 250
     assert response.usage == TextProviderUsage(100, 20, 50, 150)
     assert response.estimated_cost_usd == 0.00191
+    assert response.cost_estimate["status"] == "CURRENT"
+    assert response.cost_estimate["catalog_version"] == "2026-08-01.1"
 
 
 def test_openai_provider_retries_429_using_retry_after():
@@ -116,6 +122,8 @@ def test_openai_provider_retries_429_using_retry_after():
         api_key="sk-private",
         urlopen=fake_urlopen,
         sleep=sleeps.append,
+        resolver=_public_resolver,
+        pricing_catalog=_pricing_catalog(),
     )
 
     response = provider.generate(_request())
@@ -152,6 +160,8 @@ def test_openai_provider_does_not_retry_quota_and_redacts_secret():
         _config(retry_count=3),
         api_key=secret,
         urlopen=fake_urlopen,
+        resolver=_public_resolver,
+        pricing_catalog=_pricing_catalog(),
     )
 
     with pytest.raises(ProviderError) as captured:
@@ -174,6 +184,25 @@ def test_openai_factory_uses_environment_secret(monkeypatch):
     assert isinstance(provider, OpenAIResponsesTextProvider)
     assert repr(provider.__dict__).find("sk-environment") >= 0
     assert "sk-environment" not in repr(provider)
+
+
+def test_openai_provider_rejects_wrong_content_type():
+    provider = OpenAIResponsesTextProvider(
+        _config(retry_count=0),
+        api_key="sk-private",
+        urlopen=lambda request, timeout: FakeResponse(
+            {"output_text": "not-json-content-type"},
+            headers={"content-type": "text/html"},
+        ),
+        resolver=_public_resolver,
+        pricing_catalog=_pricing_catalog(),
+    )
+
+    with pytest.raises(ProviderError) as captured:
+        provider.generate(_request())
+
+    assert captured.value.code == "wrong_content_type"
+    assert provider.last_raw_response is not None
 
 
 def test_service_schema_retry_persists_each_raw_response_and_call(tmp_path):
@@ -312,7 +341,20 @@ def _config(*, retry_count=2):
                 "model": "gpt-5.6-sol",
                 "timeout_sec": 12,
                 "temperature": 0.2,
+                "remote_consent_host": "api.openai.com",
             }
         },
         "pipeline": {"retry_count": retry_count},
     }
+
+
+def _public_resolver(hostname, port, *, type):
+    assert hostname == "api.openai.com"
+    return [(2, type, 6, "", ("93.184.216.34", port))]
+
+
+def _pricing_catalog():
+    return PricingCatalog.from_path(
+        DEFAULT_PRICING_PATH,
+        today=lambda: date(2026, 8, 1),
+    )

@@ -485,6 +485,16 @@ def test_operator_api_settings_backup_and_recovery_are_local(
 
     status, initial = _http_json(base_url, "GET", "/api/operator/settings")
     assert status == 200
+    assert initial["secret_store"]["protected"] is True
+    assert initial["provider_privacy"]["scope"] == "OFFLINE"
+    status, qualification = _http_json(
+        base_url,
+        "GET",
+        "/api/operator/provider-qualification",
+    )
+    assert status == 200
+    assert qualification["live_calls_automatic"] is False
+    assert qualification["providers"][0]["state"] == "QUALIFIED"
     assert initial["initialized"] is False
     assert Path(initial["resolved_paths"]["data_dir"]) == (
         browser_runtime["data_dir"]
@@ -819,6 +829,7 @@ def test_project_sources_api_is_offline_deduplicated_and_toggleable(
             "provider": "openai",
             "model": "gpt-5.6-sol",
             "endpoint": "https://api.openai.com/v1/responses",
+            "remote_consent": True,
             "timeout_sec": settings["timeout_sec"],
             "temperature": settings["temperature"],
             "retry_count": settings["retry_count"],

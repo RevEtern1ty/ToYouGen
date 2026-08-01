@@ -13,6 +13,7 @@ from core.application.config.generation_config_loader import (
     load_generation_config,
 )
 from core.domain.config.generation_config import GenerationConfig
+from core.domain.config.url_validation import endpoint_hostname
 from core.application.topic.topic_initializer import init_topic
 from core.application.topic.validation import (
     resolve_topic_path,
@@ -172,6 +173,8 @@ class ProjectService:
             "endpoint": generation.endpoint,
             "timeout_sec": generation.timeout_sec,
             "temperature": generation.temperature,
+            "remote_consent_host": generation.remote_consent_host,
+            "remote_consent": bool(generation.remote_consent_host),
             "scene_mode": config.script.scene_mode,
             "fixed_scene_count": config.script.fixed_scene_count,
             "max_scenes": config.script.max_scenes,
@@ -196,6 +199,7 @@ class ProjectService:
         timeout_sec: int,
         temperature: float,
         retry_count: int,
+        remote_consent: bool = False,
         quality: dict[str, Any] | None = None,
         scene_mode: str | None = None,
         fixed_scene_count: int | None = None,
@@ -253,11 +257,19 @@ class ProjectService:
                     ),
                 }
             )
+        provider_value = _required_text(provider, "provider")
+        endpoint_value = _required_text(endpoint, "endpoint")
+        consent_host = generation.get("remote_consent_host", "")
+        if provider_value in {"remote_http", "openai"}:
+            if remote_consent:
+                consent_host = endpoint_hostname(endpoint_value, "endpoint")
+        else:
+            consent_host = ""
         generation.update(
             {
-                "provider": _required_text(provider, "provider"),
+                "provider": provider_value,
                 "model": _required_text(model, "model"),
-                "endpoint": _required_text(endpoint, "endpoint"),
+                "endpoint": endpoint_value,
                 "timeout_sec": _bounded_int(
                     timeout_sec,
                     "timeout_sec",
@@ -270,6 +282,7 @@ class ProjectService:
                     0,
                     2,
                 ),
+                "remote_consent_host": consent_host,
             }
         )
         pipeline["retry_count"] = _bounded_int(

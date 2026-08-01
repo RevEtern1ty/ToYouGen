@@ -18,6 +18,9 @@ from core.production.content.text_generation.providers.mock_provider import (
 from core.production.content.text_generation.providers.openai_responses_provider import (
     OpenAIResponsesTextProvider,
 )
+from core.production.content.text_generation.providers.remote_http_provider import (
+    RemoteHttpTextProvider,
+)
 
 
 def create_text_generation_provider(
@@ -30,6 +33,8 @@ def create_text_generation_provider(
         return MockTextProvider()
     if provider == "local_http":
         return LocalHttpTextProvider(config)
+    if provider == "remote_http":
+        return RemoteHttpTextProvider(config)
     if provider == "openai":
         return OpenAIResponsesTextProvider(config)
 
@@ -52,11 +57,14 @@ def resolve_text_generation_provider_name(
         )
     if provider == "local_http":
         return provider
+    if provider == "remote_http":
+        return provider
     if provider == "openai":
         return provider
 
     raise ValueError(
-        "script.generation.provider must be one of: mock, local_http, openai"
+        "script.generation.provider must be one of: "
+        "mock, local_http, remote_http, openai"
     )
 
 
@@ -64,6 +72,7 @@ __all__ = [
     "LocalHttpTextProvider",
     "MockTextProvider",
     "OpenAIResponsesTextProvider",
+    "RemoteHttpTextProvider",
     "ProviderError",
     "TextGenerationProvider",
     "TextProviderRequest",

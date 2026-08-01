@@ -6,7 +6,15 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from core.domain.config.url_validation import (
+    endpoint_hostname,
+    require_loopback_endpoint,
+    require_remote_consent,
+    require_remote_https_endpoint,
+)
+from core.domain.pricing import default_pricing_catalog
 from core.infrastructure.storage.atomic import atomic_write_text
+from core.infrastructure.security import PlatformSecretStore
 from core.infrastructure.storage.paths import (
     CONFIG_DIR,
     MANAGED_RUNTIME,
@@ -19,7 +27,9 @@ from exceptions.validation import ValidationError
 
 SETTINGS_DIR_NAME = ".toyougen"
 SECRET_FIELDS = frozenset({"text_api_key", "tts_api_key"})
-ALLOWED_PROVIDERS = frozenset({"mock", "local_http", "openai"})
+ALLOWED_PROVIDERS = frozenset(
+    {"mock", "local_http", "remote_http", "openai"}
+)
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "data_dir": "data",
@@ -29,6 +39,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "text_provider": "mock",
     "text_model": "llama3.1:8b",
     "text_endpoint": "http://localhost:11434/api/generate",
+    "text_remote_consent_host": "",
     "text_timeout_sec": 30,
     "retry_count": 3,
     "default_language": "Russian",
@@ -76,6 +87,10 @@ class OperatorSettingsService:
             )
         )
         self.default_settings = deepcopy(DEFAULT_SETTINGS)
+        self.secret_store = PlatformSecretStore(
+            self.secrets_path,
+            allowed_fields=SECRET_FIELDS,
+        )
         if managed_defaults:
             self.default_settings.update(
                 {"data_dir": "projects", "output_dir": "outputs"}
@@ -93,7 +108,6 @@ class OperatorSettingsService:
         merged = deepcopy(self.default_settings)
         merged.update(stored)
         validated = self._validate(merged)
-        secrets = self._read_json(self.secrets_path, "operator secrets")
         return {
             "initialized": initialized,
             "settings": validated,
@@ -106,16 +120,20 @@ class OperatorSettingsService:
                     "backup_dir",
                 )
             },
-            "secret_status": {
-                field: bool(str(secrets.get(field) or "").strip())
-                for field in sorted(SECRET_FIELDS)
-            },
+            "secret_status": self.secret_store.status(SECRET_FIELDS),
+            "secret_store": self.secret_store.metadata(),
+            "provider_privacy": _provider_privacy(validated),
+            "pricing": _pricing_summary(validated),
         }
 
     def update_settings(self, payload: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(payload, dict):
             raise ValidationError("settings payload must be an object")
-        allowed = set(self.default_settings) | {"secrets"}
+        allowed = (set(self.default_settings) - {"text_remote_consent_host"}) | {
+            "secrets",
+            "portable_secret_store_consent",
+            "text_remote_consent",
+        }
         unknown = sorted(set(payload) - allowed)
         if unknown:
             raise ValidationError(
@@ -126,11 +144,41 @@ class OperatorSettingsService:
         if secrets_update is not None:
             self._validate_secrets_update(secrets_update)
 
+        portable_consent = payload.get("portable_secret_store_consent", False)
+        if not isinstance(portable_consent, bool):
+            raise ValidationError(
+                "portable_secret_store_consent must be a boolean"
+            )
+
+        remote_consent = payload.get("text_remote_consent")
+        if remote_consent is not None and not isinstance(remote_consent, bool):
+            raise ValidationError("text_remote_consent must be a boolean")
+
         current = self.get_settings()["settings"]
         candidate = dict(current)
         candidate.update(
-            {key: value for key, value in payload.items() if key != "secrets"}
+            {
+                key: value
+                for key, value in payload.items()
+                if key not in {
+                    "secrets",
+                    "portable_secret_store_consent",
+                    "text_remote_consent",
+                }
+            }
         )
+        provider = candidate.get("text_provider")
+        endpoint = candidate.get("text_endpoint")
+        if provider in {"remote_http", "openai"}:
+            if remote_consent is True:
+                candidate["text_remote_consent_host"] = endpoint_hostname(
+                    _required_text(endpoint, "text_endpoint"),
+                    "text_endpoint",
+                )
+            elif remote_consent is False:
+                candidate["text_remote_consent_host"] = ""
+        else:
+            candidate["text_remote_consent_host"] = ""
         validated = self._validate(candidate)
         self.settings_path.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_text(
@@ -139,7 +187,10 @@ class OperatorSettingsService:
         )
 
         if secrets_update is not None:
-            self._update_secrets(secrets_update)
+            self._update_secrets(
+                secrets_update,
+                portable_fallback_consent=portable_consent,
+            )
         return self.get_settings()
 
     def resolve_runtime_path(self, value: Any, field: str) -> Path:
@@ -158,9 +209,7 @@ class OperatorSettingsService:
     def reveal_secret(self, field: str) -> str | None:
         if field not in SECRET_FIELDS:
             raise ValidationError("unknown secret field")
-        secrets = self._read_json(self.secrets_path, "operator secrets")
-        value = secrets.get(field)
-        return str(value) if value else None
+        return self.secret_store.get(field)
 
     @property
     def topics_file(self) -> Path:
@@ -195,6 +244,29 @@ class OperatorSettingsService:
         result["text_endpoint"] = _endpoint(
             result.get("text_endpoint"), "text_endpoint"
         )
+        if provider == "local_http":
+            try:
+                result["text_endpoint"] = require_loopback_endpoint(
+                    result["text_endpoint"],
+                    "text_endpoint",
+                )
+            except ValueError as exc:
+                raise ValidationError(str(exc)) from exc
+        if provider in {"remote_http", "openai"}:
+            try:
+                result["text_endpoint"] = require_remote_https_endpoint(
+                    result["text_endpoint"],
+                    "text_endpoint",
+                )
+                result["text_remote_consent_host"] = require_remote_consent(
+                    result["text_endpoint"],
+                    result.get("text_remote_consent_host"),
+                    "text_endpoint",
+                )
+            except ValueError as exc:
+                raise ValidationError(str(exc)) from exc
+        else:
+            result["text_remote_consent_host"] = ""
         if (
             provider == "openai"
             and result["text_endpoint"]
@@ -280,17 +352,16 @@ class OperatorSettingsService:
         )
         return result
 
-    def _update_secrets(self, payload: Any) -> None:
+    def _update_secrets(
+        self,
+        payload: Any,
+        *,
+        portable_fallback_consent: bool,
+    ) -> None:
         self._validate_secrets_update(payload)
-        current = self._read_json(self.secrets_path, "operator secrets")
-        for field, raw_value in payload.items():
-            value = str(raw_value or "").strip()
-            if value:
-                current[field] = value
-        self.secrets_path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_text(
-            self.secrets_path,
-            json.dumps(current, indent=2, sort_keys=True) + "\n",
+        self.secret_store.update(
+            payload,
+            portable_fallback_consent=portable_fallback_consent,
         )
 
     @staticmethod
@@ -302,6 +373,9 @@ class OperatorSettingsService:
             raise ValidationError(
                 "secrets contain unknown fields: " + ", ".join(unknown)
             )
+        for field, value in payload.items():
+            if value is not None and not isinstance(value, str):
+                raise ValidationError(f"{field} must be a string or null")
 
     @staticmethod
     def _read_json(path: Path, label: str) -> dict[str, Any]:
@@ -346,3 +420,55 @@ def _endpoint(value: Any, field: str) -> str:
     if parsed_port is not None and not 1 <= parsed_port <= 65535:
         raise ValidationError(f"{field} contains an invalid port")
     return text
+
+
+def _provider_privacy(values: dict[str, Any]) -> dict[str, Any]:
+    provider = values["text_provider"]
+    endpoint = values["text_endpoint"]
+    hostname = endpoint_hostname(endpoint, "text_endpoint")
+    remote = provider in {"remote_http", "openai"}
+    return {
+        "scope": (
+            "OFFLINE"
+            if provider == "mock"
+            else "REMOTE_HTTP"
+            if remote
+            else "LOCAL_HTTP"
+        ),
+        "hostname": hostname,
+        "remote_consent_required": remote,
+        "remote_consent_recorded": (
+            remote and values.get("text_remote_consent_host") == hostname
+        ),
+        "proxies_allowed": False,
+        "redirect_host_changes_allowed": False,
+    }
+
+
+def _pricing_summary(values: dict[str, Any]) -> dict[str, Any]:
+    catalog = default_pricing_catalog()
+    text_provider = values["text_provider"]
+    tts_provider = values["tts_provider"]
+    text = None
+    if text_provider in {"openai", "remote_http"}:
+        text = catalog.estimate(
+            text_provider,
+            values["text_model"],
+            {
+                "input_tokens": 0,
+                "cached_input_tokens": 0,
+                "output_tokens": 0,
+            },
+        ).to_dict()
+    tts = None
+    if tts_provider == "elevenlabs":
+        tts = catalog.estimate(
+            "elevenlabs",
+            values["tts_model"],
+            {"characters": 0},
+        ).to_dict()
+    return {
+        "catalog_version": catalog.catalog_version,
+        "text": text,
+        "tts": tts,
+    }

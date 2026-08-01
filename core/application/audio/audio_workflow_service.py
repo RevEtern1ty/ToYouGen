@@ -506,6 +506,7 @@ class AudioWorkflowService:
             request_id=response.request_id,
             character_cost=response.character_cost,
             estimated_cost_usd=response.estimated_cost_usd,
+            cost_estimate=response.cost_estimate,
             alignment=response.alignment,
             response_metadata={
                 **response.response_metadata,
@@ -578,6 +579,7 @@ class AudioWorkflowService:
             cost_metadata={
                 "character_cost": response.character_cost,
                 "estimated_cost_usd": response.estimated_cost_usd,
+                "cost_estimate": response.cost_estimate,
                 "attempt_count": response.attempt_count,
                 "response": response.response_metadata,
             },
