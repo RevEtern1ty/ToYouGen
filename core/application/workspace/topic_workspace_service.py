@@ -323,7 +323,10 @@ def _fact_check_summary(
                 metrics.get("claims_checked")
             ),
             supported=_optional_int(metrics.get("supported")),
-            uncertain=_optional_int(metrics.get("uncertain")),
+            insufficient=_optional_int(metrics.get("insufficient")),
+            uncertain=_optional_int(
+                metrics.get("uncertain", metrics.get("insufficient"))
+            ),
             contradicted=_optional_int(metrics.get("contradicted")),
             not_checkable=_optional_int(
                 metrics.get("not_checkable")
@@ -351,6 +354,9 @@ def _fact_check_summary(
         script_sha256=script_sha256,
         claims_checked=_optional_int(data.get("claims_checked")),
         supported=_optional_int(data.get("supported")),
+        insufficient=_optional_int(
+            data.get("insufficient", data.get("uncertain"))
+        ),
         uncertain=_optional_int(data.get("uncertain")),
         contradicted=_optional_int(data.get("contradicted")),
         not_checkable=_optional_int(data.get("not_checkable")),

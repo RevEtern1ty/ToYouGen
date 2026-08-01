@@ -40,6 +40,8 @@ from core.production.content.text_generation.validators import (
     validate_scenes_against_outline,
 )
 from core.production.content.script_fact_check.models import (
+    FACT_REPORT_SCHEMA_VERSION,
+    MATCHER_VERSION,
     SUPPORT_TYPES,
     derive_fact_report_status,
 )
@@ -62,10 +64,13 @@ CLAIM_FIELDS = frozenset(
         "detected_entities",
         "detected_numbers",
         "detected_dates",
+        "language",
+        "language_confidence",
     }
 )
 FACT_REPORT_FIELDS = frozenset(
     {
+        "schema_version",
         "status",
         "topic",
         "script_sha256",
@@ -75,20 +80,40 @@ FACT_REPORT_FIELDS = frozenset(
         "evidence_source_types",
         "claims_checked",
         "supported",
-        "uncertain",
+        "insufficient",
         "contradicted",
         "not_checkable",
         "results",
         "limitations",
         "warnings",
         "errors",
+        "blockers",
+        "matcher_version",
+        "tokenizer_version",
+        "language",
+        "extraction_metrics",
+        "freshness_status",
+        "artifact_kind",
+        "artifact_id",
+        "revision_id",
+        "content_sha256",
     }
 )
 FACT_RESULT_FIELDS = frozenset(
-    {"claim_id", "claim", "verdict", "confidence", "evidence", "reason"}
-)
-FACT_RESULT_OPTIONAL_FIELDS = frozenset(
-    {"support_type", "contradiction_state"}
+    {
+        "claim_id",
+        "claim",
+        "verdict",
+        "confidence",
+        "evidence",
+        "reason",
+        "support_type",
+        "contradiction_state",
+        "claim_language",
+        "matcher_version",
+        "evidence_matches",
+        "confidence_components",
+    }
 )
 EVIDENCE_FIELDS = frozenset(
     {"source_id", "source_type", "title", "path", "snippet", "score"}
@@ -101,6 +126,28 @@ EVIDENCE_OPTIONAL_FIELDS = frozenset(
         "trust",
         "chunk_index",
         "source_excerpt",
+    }
+)
+EVIDENCE_MATCH_FIELDS = frozenset(
+    {
+        "evidence",
+        "source_span",
+        "coverage",
+        "support_score",
+        "contradiction_signals",
+    }
+)
+SOURCE_SPAN_FIELDS = frozenset(
+    {"source_id", "start_char", "end_char", "text"}
+)
+COVERAGE_FIELDS = frozenset(
+    {
+        "claim_token_count",
+        "source_token_count",
+        "overlap_token_count",
+        "meaningful_token_coverage",
+        "source_span_coverage",
+        "shared_meaningful_tokens",
     }
 )
 SCRIPT_VALIDATION_FIELDS = frozenset(
@@ -929,6 +976,17 @@ def _validate_claims(path: Path) -> None:
             raise ValidationError(
                 f"claims.json claim_class is invalid: {path}"
             )
+        if item.get("language") not in {"en", "ru", "uk", "mixed", "und"}:
+            raise ValidationError(f"claims.json language is invalid: {path}")
+        language_confidence = item.get("language_confidence")
+        if (
+            isinstance(language_confidence, bool)
+            or not isinstance(language_confidence, (int, float))
+            or not 0 <= language_confidence <= 1
+        ):
+            raise ValidationError(
+                f"claims.json language_confidence must be between 0 and 1: {path}"
+            )
         claim_ids.append(claim_id)
 
     if len(claim_ids) != len(set(claim_ids)):
@@ -938,11 +996,16 @@ def _validate_claims(path: Path) -> None:
 def _validate_script_fact_report(path: Path) -> None:
     data = _read_json_object(path)
     _require_exact_fields(data, FACT_REPORT_FIELDS, "script_fact_report.json", path)
+    if data.get("schema_version") != FACT_REPORT_SCHEMA_VERSION:
+        raise ValidationError(
+            "script_fact_report.json uses an unsupported schema version: "
+            f"{path}"
+        )
     topic = data.get("topic")
     if not isinstance(topic, str) or not topic.strip():
         raise ValidationError(f"script_fact_report.json missing topic: {path}")
     status = data.get("status")
-    if status not in {"passed", "warning", "failed"}:
+    if status not in {"passed", "requires_review", "failed"}:
         raise ValidationError(
             f"script_fact_report.json invalid status '{status}': {path}"
         )
@@ -984,7 +1047,7 @@ def _validate_script_fact_report(path: Path) -> None:
     count_fields = (
         "claims_checked",
         "supported",
-        "uncertain",
+        "insufficient",
         "contradicted",
         "not_checkable",
     )
@@ -995,9 +1058,9 @@ def _validate_script_fact_report(path: Path) -> None:
                 f"script_fact_report.json {field} must be a non-negative integer: {path}"
             )
 
-    verdicts = ("supported", "uncertain", "contradicted", "not_checkable")
+    verdicts = ("supported", "insufficient", "contradicted", "not_checkable")
     actual_counts = {verdict: 0 for verdict in verdicts}
-    evidence_sources: dict[str, tuple[str, str, str | None, str]] = {}
+    evidence_sources: dict[str, tuple[str, str, str | None]] = {}
     for item in results:
         if not isinstance(item, dict):
             raise ValidationError(
@@ -1008,7 +1071,6 @@ def _validate_script_fact_report(path: Path) -> None:
             FACT_RESULT_FIELDS,
             "script_fact_report.json result",
             path,
-            optional_fields=FACT_RESULT_OPTIONAL_FIELDS,
         )
         verdict = item.get("verdict")
         if verdict not in verdicts:
@@ -1052,12 +1114,38 @@ def _validate_script_fact_report(path: Path) -> None:
                 "script_fact_report.json result confidence must be between "
                 f"0 and 1: {path}"
             )
+        if item.get("claim_language") not in {
+            "en",
+            "ru",
+            "uk",
+            "mixed",
+            "und",
+        }:
+            raise ValidationError(
+                f"script_fact_report.json claim language is invalid: {path}"
+            )
+        if item.get("matcher_version") != MATCHER_VERSION:
+            raise ValidationError(
+                f"script_fact_report.json matcher version is unsupported: {path}"
+            )
+        confidence_components = item.get("confidence_components")
+        if not isinstance(confidence_components, dict) or not all(
+            isinstance(key, str)
+            and not isinstance(value, bool)
+            and isinstance(value, (int, float))
+            and 0 <= value <= 1
+            for key, value in confidence_components.items()
+        ):
+            raise ValidationError(
+                "script_fact_report.json confidence_components is invalid: "
+                f"{path}"
+            )
         evidence_items = item.get("evidence")
         if not isinstance(evidence_items, list):
             raise ValidationError(
                 f"script_fact_report.json result evidence must be a list: {path}"
             )
-        if verdict in {"supported", "uncertain", "contradicted"} and not evidence_items:
+        if verdict in {"supported", "contradicted"} and not evidence_items:
             raise ValidationError(
                 "script_fact_report.json checked verdict requires evidence: "
                 f"{path}"
@@ -1068,6 +1156,7 @@ def _validate_script_fact_report(path: Path) -> None:
             evidence_sources,
             path,
         )
+        _validate_evidence_matches(item, path)
 
     if len(evidence_sources) > evidence_count:
         raise ValidationError(
@@ -1112,7 +1201,11 @@ def _validate_script_fact_report(path: Path) -> None:
         claims_checked=data["claims_checked"],
         evidence_count=evidence_count,
         contradicted=data["contradicted"],
+        insufficient=data["insufficient"],
         not_checkable=data["not_checkable"],
+        extraction_suspicious=bool(
+            data.get("extraction_metrics", {}).get("suspicious")
+        ),
         warnings=warnings,
         errors=errors,
     )
@@ -1122,13 +1215,178 @@ def _validate_script_fact_report(path: Path) -> None:
             f"expected {expected_status}, got {status}: {path}"
         )
     _validate_script_hash(data, path, "script_fact_report.json")
+    _validate_fact_report_metadata(data, path)
     _validate_report_claims(results, path)
+
+
+def _validate_evidence_matches(item: dict, report_path: Path) -> None:
+    matches = item.get("evidence_matches")
+    if not isinstance(matches, list):
+        raise ValidationError(
+            f"script_fact_report.json evidence_matches must be a list: {report_path}"
+        )
+    if item.get("verdict") in {"supported", "contradicted"} and not matches:
+        raise ValidationError(
+            "script_fact_report.json checked verdict requires an exact source "
+            f"span: {report_path}"
+        )
+    for match in matches:
+        if not isinstance(match, dict):
+            raise ValidationError(
+                f"script_fact_report.json evidence match must be an object: {report_path}"
+            )
+        _require_exact_fields(
+            match,
+            EVIDENCE_MATCH_FIELDS,
+            "script_fact_report.json evidence match",
+            report_path,
+        )
+        evidence = match.get("evidence")
+        span = match.get("source_span")
+        coverage = match.get("coverage")
+        if not isinstance(evidence, dict) or not isinstance(span, dict):
+            raise ValidationError(
+                f"script_fact_report.json source span is invalid: {report_path}"
+            )
+        _require_exact_fields(
+            span,
+            SOURCE_SPAN_FIELDS,
+            "script_fact_report.json source span",
+            report_path,
+        )
+        if (
+            span.get("source_id") != evidence.get("source_id")
+            or span.get("text") != evidence.get("snippet")
+        ):
+            raise ValidationError(
+                "script_fact_report.json source span must match evidence: "
+                f"{report_path}"
+            )
+        start = span.get("start_char")
+        end = span.get("end_char")
+        if (
+            isinstance(start, bool)
+            or not isinstance(start, int)
+            or isinstance(end, bool)
+            or not isinstance(end, int)
+            or start < 0
+            or end <= start
+            or end - start != len(span["text"])
+        ):
+            raise ValidationError(
+                f"script_fact_report.json source span offsets are invalid: {report_path}"
+            )
+        if not isinstance(coverage, dict):
+            raise ValidationError(
+                f"script_fact_report.json evidence coverage is invalid: {report_path}"
+            )
+        _require_exact_fields(
+            coverage,
+            COVERAGE_FIELDS,
+            "script_fact_report.json evidence coverage",
+            report_path,
+        )
+        for field in (
+            "claim_token_count",
+            "source_token_count",
+            "overlap_token_count",
+        ):
+            value = coverage.get(field)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValidationError(
+                    f"script_fact_report.json {field} is invalid: {report_path}"
+                )
+        for field in ("meaningful_token_coverage", "source_span_coverage"):
+            value = coverage.get(field)
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not 0 <= value <= 1
+            ):
+                raise ValidationError(
+                    f"script_fact_report.json {field} is invalid: {report_path}"
+                )
+        shared = coverage.get("shared_meaningful_tokens")
+        signals = match.get("contradiction_signals")
+        if not isinstance(shared, list) or not all(isinstance(value, str) for value in shared):
+            raise ValidationError(
+                f"script_fact_report.json shared tokens are invalid: {report_path}"
+            )
+        if not isinstance(signals, list) or not all(isinstance(value, str) for value in signals):
+            raise ValidationError(
+                f"script_fact_report.json contradiction signals are invalid: {report_path}"
+            )
+        support_score = match.get("support_score")
+        if (
+            isinstance(support_score, bool)
+            or not isinstance(support_score, (int, float))
+            or not 0 <= support_score <= 1
+        ):
+            raise ValidationError(
+                f"script_fact_report.json support score is invalid: {report_path}"
+            )
+
+
+def _validate_fact_report_metadata(data: dict, path: Path) -> None:
+    if data.get("matcher_version") != MATCHER_VERSION:
+        raise ValidationError(
+            f"script_fact_report.json matcher version is unsupported: {path}"
+        )
+    for field in ("tokenizer_version", "language", "artifact_kind", "artifact_id"):
+        value = data.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValidationError(
+                f"script_fact_report.json {field} must be non-empty: {path}"
+            )
+    if data.get("freshness_status") != "current":
+        raise ValidationError(
+            f"script_fact_report.json freshness status must be current: {path}"
+        )
+    if data.get("content_sha256") != data.get("script_sha256"):
+        raise ValidationError(
+            f"script_fact_report.json content hash mismatch: {path}"
+        )
+    revision_id = data.get("revision_id")
+    if revision_id is not None and (
+        not isinstance(revision_id, str) or not revision_id.strip()
+    ):
+        raise ValidationError(
+            f"script_fact_report.json revision_id is invalid: {path}"
+        )
+    extraction = data.get("extraction_metrics")
+    if not isinstance(extraction, dict) or not isinstance(
+        extraction.get("suspicious"),
+        bool,
+    ):
+        raise ValidationError(
+            f"script_fact_report.json extraction metrics are invalid: {path}"
+        )
+    blockers = data.get("blockers")
+    if not isinstance(blockers, list):
+        raise ValidationError(
+            f"script_fact_report.json blockers must be a list: {path}"
+        )
+    for blocker in blockers:
+        if not isinstance(blocker, dict) or set(blocker) != {
+            "code",
+            "severity",
+            "message",
+            "claim_id",
+        }:
+            raise ValidationError(
+                f"script_fact_report.json blocker is invalid: {path}"
+            )
+        for field in ("code", "severity", "message"):
+            if not isinstance(blocker.get(field), str) or not blocker[field].strip():
+                raise ValidationError(
+                    f"script_fact_report.json blocker {field} is invalid: {path}"
+                )
 
 
 def _validate_report_evidence(
     evidence_items: list,
     source_types: list[str],
-    known_sources: dict[str, tuple[str, str, str | None, str]],
+    known_sources: dict[str, tuple[str, str, str | None]],
     report_path: Path,
 ) -> None:
     result_source_ids: set[str] = set()
@@ -1220,7 +1478,6 @@ def _validate_report_evidence(
             source_type,
             evidence["title"],
             path_value,
-            evidence["snippet"],
         )
         existing = known_sources.setdefault(source_id, metadata)
         if existing != metadata:

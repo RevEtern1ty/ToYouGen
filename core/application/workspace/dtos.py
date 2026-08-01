@@ -241,6 +241,7 @@ class FactCheckSummaryDTO:
     script_sha256: str | None = None
     claims_checked: int | None = None
     supported: int | None = None
+    insufficient: int | None = None
     uncertain: int | None = None
     contradicted: int | None = None
     not_checkable: int | None = None
@@ -264,6 +265,7 @@ class FactCheckSummaryDTO:
             "script_sha256": self.script_sha256,
             "claims_checked": self.claims_checked,
             "supported": self.supported,
+            "insufficient": self.insufficient,
             "uncertain": self.uncertain,
             "contradicted": self.contradicted,
             "not_checkable": self.not_checkable,

@@ -61,7 +61,12 @@ class ArtifactFactCheckReport:
 
     def __post_init__(self) -> None:
         _validate_common_report(self)
-        if self.status not in {"passed", "warning", "failed"}:
+        if self.status not in {
+            "passed",
+            "requires_review",
+            "warning",
+            "failed",
+        }:
             raise ValidationError(
                 "fact-check report status is invalid"
             )

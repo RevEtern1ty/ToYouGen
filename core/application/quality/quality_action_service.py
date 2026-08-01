@@ -60,7 +60,7 @@ from exceptions.validation import ValidationError
 
 
 VALIDATOR_VERSION = "text-artifact-validator/1"
-FACT_CHECKER_VERSION = "offline-local-fact-check/1"
+FACT_CHECKER_VERSION = "offline-local-fact-check/2"
 
 
 class QualityActionService:
@@ -121,7 +121,8 @@ class QualityActionService:
     ) -> ArtifactFactCheckReport:
         revision = self._revision(topic_id, artifact_ref, revision_id)
         text = _content_text(revision.content)
-        claims = extract_claims(text)
+        config = load_generation_config(self.data_dir / topic_id)
+        claims = extract_claims(text, language=config.script.language)
         evidence = load_local_sources(
             topic_id,
             data_dir=self.data_dir,
@@ -141,14 +142,23 @@ class QualityActionService:
             evidence_source_types=sorted(
                 {item.source_type for item in evidence}
             ),
+            script_text=text,
+            claims=claims,
+            language=config.script.language,
+            revision_id=revision.revision_id,
         )
         metrics = {
             "claims_checked": report.claims_checked,
             "supported": report.supported,
-            "uncertain": report.uncertain,
+            "insufficient": report.insufficient,
             "contradicted": report.contradicted,
             "not_checkable": report.not_checkable,
             "evidence_count": report.evidence_count,
+            "extraction_suspicious": report.extraction_metrics.get(
+                "suspicious",
+                False,
+            ),
+            "extraction": dict(report.extraction_metrics),
         }
         bound = ArtifactFactCheckReport(
             report_id=_report_id("fact"),
@@ -163,6 +173,15 @@ class QualityActionService:
             warnings=tuple(report.warnings),
             metrics=metrics,
             details={
+                "fact_schema_version": report.schema_version,
+                "matcher_version": report.matcher_version,
+                "tokenizer_version": report.tokenizer_version,
+                "language": report.language,
+                "freshness_status": report.freshness_status,
+                "artifact_kind": report.artifact_kind,
+                "artifact_id": report.artifact_id,
+                "revision_id": report.revision_id,
+                "content_sha256": report.content_sha256,
                 "verification_scope": report.verification_scope,
                 "internet_verification_performed": (
                     report.internet_verification_performed
@@ -173,6 +192,8 @@ class QualityActionService:
                     result.to_dict() for result in report.results
                 ],
                 "claims": [claim.to_dict() for claim in claims],
+                "blockers": [item.to_dict() for item in report.blockers],
+                "extraction_metrics": dict(report.extraction_metrics),
             },
         )
         self.report_store.save_fact_check(bound)
@@ -208,6 +229,7 @@ class QualityActionService:
             max_scenes=config.script.max_scenes,
             evidence_items=evidence,
             valid_source_ids=valid_source_ids,
+            locale=config.script.language,
         )
         report = ContentQualityReport(
             report_id=_report_id("content"),

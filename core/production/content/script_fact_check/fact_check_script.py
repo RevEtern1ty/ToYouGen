@@ -5,10 +5,20 @@ from pathlib import Path
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import OUTPUT_DIR
 from core.production.content.script_integrity import calculate_script_sha256
-from core.production.content.script_fact_check.claim_extractor import extract_claims
+from core.production.content.script_fact_check.claim_extractor import (
+    extract_claims,
+    extraction_coverage,
+)
 from core.production.content.script_fact_check.evidence_matcher import match_claim_to_evidence
+from core.production.content.script_fact_check.language import (
+    TOKENIZER_VERSION,
+    detect_language,
+)
 from core.production.content.script_fact_check.local_source_loader import load_local_sources
 from core.production.content.script_fact_check.models import (
+    MATCHER_VERSION,
+    Claim,
+    FactCheckBlocker,
     FactCheckReport,
     derive_fact_report_status,
 )
@@ -51,7 +61,8 @@ def run(
     except OSError as exc:
         raise ValidationError(f"script file is not readable: {script_path}") from exc
 
-    claims = extract_claims(script_text)
+    configured_language = context.get("language")
+    claims = extract_claims(script_text, language=configured_language)
     evidence_items = load_local_sources(topic, artifacts)
     results = [
         match_claim_to_evidence(claim, evidence_items)
@@ -66,6 +77,13 @@ def run(
         evidence_count=len(evidence_items),
         evidence_source_types=sorted(
             {evidence.source_type for evidence in evidence_items}
+        ),
+        script_text=script_text,
+        claims=claims,
+        language=configured_language,
+        revision_id=_optional_text(
+            artifacts.get("final_script_revision_id")
+            or artifacts.get("script_revision_id")
         ),
     )
 
@@ -91,13 +109,31 @@ def _build_report(
     results: list,
     evidence_count: int,
     evidence_source_types: list[str],
+    script_text: str = "",
+    claims: list[Claim] | None = None,
+    language: str | None = None,
+    revision_id: str | None = None,
 ) -> FactCheckReport:
     supported = _count(results, "supported")
-    uncertain = _count(results, "uncertain")
+    insufficient = _count(results, "insufficient")
     contradicted = _count(results, "contradicted")
     not_checkable = _count(results, "not_checkable")
+    claims = claims or []
+    metrics = extraction_coverage(script_text, claims) if script_text else {
+        "word_count": 0,
+        "sentence_count": 0,
+        "claim_count": claims_checked,
+        "claims_per_100_words": 0.0,
+        "minimum_expected_claims": 0,
+        "suspicious": False,
+        "document_language": detect_language("", inherited=language).code,
+        "language_confidence": 0.0,
+    }
+    document_language = metrics["document_language"]
+    extraction_suspicious = bool(metrics["suspicious"])
 
     warnings: list[str] = []
+    blockers: list[FactCheckBlocker] = []
 
     if claims_checked == 0:
         warnings.append("No likely factual claims were found in script.txt.")
@@ -105,17 +141,42 @@ def _build_report(
     if evidence_count == 0:
         warnings.append("No local evidence sources were available.")
 
+    if extraction_suspicious:
+        blockers.append(
+            FactCheckBlocker(
+                code="FACT_EXTRACTION_SUSPICIOUS",
+                severity="error",
+                message=(
+                    "Claim extraction coverage is implausibly low for the "
+                    "amount of script text."
+                ),
+            )
+        )
+
     if claims_checked > 0:
-        ratio = not_checkable / claims_checked
+        unresolved = insufficient + not_checkable
+        ratio = unresolved / claims_checked
         if ratio > NOT_CHECKABLE_WARNING_RATIO:
             warnings.append(
-                f"Many claims were not checkable from local sources: "
-                f"{not_checkable}/{claims_checked}."
+                "Many claims lack sufficient local verification: "
+                f"{unresolved}/{claims_checked}."
             )
 
     if contradicted:
-        warnings.append(
-            "Potential contradictions were found, but strict failure is not enabled."
+        blockers.append(
+            FactCheckBlocker(
+                code="FACT_CONTRADICTION",
+                severity="error",
+                message=f"Contradicted factual claims: {contradicted}.",
+            )
+        )
+    if insufficient:
+        blockers.append(
+            FactCheckBlocker(
+                code="FACT_EVIDENCE_INSUFFICIENT",
+                severity="warning",
+                message=f"Claims with insufficient evidence: {insufficient}.",
+            )
         )
 
     errors: list[str] = []
@@ -123,7 +184,9 @@ def _build_report(
         claims_checked=claims_checked,
         evidence_count=evidence_count,
         contradicted=contradicted,
+        insufficient=insufficient,
         not_checkable=not_checkable,
+        extraction_suspicious=extraction_suspicious,
         warnings=warnings,
         errors=errors,
     )
@@ -138,7 +201,7 @@ def _build_report(
         evidence_source_types=evidence_source_types,
         claims_checked=claims_checked,
         supported=supported,
-        uncertain=uncertain,
+        insufficient=insufficient,
         contradicted=contradicted,
         not_checkable=not_checkable,
         results=results,
@@ -148,8 +211,19 @@ def _build_report(
         ],
         warnings=warnings,
         errors=errors,
+        blockers=blockers,
+        matcher_version=MATCHER_VERSION,
+        tokenizer_version=TOKENIZER_VERSION,
+        language=document_language,
+        extraction_metrics=metrics,
+        revision_id=revision_id,
+        content_sha256=script_sha256,
     )
 
 
 def _count(results: list, verdict: str) -> int:
     return sum(1 for result in results if result.verdict == verdict)
+
+
+def _optional_text(value: object) -> str | None:
+    return value if isinstance(value, str) and value.strip() else None

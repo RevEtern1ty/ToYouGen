@@ -59,7 +59,7 @@ def test_match_claim_to_conflicting_local_number_is_contradicted():
     result = match_claim_to_evidence(claim, evidence)
 
     assert result.verdict == "contradicted"
-    assert "conflicting numeric/date values" in result.reason
+    assert "numeric_mismatch" in result.reason
 
 
 def test_unrelated_numeric_evidence_is_not_called_contradiction():
@@ -77,10 +77,10 @@ def test_unrelated_numeric_evidence_is_not_called_contradiction():
 
     result = match_claim_to_evidence(claim, evidence)
 
-    assert result.verdict == "not_checkable"
+    assert result.verdict == "insufficient"
 
 
-def test_partial_local_overlap_is_uncertain():
+def test_partial_local_overlap_is_insufficient():
     claim = extract_claims("Napoleon Bonaparte was born in 1769 on Corsica.")[0]
     evidence = [
         Evidence(
@@ -95,16 +95,16 @@ def test_partial_local_overlap_is_uncertain():
 
     result = match_claim_to_evidence(claim, evidence)
 
-    assert result.verdict == "uncertain"
-    assert 0.20 <= result.confidence < 0.45
+    assert result.verdict == "insufficient"
+    assert 0 < result.confidence < 0.68
 
 
-def test_claim_without_local_evidence_is_not_checkable():
+def test_claim_without_local_evidence_is_insufficient():
     claim = extract_claims("Napoleon Bonaparte was born in 1769 on Corsica.")[0]
 
     result = match_claim_to_evidence(claim, [])
 
-    assert result.verdict == "not_checkable"
+    assert result.verdict == "insufficient"
 
 
 def test_manual_sources_with_same_stem_have_unique_ids(tmp_path, monkeypatch):
@@ -154,5 +154,5 @@ def test_fact_report_status_reflects_clean_and_contradicted_results():
     )
 
     assert clean_report.status == "passed"
-    assert contradicted_report.status == "warning"
-    assert contradicted_report.warnings
+    assert contradicted_report.status == "failed"
+    assert contradicted_report.blockers

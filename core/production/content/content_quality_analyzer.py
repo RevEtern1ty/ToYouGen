@@ -8,41 +8,36 @@ from typing import Any
 from core.domain.config.generation_config import ContentQualityConfig
 from core.production.content.script_fact_check.claim_extractor import (
     extract_claims,
+    extraction_coverage,
 )
 from core.production.content.script_fact_check.evidence_matcher import (
     match_claim_to_evidence,
 )
 from core.production.content.script_fact_check.models import Evidence
+from core.production.content.quality_locales import (
+    QUALITY_RULE_PACK_VERSION,
+    contains_rule,
+    meaningful_hook,
+    resolve_locale,
+    rule_pack,
+    transition_present,
+)
+from core.production.content.script_fact_check.language import tokenize
 
 
-ANALYZER_VERSION = "deterministic-content-quality/1"
-_SCENE_HEADER_RE = re.compile(r"(?mi)^Scene\s+(\d+)\s*:\s*(.*)$")
-_TITLE_RE = re.compile(r"(?mi)^Title\s*:\s*.*$")
+ANALYZER_VERSION = "deterministic-content-quality/2"
+_SCENE_HEADER_RE = re.compile(
+    r"(?mi)^(?:Scene|\u0421\u0446\u0435\u043d\u0430)\s+(\d+)\s*:\s*(.*)$"
+)
+_TITLE_RE = re.compile(r"(?mi)^(?:Title|\u0417\u0430\u0433\u043e\u043b\u043e\u0432\u043e\u043a|\u041d\u0430\u0437\u0432\u0430)\s*:\s*.*$")
 _WORD_RE = re.compile(r"[^\W_]+(?:['\u2019-][^\W_]+)?", re.UNICODE)
 _SENTENCE_RE = re.compile(r"(?<=[.!?])\s+|\n+")
 _SOURCE_REF_RE = re.compile(r"\[source:([^\]]+)\]", re.IGNORECASE)
 _SOURCE_MARKER_RE = re.compile(r"\[source[^\]]*\]", re.IGNORECASE)
-_PLACEHOLDER_RE = re.compile(
-    r"(?i)(?:\bTODO\b|\bTBD\b|\bplaceholder\b|lorem ipsum|"
-    r"\[insert[^\]]*\]|\{\{[^}]+\}\})"
+_GENERIC_PLACEHOLDER_RE = re.compile(
+    r"(?i)(?:\{\{[^}]+\}\}|\[insert[^\]]*\]|\[(?:TODO|TBD)\])"
 )
-_HOOK_RE = re.compile(
-    r"(?i)(?:\?|imagine|what if|few people|here(?:'s| is)|"
-    r"but why|the mystery|the question|consider this|picture this|"
-    r"\b\d+(?:[.,]\d+)?%?\b)"
-)
-_CONCLUSION_RE = re.compile(
-    r"(?i)\b(?:ultimately|finally|in conclusion|therefore|this is why|"
-    r"in the end|remember|the lesson|the answer|together)\b"
-)
-_CTA_RE = re.compile(
-    r"(?i)\b(?:subscribe|follow|share|comment|like this|join us|"
-    r"read more|learn more|watch next)\b"
-)
-_TRANSITION_RE = re.compile(
-    r"(?i)^(?:however|meanwhile|next|then|but|because|after|before|"
-    r"from here|at the same time|by contrast|yet|so|now)\b"
-)
+_TERM_RE = re.compile(r"[^\W_]{12,}|\b[A-Z\u0410-\u042f\u0406\u0407\u0404\u0490]{3,}\b", re.UNICODE)
 
 
 @dataclass(frozen=True)
@@ -66,11 +61,14 @@ def analyze_content_quality(
     max_scenes: int,
     evidence_items: list[Evidence],
     valid_source_ids: set[str],
+    locale: str | None = None,
 ) -> ContentQualityAnalysis:
     blockers: list[str] = []
     warnings: list[str] = []
     recommendations: list[str] = []
     normalized = content.strip() if isinstance(content, str) else ""
+    locale_resolution = resolve_locale(normalized, locale)
+    rules = rule_pack(locale_resolution.resolved)
     scenes = _scenes(normalized)
     words = _words(normalized)
     word_count = len(words)
@@ -182,7 +180,9 @@ def analyze_content_quality(
             f"configured limit: {len(repeated_ngrams)}."
         )
 
-    placeholders = sorted(set(_PLACEHOLDER_RE.findall(normalized)))
+    placeholders = sorted(set(_GENERIC_PLACEHOLDER_RE.findall(normalized)))
+    if contains_rule(normalized, rules.placeholder_patterns):
+        placeholders.append("locale_placeholder")
     if placeholders:
         blockers.append("Unresolved placeholders remain in the script.")
 
@@ -196,21 +196,24 @@ def analyze_content_quality(
             "Prohibited filler phrases found: " + ", ".join(filler_hits) + "."
         )
 
-    opening = normalized[:400]
-    hook_present = bool(_HOOK_RE.search(opening))
+    rule_sentences = _rule_sentences(normalized)
+    opening = (rule_sentences[0] if rule_sentences else normalized)[:500]
+    hook_present = meaningful_hook(opening, rules)
     if config.require_hook and not hook_present:
         warnings.append("Opening does not contain a detectable hook.")
 
-    conclusion_present = bool(_CONCLUSION_RE.search(" ".join(words[-80:])))
+    ending = (rule_sentences[-1] if rule_sentences else normalized)[-700:]
+    promise_present = contains_rule(opening, rules.promise_patterns)
+    conclusion_present = contains_rule(ending, rules.conclusion_patterns)
     if config.require_conclusion and not conclusion_present:
         warnings.append("Conclusion appears weak or unresolved.")
 
-    cta_present = bool(_CTA_RE.search(" ".join(words[-80:])))
+    cta_present = contains_rule(ending, rules.cta_patterns)
     if config.require_cta and not cta_present:
         warnings.append("Required call to action was not detected.")
 
     transition_count = sum(
-        1 for scene in scenes[1:] if _TRANSITION_RE.search(scene.lstrip())
+        1 for scene in scenes[1:] if transition_present(scene, rules)
     )
     transition_ratio = (
         transition_count / (scene_count - 1) if scene_count > 1 else 1.0
@@ -231,7 +234,8 @@ def analyze_content_quality(
             "Unknown source IDs: " + ", ".join(invalid_refs) + "."
         )
 
-    claims = extract_claims(normalized)
+    claims = extract_claims(normalized, language=locale_resolution.resolved)
+    extraction = extraction_coverage(normalized, claims)
     claim_results = [
         match_claim_to_evidence(claim, evidence_items) for claim in claims
     ]
@@ -246,22 +250,45 @@ def analyze_content_quality(
             "reason": result.reason,
         }
         for result in claim_results
-        if result.support_type in {"unsupported", "contradicted"}
+        if result.support_type in {"insufficient", "unsupported", "contradicted"}
     )
     contradicted_count = sum(
         result.support_type == "contradicted" for result in claim_results
     )
-    unsupported_count = sum(
-        result.support_type == "unsupported" for result in claim_results
+    insufficient_count = sum(
+        result.support_type in {"insufficient", "unsupported"}
+        for result in claim_results
     )
     if contradicted_count:
         blockers.append(
             f"Contradicted factual claims detected: {contradicted_count}."
         )
-    if unsupported_count:
+    if insufficient_count:
         warnings.append(
-            f"Factual claims without local support: {unsupported_count}."
+            f"Factual claims without sufficient local support: {insufficient_count}."
         )
+    if extraction["suspicious"]:
+        blockers.append("Factual claim extraction coverage is suspiciously low.")
+
+    payoff_present = _payoff_present(
+        opening,
+        ending,
+        locale=locale_resolution.resolved,
+        conclusion_present=conclusion_present,
+        payoff_patterns=rules.payoff_patterns,
+    )
+    curiosity_gap_opened = hook_present
+    if curiosity_gap_opened and not payoff_present:
+        warnings.append("Opening curiosity gap has no detectable payoff.")
+
+    terminology_density = (
+        len(_TERM_RE.findall(normalized)) / word_count if word_count else 0.0
+    )
+    excessive_terminology = terminology_density > 0.18
+    if excessive_terminology:
+        warnings.append("Terminology density may be excessive for the audience.")
+    if locale_resolution.mixed_language:
+        warnings.append("Mixed-language script detected; locale rules use the configured pack.")
 
     factual_density = round(len(claims) * 100 / word_count, 3) if word_count else 0.0
     if factual_density < config.min_factual_claims_per_100_words:
@@ -286,8 +313,10 @@ def analyze_content_quality(
         )
     if unresolved:
         recommendations.append(
-            "Revise or source every unsupported and contradicted claim."
+            "Revise or source every insufficient and contradicted claim."
         )
+    if curiosity_gap_opened and not payoff_present:
+        recommendations.append("Answer the opening question in the conclusion.")
     if duration_delta_ratio > config.duration_tolerance_ratio:
         recommendations.append(
             "Adjust scene lengths to match the target duration and pacing."
@@ -309,13 +338,26 @@ def analyze_content_quality(
         "placeholder_count": len(placeholders),
         "prohibited_filler_count": len(filler_hits),
         "hook_present": hook_present,
+        "promise_present": promise_present,
         "conclusion_present": conclusion_present,
         "cta_present": cta_present,
         "transition_ratio": round(transition_ratio, 4),
         "factual_claim_count": len(claims),
         "factual_claims_per_100_words": factual_density,
-        "unsupported_claim_count": unsupported_count,
+        "insufficient_claim_count": insufficient_count,
+        "unsupported_claim_count": insufficient_count,
         "contradicted_claim_count": contradicted_count,
+        "extraction_suspicious": extraction["suspicious"],
+        "extraction_metrics": extraction,
+        "curiosity_gap_opened": curiosity_gap_opened,
+        "payoff_present": payoff_present,
+        "terminology_density": round(terminology_density, 4),
+        "excessive_terminology": excessive_terminology,
+        "locale_requested": locale_resolution.requested,
+        "locale_detected": locale_resolution.detected,
+        "locale_resolved": locale_resolution.resolved,
+        "locale_fallback_used": locale_resolution.fallback_used,
+        "locale_rule_pack_version": QUALITY_RULE_PACK_VERSION,
         "malformed_source_ref_count": malformed_ref_count,
         "invalid_source_ref_count": len(invalid_refs),
         "style_preset": config.style_preset,
@@ -352,6 +394,35 @@ def _words(text: str) -> list[str]:
 
 def _normalize_sentence(text: str) -> str:
     return " ".join(word.casefold() for word in _words(text))
+
+
+def _rule_sentences(text: str) -> list[str]:
+    without_headers = _SCENE_HEADER_RE.sub("", _TITLE_RE.sub("", text))
+    return [
+        sentence.strip()
+        for sentence in _SENTENCE_RE.split(without_headers)
+        if sentence.strip()
+    ]
+
+
+def _payoff_present(
+    opening: str,
+    ending: str,
+    *,
+    locale: str,
+    conclusion_present: bool,
+    payoff_patterns: tuple[str, ...],
+) -> bool:
+    if not conclusion_present:
+        return False
+    if contains_rule(ending, payoff_patterns):
+        return True
+    opening_tokens = set(tokenize(opening, language=locale))
+    ending_tokens = set(tokenize(ending, language=locale))
+    if not opening_tokens or not ending_tokens:
+        return False
+    shared = opening_tokens & ending_tokens
+    return len(shared) / min(len(opening_tokens), len(ending_tokens)) >= 0.15
 
 
 def _ngrams(words: list[str], size: int) -> list[tuple[str, ...]]:
