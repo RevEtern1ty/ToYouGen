@@ -1011,8 +1011,9 @@ def test_complete_browser_backend_first_video_workflow(
         f"/api/topics/{TOPIC_ID}/exports",
         {"export_id": "premature"},
     )
-    assert status == 400
-    assert premature["error"]["code"] == "VALIDATION_ERROR"
+    assert status == 409
+    assert premature["error"]["code"] == "EXPORT_NOT_READY"
+    assert premature["error"]["details"]["readiness"]["blockers"]
     assert not (
         browser_runtime["exports_dir"] / TOPIC_ID / "premature"
     ).exists()
@@ -1027,6 +1028,20 @@ def test_complete_browser_backend_first_video_workflow(
     )
     assert status == 200
     final_revision = approved_final["approved_revision_id"]
+
+    status, source = _http_json(
+        base_url,
+        "POST",
+        f"/api/topics/{TOPIC_ID}/sources/paste",
+        {
+            "title": "Approved script evidence fixture",
+            "content": edited_final,
+            "author": "browser-test",
+            "trust": "high",
+            "enabled": True,
+        },
+    )
+    assert status == 201, source
 
     validation_job = _submit_quality_job(
         base_url,
@@ -1186,7 +1201,10 @@ def test_complete_browser_backend_first_video_workflow(
         f"/api/topics/{TOPIC_ID}/export/readiness",
     )
     assert status == 200
-    assert readiness["status"] in {"READY", "READY_WITH_WARNINGS"}
+    assert readiness["status"] in {"READY", "READY_WITH_WARNINGS"}, [
+        (item["code"], item["message"])
+        for item in readiness["blockers"]
+    ]
     assert not readiness["missing_required"]
     readiness_by_key = {
         check["key"]: check["status"] for check in readiness["checks"]
@@ -1196,11 +1214,27 @@ def test_complete_browser_backend_first_video_workflow(
     assert readiness_by_key["script.placeholders"] == "READY"
     assert readiness_by_key["render.validated"] == "READY"
 
+    export_request = {"export_id": "first_video"}
+    warning_codes = [
+        item["code"]
+        for item in readiness["blockers"]
+        if item["severity"] == "warning"
+    ]
+    if warning_codes:
+        export_request["quality_override"] = {
+            "schema_version": 1,
+            "reason": "Browser test editorial review accepted all listed warnings.",
+            "operator_id": "browser-test",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "blocker_codes": warning_codes,
+            "revision_id": final_revision,
+            "scope": "single_export",
+        }
     status, exported = _http_json(
         base_url,
         "POST",
         f"/api/topics/{TOPIC_ID}/exports",
-        {"export_id": "first_video"},
+        export_request,
     )
     assert status == 201, exported
     export_root = browser_runtime["exports_dir"] / TOPIC_ID / "first_video"
@@ -1212,6 +1246,7 @@ def test_complete_browser_backend_first_video_workflow(
         "prompts/active_prompt_revisions.json",
         "quality/validation_report.json",
         "quality/fact_check_report.json",
+        "quality/content_quality_report.json",
         "audio/README.txt",
         "audio/audio_manifest.json",
         "visuals/README.txt",
@@ -1257,6 +1292,13 @@ def test_complete_browser_backend_first_video_workflow(
         prompt["active"]["prompt_revision_id"]
     )
     assert manifest["publish_readiness_status"] == readiness["status"]
+    assert manifest["content_quality_status"] in {"passed", "warning"}
+    assert manifest["quality_gate_state"] in {
+        "automatically_passed",
+        "passed_with_human_override",
+    }
+    if warning_codes:
+        assert manifest["quality_override"]["operator_id"] == "browser-test"
     assert manifest["visual_asset_manifest_id"] == visual_manifest[
         "manifest_id"
     ]

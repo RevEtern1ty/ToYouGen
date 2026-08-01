@@ -781,6 +781,9 @@ function renderJob(job) {
 
 export function renderExport(data, sceneList) {
   const readiness = data.readiness;
+  const blockers = readiness.blockers || [];
+  const warningBlockers = blockers.filter((item) => item.severity === "warning");
+  const hardBlockers = blockers.filter((item) => item.severity === "error");
   const assets = data.assets;
   const exports = data.exports;
   const youtube = assets.youtube_metadata || {};
@@ -792,6 +795,7 @@ export function renderExport(data, sceneList) {
       `)}
       <div class="status-row" style="margin-bottom: 14px">
         ${badge(readiness.status)}
+        ${badge(readiness.quality_gate_state || "blocked")}
         <span class="muted">${readiness.checks.filter((check) => check.status === "READY").length} of ${readiness.checks.length} checks ready</span>
       </div>
       <div class="split-layout">
@@ -1401,6 +1405,32 @@ export function renderRender(rendering, selectedLog = null, planPreview = null) 
                   <a href="/api/topics/${encodeURIComponent(rendering.topic)}/render/video/${encodeURIComponent(revision.video_revision_id)}/content" target="_blank" rel="noopener">Open revision</a>
                 </div>`).join("") || '<div class="muted">No render revisions</div>'}
             </div>
+            ${blockers.length ? `
+              <div class="revision-list" style="margin-top: 14px">
+                ${blockers.map((item) => `
+                  <div class="revision-item">
+                    <div class="status-row">
+                      <strong>${escapeHtml(item.code)}</strong>
+                      ${badge(item.severity)}
+                    </div>
+                    <span>${escapeHtml(item.message)}</span>
+                    <span class="muted">${escapeHtml(item.remediation)}</span>
+                  </div>`).join("")}
+              </div>` : ""}
+            ${warningBlockers.length && !hardBlockers.length ? `
+              <div class="info-banner" style="margin-top: 14px">
+                Warnings require an explicit, revision-bound editorial approval.
+              </div>
+              <div class="field-grid" style="margin-top: 12px">
+                <label>Operator identifier
+                  <input id="export-override-operator" autocomplete="username"
+                         placeholder="editor@example.com">
+                </label>
+                <label class="full-span">Approval reason
+                  <textarea id="export-override-reason" rows="3"
+                            placeholder="Explain why these warnings are acceptable for this export."></textarea>
+                </label>
+              </div>` : ""}
           </div>
           <div class="panel">
             <div class="panel-heading"><h2>Jobs and logs</h2>${badge(jobs.length)}</div>

@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from core.application.assets import ManualAssetService
 from core.application.audio import AudioWorkflowService
 from core.application.export import FirstVideoExportService
+from core.domain.export_readiness import ExportReadinessError
 from core.application.projects import ProjectService
 from core.application.rendering import RenderWorkflowService
 from core.application.prompts import PromptWorkspaceService
@@ -1998,12 +1999,13 @@ class WorkspaceApi:
             data = body_loader()
             _reject_unknown_fields(
                 data,
-                {"export_id"},
+                {"export_id", "quality_override"},
                 "export request",
             )
             return self.exports.create_export(
                 topic_id,
                 export_id=_optional_string(data, "export_id"),
+                quality_override=data.get("quality_override"),
             ), 201
         if action == "export":
             return self.exports.get_export(
@@ -2041,6 +2043,14 @@ def handle_workspace_request(
             code="NOT_FOUND",
             message="Requested resource was not found",
             status=404,
+        )
+    except ExportReadinessError as exc:
+        structured_error_response(
+            handler,
+            code="EXPORT_NOT_READY",
+            message=str(exc),
+            status=409,
+            details={"readiness": exc.contract.to_dict()},
         )
     except ValidationError as exc:
         message = str(exc)

@@ -2249,9 +2249,34 @@ async function saveMusicMetadata() {
 }
 
 async function createExport() {
+  const body = {};
+  const readiness = cache.export.readiness;
+  if (readiness.status === "READY_WITH_WARNINGS") {
+    const warningBlockers = (readiness.blockers || []).filter(
+      (item) => item.severity === "warning",
+    );
+    const operatorId = document.querySelector("#export-override-operator")?.value.trim();
+    const reason = document.querySelector("#export-override-reason")?.value.trim();
+    if (!operatorId || !reason) {
+      throw new ApiError("Enter an operator identifier and editorial approval reason.");
+    }
+    const revisionId = warningBlockers[0]?.revision_id;
+    if (!revisionId) {
+      throw new ApiError("Warning approval is not bound to an approved revision.");
+    }
+    body.quality_override = {
+      schema_version: 1,
+      reason,
+      operator_id: operatorId,
+      created_at: new Date().toISOString(),
+      blocker_codes: warningBlockers.map((item) => item.code),
+      revision_id: revisionId,
+      scope: "single_export",
+    };
+  }
   const result = await request(topicPath(state.topicId, "/exports"), {
     method: "POST",
-    body: {},
+    body,
   });
   await refreshExport();
   cache.export.selectedExport = result;

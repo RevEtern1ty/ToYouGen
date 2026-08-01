@@ -18,6 +18,12 @@ from core.application.workspace.topic_workspace_service import (
     TopicWorkspaceService,
 )
 from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
+from core.domain.export_readiness import (
+    ExportReadinessContract,
+    ExportReadinessError,
+    QualityOverride,
+    ReadinessBlocker,
+)
 from core.domain.prompts import PromptStage
 from core.infrastructure.storage.atomic import atomic_publish_directory
 from core.infrastructure.storage.paths import (
@@ -27,6 +33,11 @@ from core.infrastructure.storage.paths import (
     ensure_within_root,
 )
 from core.infrastructure.storage.quality_report_store import QualityReportStore
+from core.production.content.content_quality_analyzer import ANALYZER_VERSION
+from core.production.content.script_fact_check.models import (
+    FACT_REPORT_SCHEMA_VERSION,
+    MATCHER_VERSION,
+)
 from exceptions.validation import ValidationError
 
 
@@ -83,6 +94,14 @@ class FirstVideoExportService:
         self.reports = QualityReportStore(self.output_dir)
 
     def readiness(self, topic_id: str) -> dict[str, Any]:
+        return self._readiness_contract(topic_id).to_dict()
+
+    def _readiness_contract(
+        self,
+        topic_id: str,
+        *,
+        quality_override: dict[str, Any] | None = None,
+    ) -> ExportReadinessContract:
         workspace = self.workspace.get_workspace(topic_id).to_dict()
         assets = self.assets.list_assets(topic_id)
         audio_manifest = self.audio.load_manifest(topic_id)
@@ -100,6 +119,9 @@ class FirstVideoExportService:
         approved_final_revision_id = workspace["final_script"]["summary"][
             "approved_revision_id"
         ]
+        approved_content_sha256 = workspace["final_script"]["summary"].get(
+            "approved_content_sha256"
+        )
         rendered_video = self._current_validated_render(
             topic_id,
             approved_final_revision_id,
@@ -118,34 +140,71 @@ class FirstVideoExportService:
             visual_manifest=visual_manifest,
             rendered_video_ready=rendered_video is not None,
         )
-        required_failures = [
-            check
-            for check in checks
-            if check["required"] and check["status"] == "MISSING"
-        ]
-        warnings = [
-            check for check in checks if check["status"] == "WARNING"
-        ]
-        status = (
-            "NOT_READY"
-            if required_failures
-            else ("READY_WITH_WARNINGS" if warnings else "READY")
+        quality_checks, quality_blockers = self._quality_gate(
+            topic_id,
+            approved_final_revision_id,
+            approved_content_sha256,
         )
-        return {
-            "topic_id": topic_id,
-            "status": status,
-            "checks": checks,
-            "missing_required": [
-                check["key"] for check in required_failures
-            ],
-            "warnings": [check["key"] for check in warnings],
+        quality_keys = {
+            "script.validation",
+            "script.fact_check",
+            "script.content_quality",
         }
+        checks = [item for item in checks if item["key"] not in quality_keys]
+        checks[2:2] = quality_checks
+        blockers = [
+            *_check_blockers(
+                checks,
+                revision_id=approved_final_revision_id,
+            ),
+            *quality_blockers,
+        ]
+        hard_blockers = [item for item in blockers if item.severity == "error"]
+        warning_blockers = [
+            item for item in blockers if item.severity == "warning"
+        ]
+        parsed_override: QualityOverride | None = None
+        approved_codes: tuple[str, ...] = ()
+        if quality_override is not None:
+            if not approved_final_revision_id:
+                raise ValidationError(
+                    "quality_override cannot be used without an approved script"
+                )
+            parsed_override = QualityOverride.from_dict(
+                quality_override,
+                expected_revision_id=approved_final_revision_id,
+                allowed_blocker_codes={item.code for item in warning_blockers},
+            )
+            approved_codes = parsed_override.blocker_codes
+        if hard_blockers:
+            status = "NOT_READY"
+            gate_state = "blocked"
+        elif warning_blockers:
+            status = "READY_WITH_WARNINGS"
+            gate_state = (
+                "passed_with_human_override"
+                if parsed_override is not None
+                else "warnings_require_approval"
+            )
+        else:
+            status = "READY"
+            gate_state = "automatically_passed"
+        return ExportReadinessContract(
+            topic_id=topic_id,
+            status=status,
+            checks=tuple(checks),
+            blockers=tuple(blockers),
+            approved_warning_codes=approved_codes,
+            quality_gate_state=gate_state,
+            quality_override=parsed_override,
+        )
 
     def create_export(
         self,
         topic_id: str,
         *,
         export_id: str | None = None,
+        quality_override: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         workspace = self.workspace.get_workspace(topic_id).to_dict()
         if workspace["final_script"]["final_script"] is None:
@@ -165,11 +224,24 @@ class FirstVideoExportService:
         )
         if export_root.exists():
             raise ValidationError(f"export already exists: {export_id}")
-        readiness = self.readiness(topic_id)
-        if readiness["status"] == "NOT_READY":
+        readiness_contract = self._readiness_contract(
+            topic_id,
+            quality_override=quality_override,
+        )
+        readiness = readiness_contract.to_dict()
+        if readiness_contract.status == "NOT_READY":
             missing = ", ".join(readiness["missing_required"])
-            raise ValidationError(
-                f"export is not ready; missing required checks: {missing}"
+            raise ExportReadinessError(
+                readiness_contract,
+                f"export is not ready; blocking checks: {missing}",
+            )
+        if (
+            readiness_contract.status == "READY_WITH_WARNINGS"
+            and readiness_contract.quality_override is None
+        ):
+            raise ExportReadinessError(
+                readiness_contract,
+                "export warnings require an explicit quality_override",
             )
         assets = self.assets.list_assets(topic_id)
         atomic_publish_directory(
@@ -185,6 +257,200 @@ class FirstVideoExportService:
             replace_existing=False,
         )
         return self.get_export(topic_id, export_id)
+
+    def _quality_gate(
+        self,
+        topic_id: str,
+        revision_id: str | None,
+        content_sha256: str | None,
+    ) -> tuple[list[dict[str, Any]], list[ReadinessBlocker]]:
+        artifact_ref = ArtifactRef(ArtifactKind.FINAL_SCRIPT)
+        checks: list[dict[str, Any]] = []
+        blockers: list[ReadinessBlocker] = []
+
+        validation_reports = self.reports.list_validation(topic_id, artifact_ref)
+        validation = _latest_matching(
+            validation_reports,
+            revision_id,
+            content_sha256,
+        )
+        validation_ok = validation is not None and validation.status == "passed"
+        checks.append(
+            _check(
+                "script.validation",
+                "Script",
+                "Fresh validation passed",
+                validation_ok,
+                required=True,
+            )
+        )
+        if validation is None:
+            blockers.append(
+                _quality_blocker(
+                    "VALIDATION_REPORT_MISSING"
+                    if not validation_reports
+                    else "VALIDATION_REPORT_STALE",
+                    "Fresh validation report is required.",
+                    "Run validation for the approved final-script revision.",
+                    revision_id,
+                )
+            )
+        elif validation.status != "passed":
+            blockers.append(
+                _quality_blocker(
+                    "VALIDATION_FAILED",
+                    "The current validation report did not pass.",
+                    "Resolve validation errors and run validation again.",
+                    revision_id,
+                )
+            )
+
+        fact_reports = self.reports.list_fact_checks(topic_id, artifact_ref)
+        fact = _latest_matching(fact_reports, revision_id, content_sha256)
+        fact_ok = False
+        if fact is None:
+            blockers.append(
+                _quality_blocker(
+                    "FACT_REPORT_MISSING" if not fact_reports else "FACT_REPORT_STALE",
+                    "A fresh fact-check report is required.",
+                    "Run fact-check for the approved final-script revision.",
+                    revision_id,
+                )
+            )
+        else:
+            details = fact.details
+            fact_schema_ok = (
+                fact.validator_version == "offline-local-fact-check/2"
+                and details.get("fact_schema_version") == FACT_REPORT_SCHEMA_VERSION
+                and details.get("matcher_version") == MATCHER_VERSION
+                and details.get("revision_id") == revision_id
+                and details.get("content_sha256") == content_sha256
+                and details.get("freshness_status") == "current"
+            )
+            if not fact_schema_ok:
+                blockers.append(
+                    _quality_blocker(
+                        "FACT_REPORT_SCHEMA_UNSUPPORTED",
+                        "The fact-check report uses an unsupported or incomplete schema.",
+                        "Run the current multilingual fact checker again.",
+                        revision_id,
+                    )
+                )
+            extraction_suspicious = bool(
+                fact.metrics.get("extraction_suspicious")
+                or details.get("extraction_metrics", {}).get("suspicious")
+            )
+            if extraction_suspicious:
+                blockers.append(
+                    _quality_blocker(
+                        "FACT_EXTRACTION_SUSPICIOUS",
+                        "Factual claim extraction coverage is suspiciously low.",
+                        "Review claim extraction and rerun fact-check.",
+                        revision_id,
+                    )
+                )
+            contradicted = int(fact.metrics.get("contradicted") or 0)
+            insufficient = int(fact.metrics.get("insufficient") or 0)
+            if contradicted:
+                blockers.append(
+                    _quality_blocker(
+                        "FACT_CONTRADICTION",
+                        f"Contradicted factual claims remain: {contradicted}.",
+                        "Correct or remove every contradicted claim.",
+                        revision_id,
+                    )
+                )
+            if insufficient:
+                blockers.append(
+                    _quality_blocker(
+                        "FACT_EVIDENCE_INSUFFICIENT",
+                        f"Claims with insufficient evidence remain: {insufficient}.",
+                        "Add reliable local evidence or revise the claims.",
+                        revision_id,
+                    )
+                )
+            fact_ok = bool(
+                fact_schema_ok
+                and not extraction_suspicious
+                and not contradicted
+                and not insufficient
+                and fact.status == "passed"
+            )
+            if not fact_ok and not any(
+                item.code.startswith("FACT_") for item in blockers
+            ):
+                blockers.append(
+                    _quality_blocker(
+                        "FACT_REPORT_NOT_PASSED",
+                        "The current fact-check report did not pass.",
+                        "Resolve the report blockers and run fact-check again.",
+                        revision_id,
+                    )
+                )
+        checks.append(
+            _check(
+                "script.fact_check",
+                "Script",
+                "Fresh multilingual fact-check passed",
+                fact_ok,
+                required=True,
+            )
+        )
+
+        content_reports = self.reports.list_content_quality(topic_id, artifact_ref)
+        content = _latest_matching(content_reports, revision_id, content_sha256)
+        content_ok = False
+        if content is None:
+            blockers.append(
+                _quality_blocker(
+                    "CONTENT_REPORT_MISSING"
+                    if not content_reports
+                    else "CONTENT_REPORT_STALE",
+                    "A fresh content-quality report is required.",
+                    "Run content-quality analysis for the approved script.",
+                    revision_id,
+                )
+            )
+        elif content.validator_version != ANALYZER_VERSION:
+            blockers.append(
+                _quality_blocker(
+                    "CONTENT_REPORT_SCHEMA_UNSUPPORTED",
+                    "The content-quality report uses an unsupported analyzer version.",
+                    "Run the current locale-aware content analyzer again.",
+                    revision_id,
+                )
+            )
+        elif content.status == "blocked" or content.blockers:
+            blockers.append(
+                _quality_blocker(
+                    "CONTENT_QUALITY_BLOCKED",
+                    "The current content-quality report contains blockers.",
+                    "Resolve every content-quality blocker and rerun analysis.",
+                    revision_id,
+                )
+            )
+        else:
+            content_ok = content.status in {"passed", "warning"}
+            if content.warnings:
+                blockers.append(
+                    _quality_blocker(
+                        "CONTENT_QUALITY_WARNINGS",
+                        f"Content-quality warnings require approval: {len(content.warnings)}.",
+                        "Review the warnings and provide an explicit quality_override.",
+                        revision_id,
+                        severity="warning",
+                    )
+                )
+        checks.append(
+            _check(
+                "script.content_quality",
+                "Script",
+                "Fresh locale-aware content quality completed",
+                content_ok,
+                required=True,
+            )
+        )
+        return checks, blockers
 
     def list_exports(self, topic_id: str) -> dict[str, Any]:
         topic_root = ensure_within_root(
@@ -267,10 +533,13 @@ class FirstVideoExportService:
                 script,
             )
         prompt_revisions = self._write_prompts(root, topic_id)
-        validation, fact_check = self._write_quality(
+        validation, fact_check, content_quality = self._write_quality(
             root,
             topic_id,
             approved.get("final_script"),
+            workspace["final_script"]["summary"].get(
+                "approved_content_sha256"
+            ),
         )
         self._write_assets(root, topic_id, assets, scenes)
         self._write_audio_assets(root, topic_id, audio_manifest)
@@ -327,6 +596,13 @@ class FirstVideoExportService:
             "fact_check_status": (
                 fact_check.get("status") if fact_check else "NOT_RUN"
             ),
+            "content_quality_status": (
+                content_quality.get("status")
+                if content_quality
+                else "NOT_RUN"
+            ),
+            "quality_gate_state": readiness["quality_gate_state"],
+            "quality_override": readiness.get("quality_override"),
             "publish_readiness_status": readiness["status"],
             "readiness": readiness,
             "visual_asset_manifest_id": (
@@ -617,15 +893,27 @@ class FirstVideoExportService:
         root: Path,
         topic_id: str,
         final_revision_id: str | None,
-    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        content_sha256: str | None,
+    ) -> tuple[
+        dict[str, Any] | None,
+        dict[str, Any] | None,
+        dict[str, Any] | None,
+    ]:
         artifact_ref = ArtifactRef(ArtifactKind.FINAL_SCRIPT)
         validation = _latest_matching(
             self.reports.list_validation(topic_id, artifact_ref),
             final_revision_id,
+            content_sha256,
         )
         fact_check = _latest_matching(
             self.reports.list_fact_checks(topic_id, artifact_ref),
             final_revision_id,
+            content_sha256,
+        )
+        content_quality = _latest_matching(
+            self.reports.list_content_quality(topic_id, artifact_ref),
+            final_revision_id,
+            content_sha256,
         )
         _write_json(
             root / "quality" / "validation_report.json",
@@ -635,9 +923,18 @@ class FirstVideoExportService:
             root / "quality" / "fact_check_report.json",
             fact_check.to_dict() if fact_check else {"available": False},
         )
+        _write_json(
+            root / "quality" / "content_quality_report.json",
+            (
+                content_quality.to_dict()
+                if content_quality
+                else {"available": False}
+            ),
+        )
         return (
             validation.to_dict() if validation else None,
             fact_check.to_dict() if fact_check else None,
+            content_quality.to_dict() if content_quality else None,
         )
 
     def _write_assets(
@@ -1001,6 +1298,68 @@ class FirstVideoExportService:
         return records
 
 
+def _quality_blocker(
+    code: str,
+    message: str,
+    remediation: str,
+    revision_id: str | None,
+    *,
+    severity: str = "error",
+) -> ReadinessBlocker:
+    return ReadinessBlocker(
+        code=code,
+        stage="quality",
+        severity=severity,
+        message=message,
+        remediation=remediation,
+        artifact_kind="final_script",
+        artifact_id="final_script",
+        revision_id=revision_id,
+    )
+
+
+def _check_blockers(
+    checks: list[dict[str, Any]],
+    *,
+    revision_id: str | None,
+) -> list[ReadinessBlocker]:
+    quality_keys = {
+        "script.validation",
+        "script.fact_check",
+        "script.content_quality",
+    }
+    blockers: list[ReadinessBlocker] = []
+    for check in checks:
+        if check["key"] in quality_keys or check["status"] == "READY":
+            continue
+        category = str(check["category"])
+        artifact_kind = {
+            "Audio": "audio",
+            "Visuals": "visual",
+            "Video": "video",
+            "Subtitles": "subtitle",
+            "Metadata": "metadata",
+        }.get(category, "final_script")
+        code = "READINESS_" + re.sub(
+            r"[^A-Za-z0-9]+",
+            "_",
+            str(check["key"]),
+        ).strip("_").upper()
+        blockers.append(
+            ReadinessBlocker(
+                code=code,
+                stage=category.casefold(),
+                severity="error" if check["required"] else "warning",
+                message=f"Readiness check did not pass: {check['label']}.",
+                remediation=f"Complete the {check['label'].casefold()} check.",
+                artifact_kind=artifact_kind,
+                artifact_id=str(check["key"]),
+                revision_id=revision_id,
+            )
+        )
+    return blockers
+
+
 def _readiness_checks(
     workspace: dict[str, Any],
     listing: dict[str, Any],
@@ -1091,6 +1450,7 @@ def _readiness_checks(
             "Video",
             "Validated rendered video matches the approved script",
             rendered_video_ready,
+            required=True,
         ),
         _check(
             "subtitles.present",
@@ -1179,9 +1539,16 @@ def _quality_check(
     return _check(key, "Script", label, passed)
 
 
-def _latest_matching(reports: list[Any], revision_id: str | None) -> Any | None:
+def _latest_matching(
+    reports: list[Any],
+    revision_id: str | None,
+    content_sha256: str | None,
+) -> Any | None:
     matches = [
-        report for report in reports if report.revision_id == revision_id
+        report
+        for report in reports
+        if report.revision_id == revision_id
+        and report.content_sha256 == content_sha256
     ]
     return matches[-1] if matches else None
 
