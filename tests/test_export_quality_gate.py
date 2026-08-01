@@ -218,7 +218,10 @@ def _service(tmp_path, reports):
     }
     service._versioned_audio_ready = lambda topic_id, manifest, scene_ids: True
     service._current_validated_render = lambda topic_id, revision_id: {
-        "video_revision_id": "video_current"
+        "revision": {
+            "video_revision_id": "video_current",
+            "duration_sec": 120.0,
+        }
     }
     return service
 

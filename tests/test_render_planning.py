@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import yaml
 
 from core.application.rendering import RenderPlanService
 from core.domain.rendering import RenderProfile, RenderRequest
@@ -220,6 +221,19 @@ def test_render_plan_is_deterministic_and_revision_bound(tmp_path: Path) -> None
     assert [scene.scene_id for scene in first.scenes] == ["scene_one", "scene_two"]
     assert first.scenes[0].subtitle_segments[0].timing_source == "provider_alignment"
     assert first.scenes[1].subtitle_segments[0].timing_source == "scene_duration"
+
+
+def test_render_plan_enforces_effective_maximum_duration(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    topic_root = service.workspace.data_dir / TOPIC
+    topic_root.mkdir(parents=True, exist_ok=True)
+    (topic_root / "config.yaml").write_text(
+        yaml.safe_dump({"video": {"max_duration_sec": 10}}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValidationError, match="video.max_duration_sec"):
+        service.build(TOPIC)
 
 
 def test_visual_duration_is_allocated_without_gaps(tmp_path: Path) -> None:

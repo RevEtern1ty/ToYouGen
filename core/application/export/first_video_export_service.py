@@ -11,7 +11,9 @@ from uuid import uuid4
 
 from core.application.audio import AudioStore
 from core.application.assets import ManualAssetService
+from core.application.config.generation_config_loader import load_generation_config
 from core.application.projects import ProjectService
+from core.application.topic.validation import resolve_topic_path
 from core.application.rendering import RenderStore
 from core.application.visuals import VisualStore
 from core.application.workspace.topic_workspace_service import (
@@ -126,6 +128,15 @@ class FirstVideoExportService:
             topic_id,
             approved_final_revision_id,
         )
+        maximum_duration = load_generation_config(
+            resolve_topic_path(self.data_dir, topic_id)
+        ).video.max_duration_sec
+        rendered_duration = _render_duration(rendered_video)
+        rendered_duration_ready = bool(
+            rendered_video is not None
+            and rendered_duration is not None
+            and rendered_duration <= maximum_duration
+        )
         versioned_audio_ready = self._versioned_audio_ready(
             topic_id,
             audio_manifest,
@@ -139,6 +150,7 @@ class FirstVideoExportService:
             versioned_audio_ready=versioned_audio_ready,
             visual_manifest=visual_manifest,
             rendered_video_ready=rendered_video is not None,
+            rendered_duration_ready=rendered_duration_ready,
         )
         quality_checks, quality_blockers = self._quality_gate(
             topic_id,
@@ -1369,6 +1381,7 @@ def _readiness_checks(
     versioned_audio_ready: bool = False,
     visual_manifest: dict[str, Any] | None = None,
     rendered_video_ready: bool = False,
+    rendered_duration_ready: bool = False,
 ) -> list[dict[str, Any]]:
     final = workspace["final_script"]
     validation = workspace["validation_summary"]
@@ -1453,6 +1466,13 @@ def _readiness_checks(
             required=True,
         ),
         _check(
+            "render.duration_limit",
+            "Video",
+            "Rendered duration is within video.max_duration_sec",
+            rendered_duration_ready,
+            required=True,
+        ),
+        _check(
             "subtitles.present",
             "Subtitles",
             "Timed subtitle file attached",
@@ -1507,6 +1527,18 @@ def _positive_duration(asset: dict[str, Any]) -> bool:
         and isinstance(duration, (int, float))
         and duration > 0
     )
+
+
+def _render_duration(rendered: dict[str, Any] | None) -> float | None:
+    if not isinstance(rendered, dict):
+        return None
+    revision = rendered.get("revision")
+    if not isinstance(revision, dict):
+        return None
+    value = revision.get("duration_sec")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if value > 0 else None
 
 
 def _check(
