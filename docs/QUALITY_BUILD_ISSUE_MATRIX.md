@@ -26,10 +26,10 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 | IMP-006 | P1 | 2 | No complete retention policy; output exceeds 1.46 GB | CLOSED | `f11bbb7`, `e87ab17` |
 | IMP-007 | P1 | 2 | Upload handler reads up to 500 MB into memory | CLOSED | `f11bbb7`, `e87ab17` |
 | IMP-008 | P1 | 2 | Ad-hoc job threads lack a shared resource budget | CLOSED | `e87ab17` |
-| IMP-009 | P1 | 5 | `local_http` text mode accepts remote HTTPS | OPEN | - |
+| IMP-009 | P1 | 5 | `local_http` text mode accepts remote HTTPS | CLOSED | `eb1e172`, `b1293d5` |
 | IMP-010 | P1 | 4 | 390x844 Doctor overflow; most controls below 44x44 | CLOSED | `4f47eef` |
-| IMP-011 | P1 | 5 | No authorized live provider qualification evidence | OPEN | - |
-| IMP-012 | P2 | 5 | Provider secrets are persisted in plaintext JSON | OPEN | - |
+| IMP-011 | P1 | 5 | No authorized live provider qualification evidence | CLOSED | `eb1e172` |
+| IMP-012 | P2 | 5 | Provider secrets are persisted in plaintext JSON | CLOSED | `eb1e172` |
 | IMP-013 | P2 | 2 | `video.max_duration_sec` is not enforced by render | CLOSED | `c80b5c6` |
 | IMP-014 | P2 | 2 | Existing FFmpeg is skipped without explicit environment paths | CLOSED | `e87ab17` |
 | IMP-015 | P2 | 6 | Baseline `/api/projects` p95 exceeded the target | OPEN | - |
@@ -39,7 +39,7 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 | IMP-019 | P2 | 7 | Source bootstrap may be mistaken for an offline Windows bundle | OPEN | - |
 | IMP-020 | P2 | 7 | 12 tracked text files contain 30,503 Cyrillic characters | OPEN | - |
 | IMP-021 | P2 | 4 | Uninitialized direct UI run shows migration-required state | CLOSED | `4f47eef` |
-| IMP-022 | P2 | 5 | Provider prices are hard-coded without effective dates | OPEN | - |
+| IMP-022 | P2 | 5 | Provider prices are hard-coded without effective dates | CLOSED | `eb1e172` |
 | IMP-023 | P2 | 4 | Workspace exposes 15 flat technical tabs | CLOSED | `5694002`, `4f47eef` |
 | IMP-024 | P3 | 3 | Tk and browser UI layers duplicate builders and runners | CLOSED | `d1dd756` |
 | IMP-025 | P3 | 3 | Zero-static-import stubs and duplicate helpers need dynamic-use review | CLOSED | `99c0407` |
@@ -191,8 +191,19 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** legacy non-loopback `local_http` configuration becomes blocked until explicitly migrated to remote mode.
 - **Tests:** localhost/IP/IPv6, remote rejection, consent, hostname confusion, redirects, proxy and redaction.
 - **Documentation:** provider privacy and migration guide.
-- **Status / commit:** OPEN / `-`.
-- **Remaining limitation:** DNS rebinding and proxy behavior require fail-closed redirect/address checks.
+- **Status / commit:** CLOSED / `eb1e172`, `b1293d5`.
+- **Closing evidence:** `local_http` now accepts only loopback endpoints and
+  `remote_http` accepts only public HTTPS with consent bound to the canonical
+  hostname. Runtime resolution rejects addresses outside the selected scope,
+  environment proxies are disabled, and redirects plus final URLs are
+  revalidated. Settings and project APIs expose privacy truth. Legacy remote
+  `local_http` values remain readable only for an explicit, blocked migration
+  to `remote_http`; consent is never inferred. Localhost, IPv4/IPv6, remote
+  rejection, hostname confusion, DNS, redirect, proxy, redaction, and migration
+  regressions pass.
+- **Remaining limitation:** application checks do not replace host firewall,
+  resolver, or operating-system integrity; a compromised local account or
+  network stack remains inside the machine threat boundary.
 
 ### IMP-010 - Responsive and accessible UI
 
@@ -221,20 +232,43 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** existing configured providers start as `NOT_TESTED`, never `QUALIFIED`.
 - **Tests:** fake 401/403/404/429/5xx/timeout/truncation/schema/content-type/cancel; no unapproved live calls.
 - **Documentation:** provider qualification procedure and evidence schema.
-- **Status / commit:** OPEN / `-`.
-- **Remaining limitation:** live qualification cannot close without explicit authorization and credentials; honest `NOT_CONFIGURED` is acceptable for the build.
+- **Status / commit:** CLOSED / `eb1e172`.
+- **Closing evidence:** qualification evidence is schema-versioned and bound to
+  a configuration fingerprint with `NOT_CONFIGURED`, `NOT_TESTED`, `STALE`,
+  `EXPIRED`, `FAILED`, `CANCELLED`, and `QUALIFIED` states. Mock qualification
+  is deterministic and offline. The complete fake transport matrix for 401,
+  403, 404, 429, selected 5xx, timeout, truncation, invalid schema, wrong
+  content type, and cancellation passes. Live execution requires the exact
+  authorization phrase, configured credentials, and a positive cost cap no
+  greater than USD 10; it is never automatic.
+- **Remaining limitation:** no live runner is exposed by the current browser
+  build and no live authorization or credentials were supplied. Real providers
+  therefore honestly remain `NOT_CONFIGURED` or `NOT_TESTED`; no paid provider
+  qualification is claimed.
 
 ### IMP-012 - Secret storage
 
 - **Verified evidence:** API keys are stored as plaintext JSON in application data.
 - **Root cause:** configuration persistence predates a platform secret-store abstraction.
 - **Affected files:** operator settings/store, provider factories, backup/export/support/log redaction, UI.
-- **Chosen design:** `SecretStore` port with Windows DPAPI/Credential Manager implementation and warned, consented portable fallback; frontend sees metadata only.
-- **Migration impact:** one-way copy then verified deletion of legacy plaintext values, with rollback metadata but no plaintext backup.
+- **Chosen design:** `SecretStore` port with a Windows current-user DPAPI
+  implementation and warned, consented portable fallback; frontend sees
+  metadata only.
+- **Migration impact:** atomic one-way replacement of legacy plaintext values,
+  with migration metadata but no plaintext backup.
 - **Tests:** migration, wrong-user decryption, unavailable store, update/delete, and leak scans across all artifact types.
 - **Documentation:** security model and secret recovery.
-- **Status / commit:** OPEN / `-`.
-- **Remaining limitation:** a compromised logged-in Windows account remains inside the local threat boundary.
+- **Status / commit:** CLOSED / `eb1e172`.
+- **Closing evidence:** provider adapters read through the `SecretStore` port;
+  browser and API responses expose metadata only. Windows persistence uses
+  current-user DPAPI ciphertext with atomic one-way migration from legacy
+  plaintext JSON and no plaintext backup. Update, explicit delete, corrupt or
+  wrong-user failure, migration, and cross-artifact leak scans pass. The
+  non-Windows portable fallback requires explicit consent, warns that it is not
+  encrypted, and requests mode `0600`.
+- **Remaining limitation:** the portable fallback is plaintext. DPAPI does not
+  protect against code running as the logged-in Windows user, an unlocked
+  session, or process-memory inspection.
 
 ### IMP-013 - Maximum video duration
 
@@ -373,8 +407,16 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** missing or expired prices display `UNKNOWN` and require acknowledgement rather than a false estimate.
 - **Tests:** current/expired/unknown, currency, provider usage and catalog migration.
 - **Documentation:** pricing provenance and acknowledgement behavior.
-- **Status / commit:** OPEN / `-`.
-- **Remaining limitation:** catalog freshness requires operational maintenance.
+- **Status / commit:** CLOSED / `eb1e172`.
+- **Closing evidence:** catalog `2026-08-01.1` records provider, model, unit,
+  USD price, unit size, effective date, last-verified date, expiry date, and
+  official HTTPS source. OpenAI and ElevenLabs responses persist structured
+  estimate provenance separately from actual usage. Current, future,
+  expired, unknown, missing-unit, currency, and provider integration tests
+  pass. `UNKNOWN` and `EXPIRED` return no amount and require acknowledgement.
+- **Remaining limitation:** catalog freshness requires operational maintenance;
+  an estimate is not billing data and must not be trusted after its verification
+  window.
 
 ### IMP-023 - Seven-stage information architecture
 
@@ -436,6 +478,6 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 | 2 - Reliability | IMP-004, IMP-006, IMP-007, IMP-008, IMP-013, IMP-014 | COMPLETE | `f11bbb7`, `e87ab17`, `c80b5c6`, documentation gate commit |
 | 3 - Canonical pipeline | IMP-003, IMP-024, IMP-025 | COMPLETE | `7ad79c3`, `d1dd756`, `99c0407`, documentation gate commit |
 | 4 - UX truth | IMP-005, IMP-010, IMP-016, IMP-021, IMP-023 | COMPLETE | `5694002`, `4f47eef`, documentation gate commit |
-| 5 - Providers | IMP-009, IMP-011, IMP-012, IMP-022 | NOT STARTED | - |
+| 5 - Providers | IMP-009, IMP-011, IMP-012, IMP-022 | COMPLETE | `eb1e172`, `b1293d5`, documentation gate commit |
 | 6 - Quality and scale | IMP-015, IMP-017 | NOT STARTED | - |
 | 7 - Release | IMP-019, IMP-020 and final Go gates | NOT STARTED | - |

@@ -61,8 +61,20 @@ model, endpoint, timeout, retries, and temperature for one project.
 
 Secrets are entered only in Application Settings. A saved secret is displayed
 as configured, never as its original value. Leave the text provider set to
-`mock` for deterministic local work without paid calls. `local_http` requires a
-local HTTP endpoint.
+`mock` for deterministic local work without paid calls. `local_http` accepts
+only a loopback endpoint. Choose `remote_http` only after reviewing the exact
+HTTPS hostname shown in Settings and checking the remote-data consent box.
+Changing that hostname invalidates the old consent. A legacy non-loopback
+`local_http` value is visible for migration but blocked until it is changed to
+`remote_http` with consent or replaced by a loopback URL.
+
+On Windows, saved provider secrets are protected for the current user with
+DPAPI. Legacy plaintext secret JSON is migrated in place without a plaintext
+backup. Non-Windows portable storage is unencrypted and requires explicit risk
+consent. Qualification checks never run automatically: real providers remain
+`NOT_CONFIGURED` or `NOT_TESTED` until current, explicitly authorized canary
+evidence exists. Treat `UNKNOWN` or `EXPIRED` pricing as having no trustworthy
+cost amount; review the catalog provenance before budgeting.
 
 FFmpeg and TTS fields configure the project **Audio** workflow. Their warnings
 do not block text drafting. Mock WAV generation and manual WAV import remain
@@ -112,6 +124,8 @@ backup first.
 
 See [Workflow UX Contract](WORKFLOW_UX_CONTRACT.md) for stage completion
 evidence, guided first run, adaptive refresh behavior, and accessibility notes.
+See [Provider Security, Qualification, and Costs](PROVIDER_SECURITY_AND_COSTS.md)
+for remote consent, secret recovery, qualification states, and price provenance.
 
 ## End a work session
 

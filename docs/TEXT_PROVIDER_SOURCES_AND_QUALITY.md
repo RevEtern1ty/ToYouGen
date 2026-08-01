@@ -5,11 +5,18 @@ enable audio, image, or video generation.
 
 ## Provider modes
 
-ToYouGen keeps three explicit text modes:
+ToYouGen keeps four explicit text modes:
 
 - `mock` is deterministic, offline, and used by normal tests.
-- `local_http` calls the configured local HTTP model endpoint.
-- `openai` calls only `https://api.openai.com/v1/responses`.
+- `local_http` calls only a loopback HTTP(S) model endpoint.
+- `remote_http` calls an operator-consented public HTTPS hostname.
+- `openai` calls only `https://api.openai.com/v1/responses` after consent for
+  `api.openai.com`.
+
+Remote requests ignore environment proxies and revalidate DNS addresses,
+redirects, and the final URL against the saved privacy scope. See
+[Provider Security, Qualification, and Costs](PROVIDER_SECURITY_AND_COSTS.md)
+for the complete boundary and legacy migration procedure.
 
 The OpenAI implementation uses the Responses API with separate system and user
 messages and a strict JSON Schema for outline, scene-plan, and scene-script
@@ -28,6 +35,7 @@ script:
   generation:
     provider: openai
     endpoint: https://api.openai.com/v1/responses
+    remote_consent_host: api.openai.com
     model: gpt-5.6-sol
     timeout_sec: 60
     temperature: 0.2
@@ -36,9 +44,11 @@ pipeline:
 ```
 
 Provide the key through `OPENAI_API_KEY` or the redacted **Text API key** field
-in Application Settings. The key is never added to provider metadata, persisted
-raw responses, job payloads, or API responses. The endpoint is fixed for this
-provider so a key cannot be sent to an arbitrary host.
+in Application Settings. Saved values are read through the platform secret
+store; on Windows they are protected by current-user DPAPI. The key is never
+added to provider metadata, persisted raw responses, job payloads, or API
+responses. The endpoint is fixed for this provider so a key cannot be sent to
+an arbitrary host.
 
 Each request persists:
 
@@ -47,11 +57,14 @@ Each request persists:
 - response ID and `x-request-id` when returned;
 - elapsed time and bounded attempt count;
 - input, cached-input, output, and total token counts;
-- an estimated USD cost when the model exists in the local price table.
+- a structured USD estimate and source provenance when the model and units have
+  current entries in the versioned price catalog.
 
-The estimate is diagnostic, not billing data. The table is based on the
-official [model and pricing pages](https://developers.openai.com/api/docs/models)
-as checked on 2026-07-31. Confirm current pricing before budgeting.
+The estimate is diagnostic, not billing data. Catalog version `2026-08-01.1`
+records effective, verified, and expiry dates from the official [OpenAI model
+comparison](https://developers.openai.com/api/docs/models/compare). Unknown or
+expired pricing returns no amount and requires acknowledgement. Confirm current
+provider pricing before budgeting.
 
 HTTP 408, 409, 429, and selected 5xx responses use bounded retries. `Retry-After`
 is honored; otherwise exponential backoff with jitter is used. Authentication,

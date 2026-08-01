@@ -6,29 +6,26 @@ Audited starting revision: `0a17345152a993a4042013fe0c637e9f62ce961a`
 
 ## Current Phase
 
-Phase 4 - UX truth is complete. The implementation commits are:
+Phase 5 - Providers is complete. The implementation commits are:
 
-1. `5694002` - schema-versioned backend workflow state derived from persisted
-   artifacts, approvals, staleness, jobs, validation, readiness, and exports.
-2. `4f47eef` - truthful seven-stage progressive navigation, adaptive polling,
-   guided first run, responsive controls, keyboard focus, and accessible status.
+1. `eb1e172` - explicit local/remote endpoint privacy, platform secret storage,
+   qualification lifecycle and fault contracts, versioned pricing provenance,
+   provider response hardening, and truthful Settings UI.
+2. `b1293d5` - safe read-only detection and explicit migration guidance for
+   legacy non-loopback endpoints stored as `local_http`.
 
-The next required work is Phase 5 - Providers:
+The next required work is Phase 6 - Quality and scale:
 
-1. IMP-009: split local and remote HTTP provider semantics, enforce loopback for
-   local endpoints, and require persisted informed consent for remote endpoints.
-2. IMP-011: add a provider qualification lifecycle and deterministic fault
-   matrix. Keep live canaries disabled without explicit authorization,
-   credentials, and a cost cap.
-3. IMP-012: introduce a platform `SecretStore`, migrate legacy plaintext
-   values safely, and keep secrets out of frontend and support artifacts.
-4. IMP-022: move price estimates into a versioned provenance catalog with
-   effective and last-verified dates plus honest unknown/expired states.
+1. IMP-015: establish repeatable API performance baselines, identify the
+   `/api/projects` p95 bottleneck, implement bounded improvements, and verify
+   scale behavior without weakening response truth.
+2. IMP-017: improve first-video visual event quality so primary assets do not
+   remain static for roughly 20-33 seconds, while preserving deterministic
+   timing, approvals, provenance, and render validation.
 
-Do not start Phase 6 until local/remote endpoint confusion, redirects, consent,
-secret migration and leak scans, fake qualification faults, price expiry, and
-the complete offline suite pass. Do not send a live or paid provider request
-without explicit user authorization.
+Do not start Phase 7 until the performance benchmark and visual-event quality
+gates have reproducible evidence and the complete offline suite passes. Do not
+send a live or paid provider request without explicit user authorization.
 
 ## Baseline Evidence
 
@@ -128,6 +125,42 @@ without explicit user authorization.
 - State, navigation, first-run, polling, responsive, and accessibility behavior
   are documented in `docs/WORKFLOW_UX_CONTRACT.md`.
 
+## Phase 5 Evidence
+
+- Implementation commits: `eb1e172` and `b1293d5`.
+- `local_http` is loopback-only. `remote_http` is public HTTPS with explicit
+  canonical-host consent. Runtime DNS results, redirects, and final URLs are
+  scope-checked, and environment proxies are disabled.
+- Legacy non-loopback `local_http` settings are readable only for migration;
+  generation, Doctor readiness, and qualification stay blocked until the
+  operator explicitly selects `remote_http` and records consent.
+- Provider secrets use a `SecretStore` port. Windows stores current-user DPAPI
+  ciphertext and atomically migrates plaintext JSON without a plaintext backup;
+  UI/API surfaces expose metadata only. The warned non-Windows plaintext
+  fallback requires explicit consent and requests mode `0600`.
+- Qualification persists configuration-bound lifecycle evidence and never runs
+  live automatically. The deterministic matrix covers 401, 403, 404, 429,
+  selected 5xx, timeout, truncation, invalid schema, wrong content type, and
+  cancellation. A live runner would require the exact phrase
+  `AUTHORIZE LIVE PROVIDER TEST`, credentials, and a cost cap at most USD 10.
+- Pricing catalog `2026-08-01.1` records dates and official source provenance
+  for OpenAI and ElevenLabs entries. `UNKNOWN` and `EXPIRED` estimates expose
+  no amount and require acknowledgement.
+- Targeted endpoint, provider, secret, qualification, pricing, browser, and
+  migration suites pass; the final documentation/ASCII/frontend contract suite
+  passes with `8 passed`.
+- Full offline suite with a workspace-local pytest base directory:
+  `687 passed, 3 skipped` in 46.75 seconds. The first attempt using pytest's
+  default system temp directory was blocked by sandbox permissions before test
+  setup; the identical suite passed with explicit `--basetemp`.
+- Official price provenance was verified on 2026-08-01 against the OpenAI model
+  comparison and ElevenLabs developer API pricing pages.
+- No live or paid provider request was sent. No real-provider qualification is
+  claimed; configured real providers remain honestly unqualified without
+  explicit canary evidence.
+- Security, migration, qualification, pricing, and limitations are documented
+  in `docs/PROVIDER_SECURITY_AND_COSTS.md`.
+
 Full commands, environment data, storage measurements, and browser measurements are in `docs/QUALITY_BUILD_BASELINE.md`. The issue contract is in `docs/QUALITY_BUILD_ISSUE_MATRIX.md`.
 
 ## Repository State Contract
@@ -143,10 +176,10 @@ Full commands, environment data, storage measurements, and browser measurements 
 
 ## Continuation Prompt
 
-Continue autonomously from Phase 5 using the imported audit and issue matrix.
-Start with the provider configuration and persistence boundaries, then define
-explicit local/remote endpoint types and the `SecretStore` port before changing
-the UI. Add deterministic qualification fault fixtures and the versioned price
-catalog without making live calls. Migrate plaintext secrets with leak scans,
-preserve redaction in backups/support/logs, and run the complete offline suite
-before Phase 6.
+Continue autonomously from Phase 6 using the imported audit and issue matrix.
+Start by making the `/api/projects` benchmark repeatable and decomposing its p95
+cost before optimizing. Preserve backend workflow truth and add scale fixtures
+that prove the improvement. Then audit first-video shot/event timing, define a
+deterministic visual-event quality contract, and improve motion or asset cadence
+without fabricating media-provider evidence. Run the complete offline suite and
+record exact benchmark and render-quality evidence before Phase 7.

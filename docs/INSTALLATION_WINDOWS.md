@@ -43,8 +43,16 @@ Warnings for FFmpeg or TTS are expected until those production stages are
 configured.
 
 Application settings are stored in ignored local runtime files under
-`data\.toyougen`. Provider secrets are stored separately and are never returned
-to the browser after saving.
+`data\.toyougen`. Provider secrets are stored separately, protected with
+Windows DPAPI for the current user, and never returned to the browser after
+saving. A legacy plaintext secret JSON is replaced atomically by the protected
+schema on first access; no plaintext backup is created. Copying the ciphertext
+to another Windows account does not make the secret portable. If the Windows
+account changes, delete and re-enter the provider key from Application Settings.
+
+Remote text providers require HTTPS plus explicit consent for the exact
+hostname displayed in Settings. A legacy remote URL labeled `local_http` is
+blocked until it is explicitly migrated to `remote_http` with consent.
 
 ## Start and stop commands
 
@@ -84,3 +92,5 @@ configuration, FFmpeg, TTS, the configured port, and the project registry. It
 prints actions for every warning or blocked check without exposing secrets.
 
 See [Troubleshooting](TROUBLESHOOTING.md) when a check does not pass.
+See [Provider Security, Qualification, and Costs](PROVIDER_SECURITY_AND_COSTS.md)
+for the endpoint, DPAPI, qualification, and price-estimate contracts.

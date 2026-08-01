@@ -54,7 +54,10 @@ This project is developed with **three clear purposes**:
 
 - The canonical browser/application production graph is implemented and stable
 - Mock execution mode is fully supported
-- Production text generation supports local HTTP and OpenAI Responses providers
+- Production text generation separates loopback local HTTP, consent-bound
+  remote HTTPS, and OpenAI Responses providers
+- Windows DPAPI secret protection, explicit provider qualification state, and
+  versioned price provenance
 - Legacy mock media and Tk surfaces are deprecated with an explicit migration window
 
 ---
@@ -657,6 +660,9 @@ Mock mode is intended for local development and testing.
 Provider setup, local evidence, and the deterministic quality policy are
 documented in
 [Text provider, sources, and content quality](docs/TEXT_PROVIDER_SOURCES_AND_QUALITY.md).
+Endpoint privacy, protected secrets, qualification, and estimate provenance are
+documented in
+[Provider Security, Qualification, and Costs](docs/PROVIDER_SECURITY_AND_COSTS.md).
 
 Testing in ToYouGen focuses on **core domain logic, CLI behavior, and local
 provider contracts**. It never calls a production external API.

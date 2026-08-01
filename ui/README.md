@@ -55,3 +55,6 @@ See [Canonical Production Pipeline](../docs/CANONICAL_PRODUCTION_PIPELINE.md)
 for command contracts, migration, dependency rules, and dynamic-use evidence.
 See [Workflow UX Contract](../docs/WORKFLOW_UX_CONTRACT.md) for workflow state,
 first-run, adaptive polling, responsive, and accessibility behavior.
+See [Provider Security, Qualification, and Costs](../docs/PROVIDER_SECURITY_AND_COSTS.md)
+for local/remote endpoint consent, secret metadata, qualification state, and
+pricing provenance shown by Settings.

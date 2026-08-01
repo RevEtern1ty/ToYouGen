@@ -104,9 +104,30 @@ work or cancel a queued job. Do not repeatedly resubmit the same task ID.
 ## A provider request fails
 
 Check project provider, model, endpoint, timeout, and retry settings. `mock`
-requires no endpoint or key. `local_http` requires a loopback HTTP endpoint.
-Transient network failures are retried; validation and authorization failures
-require a configuration change.
+requires no endpoint or key. `local_http` requires a loopback HTTP(S) endpoint.
+`remote_http` requires a public HTTPS endpoint and explicit consent for the
+canonical hostname displayed in Settings. Provider requests ignore environment
+proxies and reject a redirect, final URL, or DNS result that leaves the saved
+scope. Transient network failures are retried; validation and authorization
+failures require a configuration change.
+
+If Settings reports a blocked legacy remote endpoint, the stored provider is
+still `local_http` but its URL is not loopback. Choose `remote_http`, verify the
+displayed hostname, check consent, and save. If the service is actually local,
+replace the URL with `localhost`, `127.0.0.1`, or `::1` instead. The application
+never infers consent or silently reclassifies the old setting.
+
+`NOT_CONFIGURED` means a required endpoint, consent, or secret is missing.
+`NOT_TESTED`, `STALE`, or `EXPIRED` means there is no current qualification
+evidence for this exact configuration. Live qualification never runs
+automatically. An `UNKNOWN` or `EXPIRED` price has no usable amount; refresh the
+versioned catalog from its official source before relying on an estimate.
+
+If a Windows secret cannot be decrypted, do not edit the ciphertext or paste a
+key into a project file. Delete the stored key in Application Settings while
+running as the intended Windows user, then enter it again. A non-Windows
+portable fallback is plaintext, requires explicit consent, and should be used
+only on a trusted single-user system.
 
 ## A visual import is rejected
 
