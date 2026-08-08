@@ -61,6 +61,22 @@ class _Workspace:
                     "visual_summary": f"Documentary visual for {scene_id}",
                     "mood": "grounded",
                     "image_count": 1,
+                    "duration_sec_estimate": 20,
+                    "beats": [
+                        {
+                            "beat_id": f"beat_{scene_id}",
+                            "function": "evidence",
+                            "summary": f"Develop the evidence for {scene_id}.",
+                            "script_range": f"{scene_id}:0%-100%",
+                            "visual_intent": "PROVE",
+                            "expected_duration_sec": 20,
+                            "evidence_requirement": "Use approved evidence.",
+                            "source_ids": [],
+                            "re_hook": None,
+                            "payoff": None,
+                            "schema_version": 1,
+                        }
+                    ],
                 },
             )
             for scene_id in self._texts
@@ -78,7 +94,12 @@ class _Workspace:
             final_script=SimpleNamespace(
                 summary=SimpleNamespace(approved_revision_id=FINAL_REVISION)
             ),
-            scenes=SimpleNamespace(scenes=scenes),
+            scenes=SimpleNamespace(
+                scenes=scenes,
+                scene_plan_summary=SimpleNamespace(
+                    approved_revision_id="rev_scene_plan_visual"
+                ),
+            ),
             scene_scripts=scripts,
         )
 
@@ -150,6 +171,19 @@ def test_prompt_generation_preview_and_revision_history(
     ]
     assert len(scene["prompt_selection"]["revisions"]) == 2
     assert scene["active_prompt"]["camera"] == "Low-angle tracking shot"
+
+
+def test_visual_workspace_exposes_revision_bound_event_plan(
+    visual_service: VisualWorkflowService,
+) -> None:
+    plan = visual_service.get_workspace("visual_demo")["visual_event_plan"]
+
+    assert plan["available"] is True
+    assert plan["final_script_revision_id"] == FINAL_REVISION
+    assert plan["scene_plan_revision_id"] == "rev_scene_plan_visual"
+    assert plan["metrics"]["planned_beat_coverage_rate"] == 1.0
+    assert 5 <= plan["metrics"]["average_visual_event_cadence_sec"] <= 10
+    assert plan["human_review_required"] is True
 
 
 def test_manual_image_validation_duplicate_and_safety(

@@ -1236,6 +1236,20 @@ def test_complete_browser_backend_first_video_workflow(
     )
     assert status == 200, unapproved_saved
 
+    status, visual_workspace = _http_json(
+        base_url,
+        "GET",
+        f"/api/topics/{TOPIC_ID}/visuals",
+    )
+    assert status == 200
+    event_plan = visual_workspace["visual_event_plan"]
+    assert event_plan["available"] is True
+    assert 5 <= event_plan["metrics"][
+        "average_visual_event_cadence_sec"
+    ] <= 10
+    assert event_plan["metrics"]["planned_beat_coverage_rate"] == 1.0
+    assert event_plan["human_review_required"] is True
+
     status, visual_prompts = _http_json(
         base_url,
         "POST",

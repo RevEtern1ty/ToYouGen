@@ -27,11 +27,15 @@ from core.domain.visuals import (
     VisualValidationReport,
 )
 from core.infrastructure.storage.paths import ensure_within_root
+from core.production.content.editorial_rubric import strip_source_anchors
+from core.production.visuals.visual_event_planner import (
+    plan_visual_events,
+    unavailable_visual_event_plan,
+)
 from core.production.visuals.providers import (
     VisualProvider,
     create_visual_provider,
 )
-from core.production.content.editorial_rubric import strip_source_anchors
 from core.production.visuals.visual_processor import (
     VISUAL_VALIDATOR_VERSION,
     VisualInspection,
@@ -128,6 +132,7 @@ class VisualWorkflowService:
             "scenes": scenes,
             "coverage": self._coverage(scenes),
             "consistency": consistency,
+            "visual_event_plan": self._visual_event_plan(context),
             "manifest": stored["manifest"],
             "thumbnail": self._thumbnail_workspace(topic, stored),
             "updated_at": stored.get("updated_at"),
@@ -821,6 +826,29 @@ class VisualWorkflowService:
             "missing": missing,
         }
 
+    @staticmethod
+    def _visual_event_plan(context: dict[str, Any]) -> dict[str, Any]:
+        final_id = context.get("final_id")
+        scene_plan_id = context.get("scene_plan_id")
+        if not isinstance(final_id, str):
+            return unavailable_visual_event_plan(
+                "Approve the final script before visual event planning."
+            )
+        if not isinstance(scene_plan_id, str):
+            return unavailable_visual_event_plan(
+                "Approve a beat-level scene plan before visual event planning."
+            )
+        try:
+            plan = plan_visual_events(
+                topic=context["topic"],
+                final_script_revision_id=final_id,
+                scene_plan_revision_id=scene_plan_id,
+                scenes=context["scenes"],
+            )
+        except ValidationError as exc:
+            return unavailable_visual_event_plan(str(exc))
+        return {"available": True, **plan.to_dict()}
+
     def _consistency_checks(
         self,
         scenes: list[dict[str, Any]],
@@ -1034,6 +1062,12 @@ class VisualWorkflowService:
     ) -> dict[str, Any]:
         workspace = self.workspace.get_workspace(topic)
         final_id = workspace.final_script.summary.approved_revision_id
+        scene_plan_summary = getattr(workspace.scenes, "scene_plan_summary", None)
+        scene_plan_id = getattr(
+            scene_plan_summary,
+            "approved_revision_id",
+            None,
+        )
         if require_approved and final_id is None:
             raise ValidationError(
                 "approved final script is required before visual production"
@@ -1072,12 +1106,17 @@ class VisualWorkflowService:
                     "visual_summary": value.get("visual_summary") or "",
                     "mood": value.get("mood") or "",
                     "image_count": value.get("image_count") or 1,
+                    "duration_sec_estimate": value.get(
+                        "duration_sec_estimate"
+                    ),
+                    "beats": value.get("beats") or [],
                 }
             )
         config = load_generation_config(resolve_topic_path(self.data_dir, topic))
         return {
             "topic": topic,
             "final_id": final_id,
+            "scene_plan_id": scene_plan_id,
             "style": config.script.style,
             "scenes": scenes,
         }

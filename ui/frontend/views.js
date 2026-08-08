@@ -1209,6 +1209,7 @@ export function renderVisuals(visuals, promptPreviews = {}) {
             </div>`).join("")}
         </div>
       </div>
+      ${visualEventPlanSection(visuals.visual_event_plan || {})}
       <div class="settings-section">
         <h2>Scene visual browser</h2>
         <div class="visual-scene-list">
@@ -1230,6 +1231,60 @@ export function renderVisuals(visuals, promptPreviews = {}) {
           </div>
         </div>` : ""}
     </section>`;
+}
+
+function visualEventPlanSection(plan) {
+  if (!plan.available) {
+    return `
+      <div class="settings-section">
+        <div class="panel-heading"><h2>Beat-level visual event plan</h2>${badge("UNAVAILABLE")}</div>
+        <div class="warning-banner">${escapeHtml(plan.reason || "Approve a beat-level scene plan first.")}</div>
+      </div>`;
+  }
+  const metrics = plan.metrics || {};
+  const events = plan.events || [];
+  const visibleEvents = events.slice(0, 80);
+  const measured = (value) => value == null ? "not measured" : value;
+  return `
+    <div class="settings-section">
+      <div class="panel-heading">
+        <h2>Beat-level visual event plan</h2>${badge(plan.automated_summary || "REVIEW_REQUIRED")}
+      </div>
+      <div class="info-banner">
+        Cadence and diversity are structural indicators only. They do not certify artistic quality; a human editor must review every event and composed frame.
+      </div>
+      <div class="metrics">
+        ${metric("Events", metrics.event_count || 0)}
+        ${metric("Average cadence", `${measured(metrics.average_visual_event_cadence_sec)} s`)}
+        ${metric("Maximum static hold", `${measured(metrics.maximum_static_duration_sec)} s`)}
+        ${metric("Beat coverage", metrics.planned_beat_coverage_rate)}
+        ${metric("Asset coverage", metrics.asset_beat_coverage_rate)}
+        ${metric("Diversity score", metrics.diversity_score)}
+        ${metric("Perceptual duplicates", measured(metrics.perceptual_duplicate_rate))}
+        ${metric("Subtitle conflicts", measured(metrics.subtitle_safe_area_conflict_rate))}
+        ${metric("Crop compatibility", measured(metrics.crop_compatibility_rate))}
+      </div>
+      ${(plan.blockers || []).length ? `<div class="error-banner">${plan.blockers.map(escapeHtml).join("<br>")}</div>` : ""}
+      ${(plan.warnings || []).length ? `<div class="warning-banner">${plan.warnings.map(escapeHtml).join("<br>")}</div>` : ""}
+      <details>
+        <summary>Transparent diversity components and formula</summary>
+        <code class="mono">${escapeHtml(JSON.stringify(metrics.diversity_components || {}))}</code>
+        <p class="muted">${escapeHtml(metrics.diversity_formula || "No formula recorded.")}</p>
+      </details>
+      <div class="check-list">
+        ${visibleEvents.map((event) => `
+          <div class="check-item">
+            <div class="status-row">
+              <strong>${escapeHtml(event.event_id)}</strong>
+              ${badge(event.intent)}${badge(event.visual_type)}
+            </div>
+            <span>${escapeHtml(event.start_sec)}-${escapeHtml(event.end_sec)} s / ${escapeHtml(event.beat_id)}</span>
+            <span>${escapeHtml(event.description)}</span>
+            <span class="muted">${escapeHtml(event.event_purpose)} Asset, subtitle-safe area, and crop compatibility remain subject to review.</span>
+          </div>`).join("")}
+      </div>
+      ${events.length > visibleEvents.length ? `<div class="info-banner">Showing the first ${visibleEvents.length} of ${events.length} planned events.</div>` : ""}
+    </div>`;
 }
 
 function visualSceneCard(topic, scene, preview) {
