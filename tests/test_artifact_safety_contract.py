@@ -357,7 +357,7 @@ def test_revision_store_applies_root_containment_to_nested_paths(
         raise ValidationError(f"Refusing path outside allowed root: {path}")
 
     monkeypatch.setattr(
-        "core.infrastructure.storage.revision_store.ensure_within_root",
+        "core.infrastructure.storage.artifact_paths.ensure_within_root",
         reject_nested_path,
     )
 

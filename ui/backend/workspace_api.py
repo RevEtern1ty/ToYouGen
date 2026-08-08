@@ -35,6 +35,7 @@ from core.application.operator import (
     OperatorLogService,
     RecoveryService,
 )
+from core.application.pagination import paginate_records
 from core.application.production import ProductionCommandService
 from core.application.workspace.artifact_editor import artifact_ref_from_api
 from core.application.workspace.dtos import (
@@ -1790,10 +1791,20 @@ class WorkspaceApi:
                 body_loader(),
             ), 200
         if action == "prompt_revisions":
-            return self.prompts.list_history(
+            history = self.prompts.list_history(
                 topic_id,
                 params["stage"],
-            ), 200
+            )
+            page = _query_page(
+                history["revisions"],
+                id_field="prompt_revision_id",
+                query=query,
+            )
+            return {
+                **history,
+                "revisions": page["items"],
+                "pagination": page["pagination"],
+            }, 200
         if action == "prompt_compare":
             return self.prompts.compare(
                 topic_id,
@@ -1847,13 +1858,18 @@ class WorkspaceApi:
             )
             return result.to_dict(), 200
         if action == "outline_revisions":
+            revisions = [
+                revision.to_dict()
+                for revision in self.outlines.list_outline_revisions(topic_id)
+            ]
+            page = _query_page(
+                revisions,
+                id_field="revision_id",
+                query=query,
+            )
             return {
-                "revisions": [
-                    revision.to_dict()
-                    for revision in self.outlines.list_outline_revisions(
-                        topic_id
-                    )
-                ]
+                "revisions": page["items"],
+                "pagination": page["pagination"],
             }, 200
         if action == "outline_restore":
             data = body_loader()
@@ -2058,15 +2074,22 @@ class WorkspaceApi:
                 params["artifact_id"],
             )
             if action == "artifact_revisions":
+                revisions = [
+                    revision.to_dict()
+                    for revision in self.workspace.editor.list_revisions(
+                        topic_id,
+                        artifact_ref,
+                    )
+                ]
+                page = _query_page(
+                    revisions,
+                    id_field="revision_id",
+                    query=query,
+                )
                 return {
                     "artifact_ref": artifact_ref.to_dict(),
-                    "revisions": [
-                        revision.to_dict()
-                        for revision in self.workspace.editor.list_revisions(
-                            topic_id,
-                            artifact_ref,
-                        )
-                    ],
+                    "revisions": page["items"],
+                    "pagination": page["pagination"],
                 }, 200
             if action == "artifact_revision":
                 revision = (
@@ -2115,7 +2138,17 @@ class WorkspaceApi:
             )
             return result.to_dict(), 200
         if action == "assets":
-            return self.assets.list_assets(topic_id), 200
+            listing = self.assets.list_assets(topic_id)
+            page = _query_page(
+                listing["assets"],
+                id_field="asset_id",
+                query=query,
+            )
+            return {
+                **listing,
+                "assets": page["items"],
+                "pagination": page["pagination"],
+            }, 200
         if action == "asset_import":
             _reject_unknown_query_fields(
                 query,
@@ -2613,6 +2646,27 @@ def _optional_bounded_query_integer(
             f"{field} must be between {minimum} and {maximum}"
         )
     return value
+
+
+def _query_page(
+    records: list[dict[str, Any]],
+    *,
+    id_field: str,
+    query: Mapping[str, list[str]],
+) -> dict[str, Any]:
+    _reject_unknown_query_fields(query, {"limit", "cursor"})
+    limit = _optional_bounded_query_integer(
+        query,
+        "limit",
+        minimum=1,
+        maximum=100,
+    )
+    return paginate_records(
+        records,
+        id_field=id_field,
+        limit=limit or 100,
+        cursor=_optional_query_value(query, "cursor"),
+    )
 
 
 def _visual_license_from_query(

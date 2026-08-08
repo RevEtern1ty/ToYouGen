@@ -22,18 +22,48 @@ _ARTIFACT_DIR_NAMES = {
 
 
 def artifact_root(output_dir: Path, topic: str, artifact_ref: ArtifactRef) -> Path:
+    root = _artifact_root_unchecked(output_dir, topic, artifact_ref)
+    return ensure_within_root(root, Path(output_dir))
+
+
+def artifact_child_path(
+    output_dir: Path,
+    topic: str,
+    artifact_ref: ArtifactRef,
+    *parts: str,
+) -> Path:
+    root = _artifact_root_unchecked(output_dir, topic, artifact_ref)
+    for part in parts:
+        if (
+            not isinstance(part, str)
+            or not part
+            or Path(part).is_absolute()
+            or len(Path(part).parts) != 1
+            or part in {".", ".."}
+        ):
+            raise ValueError("artifact child path components must be safe names")
+        root /= part
+    return ensure_within_root(root, Path(output_dir))
+
+
+def _artifact_root_unchecked(
+    output_dir: Path,
+    topic: str,
+    artifact_ref: ArtifactRef,
+) -> Path:
     topic_id = validate_topic_id(topic)
     ref = _coerce_artifact_ref(artifact_ref)
-    topic_root = ensure_within_root(output_dir / topic_id, output_dir)
-    text_factory_root = ensure_within_root(
-        topic_root / TEXT_FACTORY_DIR_NAME,
-        topic_root,
+    root = (
+        Path(output_dir)
+        / topic_id
+        / TEXT_FACTORY_DIR_NAME
+        / ARTIFACTS_DIR_NAME
+        / _ARTIFACT_DIR_NAMES[ref.kind]
     )
-    root = text_factory_root / ARTIFACTS_DIR_NAME / _ARTIFACT_DIR_NAMES[ref.kind]
     if ref.item_id is not None:
         validate_storage_id(ref.item_id, "artifact item_id")
         root = root / ref.item_id
-    return ensure_within_root(root, text_factory_root)
+    return root
 
 
 def artifact_collection_root(
@@ -43,14 +73,13 @@ def artifact_collection_root(
 ) -> Path:
     topic_id = validate_topic_id(topic)
     kind = ArtifactKind(artifact_kind)
-    topic_root = ensure_within_root(output_dir / topic_id, output_dir)
-    text_factory_root = ensure_within_root(
-        topic_root / TEXT_FACTORY_DIR_NAME,
-        topic_root,
-    )
     return ensure_within_root(
-        text_factory_root / ARTIFACTS_DIR_NAME / _ARTIFACT_DIR_NAMES[kind],
-        text_factory_root,
+        Path(output_dir)
+        / topic_id
+        / TEXT_FACTORY_DIR_NAME
+        / ARTIFACTS_DIR_NAME
+        / _ARTIFACT_DIR_NAMES[kind],
+        Path(output_dir),
     )
 
 

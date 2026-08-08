@@ -110,6 +110,30 @@ def test_revision_listing_uses_timestamp_order_not_timestamp_text(tmp_path):
     assert resolved.target_id == later.revision_id
 
 
+def test_revision_listing_cache_invalidates_for_new_revision_id(tmp_path):
+    output_dir = tmp_path / "output"
+    store = RevisionStore(output_dir)
+    ref = ArtifactRef(ArtifactKind.OUTLINE)
+    ArtifactRevisionService(
+        store,
+        id_factory=lambda: "rev_first",
+    ).create_revision("demo", ref, {"title": "First"})
+    assert [item.revision_id for item in store.list_revisions("demo", ref)] == [
+        "rev_first"
+    ]
+
+    external_store = RevisionStore(output_dir)
+    ArtifactRevisionService(
+        external_store,
+        id_factory=lambda: "rev_second",
+    ).create_revision("demo", ref, {"title": "Second"})
+
+    assert [item.revision_id for item in store.list_revisions("demo", ref)] == [
+        "rev_first",
+        "rev_second",
+    ]
+
+
 @pytest.mark.parametrize("topic", ["../demo", "demo/topic", ""])
 def test_revision_store_rejects_unsafe_topic_ids(tmp_path, topic):
     store = RevisionStore(tmp_path / "output")

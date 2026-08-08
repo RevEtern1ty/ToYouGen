@@ -9,7 +9,7 @@ from core.domain.artifacts.errors import ArtifactIntegrityError
 from core.domain.artifacts.revision import ArtifactRef, ArtifactRevision
 from core.infrastructure.storage import artifact_paths
 from core.infrastructure.storage.atomic import atomic_write_json
-from core.infrastructure.storage.paths import OUTPUT_DIR, ensure_within_root
+from core.infrastructure.storage.paths import OUTPUT_DIR
 from core.infrastructure.storage.path_policy import make_parents, native_path
 from core.production.content.text_generation.io import read_json
 from exceptions.validation import ValidationError
@@ -21,6 +21,10 @@ REVISION_FILE_NAME = "revision.json"
 class RevisionStore:
     def __init__(self, output_dir: Path | None = None) -> None:
         self.output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
+        self._revision_list_cache: dict[
+            Path,
+            tuple[tuple[str, ...], tuple[ArtifactRevision, ...]],
+        ] = {}
 
     def save_revision(self, topic: str, revision: ArtifactRevision) -> Path:
         artifact_paths.validate_storage_id(revision.revision_id, "revision_id")
@@ -37,7 +41,7 @@ class RevisionStore:
 
         path = revision_dir / REVISION_FILE_NAME
         try:
-            return atomic_write_json(path, revision.to_dict())
+            written = atomic_write_json(path, revision.to_dict())
         except Exception:
             if path.exists():
                 path.unlink()
@@ -46,6 +50,8 @@ class RevisionStore:
             except OSError:
                 pass
             raise
+        self._revision_list_cache.pop(revisions_root, None)
+        return written
 
     def load_revision(
         self,
@@ -91,14 +97,18 @@ class RevisionStore:
         if not root.is_dir():
             raise ValidationError(f"Revision root is not a directory: {root}")
 
+        revision_ids = _revision_directory_ids(root)
+        cached = self._revision_list_cache.get(root)
+        if cached is not None and cached[0] == revision_ids:
+            return list(cached[1])
+
         revisions: list[ArtifactRevision] = []
-        for revision_dir in sorted(root.iterdir()):
-            if not revision_dir.is_dir() or revision_dir.name.startswith("."):
-                continue
+        for revision_id in revision_ids:
             artifact_paths.validate_storage_id(
-                revision_dir.name,
+                revision_id,
                 "revision_id",
             )
+            revision_dir = root / revision_id
             path = revision_dir / REVISION_FILE_NAME
             if not path.is_file():
                 raise ArtifactIntegrityError(
@@ -109,14 +119,18 @@ class RevisionStore:
                 self._load_revision_path(
                     topic,
                     artifact_ref,
-                    revision_dir.name,
+                    revision_id,
                     path,
                 )
             )
-        return sorted(
-            revisions,
-            key=_revision_sort_key,
+        ordered = tuple(
+            sorted(
+                revisions,
+                key=_revision_sort_key,
+            )
         )
+        self._revision_list_cache[root] = (revision_ids, ordered)
+        return list(ordered)
 
     def has_revisions(
         self,
@@ -128,9 +142,12 @@ class RevisionStore:
             return False
         if not root.is_dir():
             raise ValidationError(f"Revision root is not a directory: {root}")
-        for revision_dir in sorted(root.iterdir()):
-            if not revision_dir.is_dir() or revision_dir.name.startswith("."):
-                continue
+        revision_ids = _revision_directory_ids(root)
+        cached = self._revision_list_cache.get(root)
+        if cached is not None and cached[0] == revision_ids:
+            return bool(cached[1])
+        for revision_id in revision_ids:
+            revision_dir = root / revision_id
             if not (revision_dir / REVISION_FILE_NAME).is_file():
                 raise ArtifactIntegrityError(
                     f"revision directory is missing {REVISION_FILE_NAME}: "
@@ -146,19 +163,22 @@ class RevisionStore:
         revision_id: str,
     ) -> Path:
         artifact_paths.validate_storage_id(revision_id, "revision_id")
-        path = (
-            self.revisions_root(topic, artifact_ref)
-            / revision_id
-            / REVISION_FILE_NAME
+        return artifact_paths.artifact_child_path(
+            self.output_dir,
+            topic,
+            artifact_ref,
+            "revisions",
+            revision_id,
+            REVISION_FILE_NAME,
         )
-        return ensure_within_root(path, self.output_dir)
 
     def revisions_root(self, topic: str, artifact_ref: ArtifactRef) -> Path:
-        root = (
-            artifact_paths.artifact_root(self.output_dir, topic, artifact_ref)
-            / "revisions"
+        return artifact_paths.artifact_child_path(
+            self.output_dir,
+            topic,
+            artifact_ref,
+            "revisions",
         )
-        return ensure_within_root(root, self.output_dir)
 
     @staticmethod
     def _validate_record_context(
@@ -178,3 +198,15 @@ def _revision_sort_key(revision: ArtifactRevision) -> tuple[datetime, str]:
         revision.created_at.replace("Z", "+00:00")
     )
     return created_at, revision.revision_id
+
+
+def _revision_directory_ids(root: Path) -> tuple[str, ...]:
+    with os.scandir(root) as entries:
+        return tuple(
+            sorted(
+                entry.name
+                for entry in entries
+                if not entry.name.startswith(".")
+                and entry.is_dir(follow_symlinks=False)
+            )
+        )
