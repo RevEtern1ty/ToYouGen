@@ -17,6 +17,7 @@ from core.application.projects import ProjectService
 from core.application.rendering import RenderWorkflowService
 from core.application.prompts import PromptWorkspaceService
 from core.application.sources import MAX_SOURCE_BYTES, SourceService
+from core.application.topic.validation import validate_topic_id
 from core.application.visuals import VisualWorkflowService
 from core.application.workspace import (
     ArtifactCompareService,
@@ -1110,14 +1111,42 @@ class WorkspaceApi:
             _reject_unknown_fields(data, set(), "backup rehearsal request")
             return self.backups.rehearse_restore(params["backup_id"]), 200
         if action == "projects":
+            _reject_unknown_query_fields(query, {"limit", "cursor"})
+            limit = _optional_bounded_query_integer(
+                query,
+                "limit",
+                minimum=1,
+                maximum=100,
+            )
+            cursor = _optional_query_value(query, "cursor")
+            if cursor is not None:
+                validate_topic_id(cursor)
             try:
                 projects = self.projects.list_projects()
                 registry_error = None
             except ValidationError as exc:
                 projects = []
                 registry_error = str(exc)
+            if registry_error is None:
+                page = self.projects.paginate_projects(
+                    projects,
+                    limit=limit,
+                    cursor=cursor,
+                )
+            else:
+                page = {
+                    "projects": [],
+                    "pagination": {
+                        "total": 0,
+                        "returned": 0,
+                        "limit": None,
+                        "cursor": None,
+                        "next_cursor": None,
+                        "has_more": False,
+                    },
+                }
             return {
-                "projects": projects,
+                **page,
                 "registry_error": registry_error,
             }, 200
         if action == "project_create":
@@ -2490,6 +2519,27 @@ def _optional_query_value(
             f"{field} must be provided at most once"
         )
     return values[0]
+
+
+def _optional_bounded_query_integer(
+    query: Mapping[str, list[str]],
+    field: str,
+    *,
+    minimum: int,
+    maximum: int,
+) -> int | None:
+    raw = _optional_query_value(query, field)
+    if raw is None:
+        return None
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise ValidationError(f"{field} must be an integer") from exc
+    if not minimum <= value <= maximum:
+        raise ValidationError(
+            f"{field} must be between {minimum} and {maximum}"
+        )
+    return value
 
 
 def _visual_license_from_query(

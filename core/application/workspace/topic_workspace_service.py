@@ -83,9 +83,14 @@ class TopicWorkspaceService:
             self.scene_editor,
         )
 
-    def get_workspace(self, topic_id: str) -> TopicWorkspaceDTO:
+    def get_workspace(
+        self,
+        topic_id: str,
+        *,
+        topic: TopicEntry | None = None,
+    ) -> TopicWorkspaceDTO:
         topic_id = validate_topic_id(topic_id)
-        topic = self.topic_loader(topic_id)
+        topic = topic or self.topic_loader(topic_id)
         topic_root = resolve_topic_path(self.data_dir, topic_id)
         output_root = resolve_topic_path(self.output_dir, topic_id)
         outline = self.outline_editor.get_outline(topic_id)

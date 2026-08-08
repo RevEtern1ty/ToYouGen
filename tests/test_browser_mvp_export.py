@@ -400,6 +400,54 @@ def test_browser_api_errors_are_structured(browser_runtime: dict) -> None:
     assert size_error["error"]["code"] == "PAYLOAD_TOO_LARGE"
 
 
+def test_project_api_exposes_optional_cursor_pagination(
+    browser_runtime: dict,
+) -> None:
+    base_url = browser_runtime["base_url"]
+    for topic_id in ("page_one", "page_two"):
+        status, _ = _http_json(
+            base_url,
+            "POST",
+            "/api/projects",
+            {
+                "topic_id": topic_id,
+                "title": topic_id.replace("_", " ").title(),
+                "context": "Local pagination fixture.",
+            },
+        )
+        assert status == 201
+
+    status, first = _http_json(
+        base_url,
+        "GET",
+        "/api/projects?limit=1",
+    )
+    assert status == 200
+    assert len(first["projects"]) == 1
+    assert first["pagination"]["total"] == 2
+    assert first["pagination"]["returned"] == 1
+    assert first["pagination"]["has_more"] is True
+    cursor = first["pagination"]["next_cursor"]
+
+    status, second = _http_json(
+        base_url,
+        "GET",
+        f"/api/projects?limit=1&cursor={cursor}",
+    )
+    assert status == 200
+    assert len(second["projects"]) == 1
+    assert second["pagination"]["has_more"] is False
+    assert second["projects"][0]["topic_id"] != first["projects"][0]["topic_id"]
+
+    status, invalid = _http_json(
+        base_url,
+        "GET",
+        "/api/projects?limit=101",
+    )
+    assert status == 400
+    assert invalid["error"]["code"] == "VALIDATION_ERROR"
+
+
 def test_browser_api_rejects_cross_origin_legacy_commands(
     browser_runtime: dict,
 ) -> None:

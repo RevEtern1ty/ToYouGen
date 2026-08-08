@@ -13,6 +13,11 @@ import yaml
 from core.application.config.generation_config_loader import (
     load_generation_config,
 )
+from core.application.projects.project_summary_cache import (
+    ProjectSummaryCache,
+    latest_modified,
+    scan_tree,
+)
 from core.domain.config.generation_config import GenerationConfig
 from core.domain.config.url_validation import (
     endpoint_hostname,
@@ -48,6 +53,8 @@ from exceptions.validation import ValidationError
 
 
 MISSING_CONTENT_SHA256 = "0" * 64
+MAX_PROJECT_PAGE_SIZE = 100
+_LAST_JOB_UNSET = object()
 
 
 class ProjectService:
@@ -72,11 +79,22 @@ class ProjectService:
         )
         self.workspace = workspace_service
         self.job_store = GenerationJobStore(self.output_dir)
+        self.summary_cache = ProjectSummaryCache(
+            self.output_dir / ".toyougen" / "project_summaries"
+        )
 
     def list_projects(self) -> list[dict[str, Any]]:
         registry = load_registry(self.topics_file)
+        last_jobs: dict[str, dict[str, Any]] = {}
+        if registry:
+            for job in self.job_store.list_jobs():
+                last_jobs.setdefault(job.topic_id, job.to_dict())
         projects = [
-            self._project_summary(topic_id, TopicEntry(**entry))
+            self._project_summary(
+                topic_id,
+                TopicEntry(**entry),
+                last_job=last_jobs.get(topic_id),
+            )
             for topic_id, entry in registry.items()
         ]
         return sorted(
@@ -87,6 +105,61 @@ class ProjectService:
             ),
             reverse=True,
         )
+
+    def list_projects_page(
+        self,
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> dict[str, Any]:
+        return self.paginate_projects(
+            self.list_projects(),
+            limit=limit,
+            cursor=cursor,
+        )
+
+    @staticmethod
+    def paginate_projects(
+        projects: list[dict[str, Any]],
+        *,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> dict[str, Any]:
+        if limit is not None and (
+            isinstance(limit, bool)
+            or not isinstance(limit, int)
+            or not 1 <= limit <= MAX_PROJECT_PAGE_SIZE
+        ):
+            raise ValidationError(
+                f"limit must be between 1 and {MAX_PROJECT_PAGE_SIZE}"
+            )
+        start = 0
+        if cursor is not None:
+            cursor = validate_topic_id(cursor)
+            positions = {
+                project["topic_id"]: index
+                for index, project in enumerate(projects)
+            }
+            if cursor not in positions:
+                raise ValidationError("project cursor is not in the current result")
+            start = positions[cursor] + 1
+        end = len(projects) if limit is None else min(start + limit, len(projects))
+        page = projects[start:end]
+        return {
+            "projects": page,
+            "pagination": {
+                "total": len(projects),
+                "returned": len(page),
+                "limit": limit,
+                "cursor": cursor,
+                "next_cursor": (
+                    page[-1]["topic_id"]
+                    if page and end < len(projects)
+                    else None
+                ),
+                "has_more": end < len(projects),
+            },
+        }
 
     def create_project(
         self,
@@ -558,20 +631,40 @@ class ProjectService:
         self,
         topic_id: str,
         entry: TopicEntry,
+        *,
+        last_job: dict[str, Any] | None | object = _LAST_JOB_UNSET,
     ) -> dict[str, Any]:
         data_root = resolve_topic_path(self.data_dir, topic_id)
         output_root = resolve_topic_path(self.output_dir, topic_id)
+        try:
+            data_snapshot = scan_tree(data_root)
+            output_snapshot = scan_tree(output_root)
+        except OSError as exc:
+            return _broken_project_summary(
+                topic_id,
+                entry,
+                error=str(exc),
+                last_job=(
+                    self._last_job(topic_id)
+                    if last_job is _LAST_JOB_UNSET
+                    else last_job
+                ),
+            )
         summary: dict[str, Any] = {
             "topic_id": topic_id,
             "title": entry.title,
             "status": entry.status,
             "created_at": entry.created_at,
-            "last_modified": _latest_modified(data_root, output_root),
+            "last_modified": latest_modified(data_snapshot, output_snapshot),
             "current_stage": "context",
             "draft_count": 0,
             "stale_count": 0,
             "validation_state": "NOT_GENERATED",
-            "last_job": self._last_job(topic_id),
+            "last_job": (
+                self._last_job(topic_id)
+                if last_job is _LAST_JOB_UNSET
+                else last_job
+            ),
             "error": None,
             "health": "HEALTHY",
             "missing_folder": False,
@@ -584,8 +677,21 @@ class ProjectService:
             return summary
         if self.workspace is None:
             return summary
+        if not _has_workspace_state(output_root):
+            return summary
+        cached = self.summary_cache.load(
+            topic_id,
+            project_created_at=entry.created_at,
+            tree_fingerprint=output_snapshot.fingerprint,
+        )
+        if cached is not None:
+            summary.update(cached)
+            return summary
         try:
-            workspace = self.workspace.get_workspace(topic_id).to_dict()
+            workspace = self.workspace.get_workspace(
+                topic_id,
+                topic=entry,
+            ).to_dict()
         except (OSError, UnicodeError, ValidationError) as exc:
             summary["error"] = str(exc)
             summary["health"] = "BROKEN"
@@ -611,6 +717,21 @@ class ProjectService:
             summary["health"] = "STALE"
         elif summary["draft_count"]:
             summary["health"] = "DRAFTS"
+        self.summary_cache.save(
+            topic_id,
+            project_created_at=entry.created_at,
+            tree_fingerprint=output_snapshot.fingerprint,
+            summary={
+                field: summary[field]
+                for field in (
+                    "current_stage",
+                    "draft_count",
+                    "stale_count",
+                    "validation_state",
+                    "health",
+                )
+            },
+        )
         return summary
 
     def _last_job(self, topic_id: str) -> dict[str, Any] | None:
@@ -657,24 +778,43 @@ def _content_quality_settings(config: Any) -> dict[str, Any]:
     return asdict(config)
 
 
-def _latest_modified(*roots: Path) -> str | None:
-    timestamps: list[float] = []
-    for root in roots:
-        if not root.exists():
-            continue
-        timestamps.append(root.stat().st_mtime)
-        for path in root.rglob("*"):
-            try:
-                timestamps.append(path.stat().st_mtime)
-            except OSError:
-                continue
-    if not timestamps:
-        return None
-    return (
-        datetime.fromtimestamp(max(timestamps), timezone.utc)
-        .isoformat()
-        .replace("+00:00", "Z")
+def _has_workspace_state(output_root: Path) -> bool:
+    candidates = (
+        output_root / "text_factory" / "artifacts",
+        output_root / "script.txt",
+        output_root / "outline.json",
+        output_root / "scenes.json",
+        output_root / "scene_scripts.json",
+        output_root / "text_generation" / "outline_selected.json",
+        output_root / "text_generation" / "scenes_selected.json",
+        output_root / "text_generation" / "scene_scripts_selected.json",
     )
+    return any(path.exists() for path in candidates)
+
+
+def _broken_project_summary(
+    topic_id: str,
+    entry: TopicEntry,
+    *,
+    error: str,
+    last_job: Any,
+) -> dict[str, Any]:
+    return {
+        "topic_id": topic_id,
+        "title": entry.title,
+        "status": entry.status,
+        "created_at": entry.created_at,
+        "last_modified": None,
+        "current_stage": "context",
+        "draft_count": 0,
+        "stale_count": 0,
+        "validation_state": "NOT_GENERATED",
+        "last_job": last_job,
+        "error": error,
+        "health": "BROKEN",
+        "missing_folder": False,
+        "archived": entry.status == "archived",
+    }
 
 
 def _modified_at(path: Path) -> str:
