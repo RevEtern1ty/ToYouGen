@@ -6,7 +6,7 @@ Audited starting revision: `0a17345152a993a4042013fe0c637e9f62ce961a`
 
 ## Current Phase
 
-Phase 6 - Quality and scale is complete. The implementation commits are:
+Phase 7 - Release qualification and delivery is complete. Phase 6 closed with:
 
 1. `1dc59ee` - bounded project summaries and repeatable 100-project profiling.
 2. `f128a80` - explicit story promise, payoff, and beat-level planning.
@@ -20,20 +20,25 @@ Phase 6 - Quality and scale is complete. The implementation commits are:
 8. `84776fa` - complete scale and resource regression fixtures.
 9. `5e16db6` - prompt reset regression aligned with the versioned story default.
 
-The next required work is Phase 7 - Release qualification and delivery:
+Phase 7 implementation and gate commits are:
 
-1. IMP-019: select and document exactly one honest Windows delivery model,
-   align package naming and preflight with that model, and qualify it from a
-   clean isolated root.
-2. IMP-020: translate permanent tracked technical content to English and add a
-   Unicode-script CI policy with explicit reasons for localized audit reports
-   and fixtures.
-3. Complete provenance, clean-machine, support, rollback, and final release
-   gates for version `1.0.0-rc.1` without publishing, tagging, or paid calls.
+1. `d353a8d` and `a159fc1` - one explicit Windows source-bootstrap model,
+   matching package name, preflight, checksum, and delivery contract.
+2. `df8545a`, `2e722ce`, and `21872b2` - permanent English documentation,
+   reasoned Unicode policy, and release-manifest fallback.
+3. `ef0d9f4`, `3c808cb`, and `8834dfe` - long-path qualification, package and
+   clean-root verifiers, and the ten-job Windows CI matrix.
+4. `3614d29` - explicit external FFmpeg/ffprobe pair for strict qualification.
+5. `997a90a` - resolver isolation fix found by the extracted-package suite.
+6. `ad97050` - Windows short-path-safe PID state cleanup found by browser QA.
 
-Do not create a final report until release qualification and the complete
-offline suite pass. Do not send a live or paid provider request without
-explicit user authorization.
+The remaining work is evidence publication only: build the final package from
+the clean phase-gate revision, verify it twice, record the exact provenance,
+and produce the Russian Markdown, DOCX, PDF, and evidence report. Do not create
+or push the intended tag.
+
+Release qualification and the complete offline suite now pass. Do not send a
+live or paid provider request without explicit user authorization.
 
 ## Baseline Evidence
 
@@ -215,6 +220,32 @@ explicit user authorization.
 
 Full commands, environment data, storage measurements, and browser measurements are in `docs/QUALITY_BUILD_BASELINE.md`. The issue contract is in `docs/QUALITY_BUILD_ISSUE_MATRIX.md`.
 
+## Phase 7 Evidence
+
+- Delivery model: only `windows-source-bootstrap`; the artifact is explicitly
+  not an offline installer and requires Python 3.10+, package-index access, and
+  an external FFmpeg/ffprobe pair.
+- Permanent documentation: ten tracked documents translated to English; the
+  language gate checks 490 text files and skips eight reasoned localized audit
+  artifacts.
+- Long paths: exact 240, 260, 280, and 320 character roots passed atomic file
+  and directory publication.
+- Local full gate after Phase 7 implementation: 731 passed, 3 skipped; the
+  isolated-package gate after its discovered resolver fix passed 732 with the
+  same three opt-in skips.
+- Real-media targeted gate: 21 passed with FFmpeg/ffprobe 8.1.2; extracted
+  package qualification ran both real render tests without skips.
+- Same-host isolated source-bootstrap qualification: package verification,
+  fresh exact dependency install, migration, Doctor, first launch, verified
+  backup/restore, golden export, and complete suite passed. No live provider
+  call was made.
+- Browser QA: 1280x720 and 390x844 had no document-level horizontal overflow,
+  no visible control below 44x44, and no console warning/error. Doctor, Projects,
+  and Context states were inspected in a synthetic isolated runtime.
+- A separate clean Windows VM was unavailable. That gate is explicitly
+  `UNVERIFIED`, with an exact reproducible script and no claim of equivalence to
+  the same-host isolated-root result.
+
 ## Repository State Contract
 
 - Preserve the exact target branch name.
@@ -228,10 +259,7 @@ Full commands, environment data, storage measurements, and browser measurements 
 
 ## Continuation Prompt
 
-Continue autonomously from Phase 7 using the imported audit and issue matrix.
-Start with the Windows delivery ADR and select exactly one next-RC model. Make
-package naming, dependencies, offline failure messages, support boundaries, and
-rollback evidence match that decision. Then enforce the English-only tracked
-content policy with a reasoned localization allowlist, qualify the release from
-an isolated clean root, and complete final Go evidence without pushing,
-tagging, publishing, or calling paid providers.
+Continue autonomously with final evidence publication. Build and verify the
+clean phase-gate revision, capture exact package and environment provenance,
+then generate and visually inspect the Russian Markdown, DOCX, PDF, and evidence
+artifacts. Do not push, tag, publish, or call paid providers.

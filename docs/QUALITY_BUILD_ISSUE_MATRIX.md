@@ -36,8 +36,8 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 | IMP-016 | P2 | 4 | Frontend polls jobs every second while idle or hidden | CLOSED | `4f47eef` |
 | IMP-017 | P2 | 6 | First-video visual assets remain static for about 20-33 seconds | CLOSED | `f128a80`, `8b1af99`, `a771200`, `ddf60b5` |
 | IMP-018 | P2 | 1 | English regexes evaluate localized hooks, CTA, and transitions | CLOSED | `e69afa1` |
-| IMP-019 | P2 | 7 | Source bootstrap may be mistaken for an offline Windows bundle | OPEN | - |
-| IMP-020 | P2 | 7 | 12 tracked text files contain 30,503 Cyrillic characters | OPEN | - |
+| IMP-019 | P2 | 7 | Source bootstrap may be mistaken for an offline Windows bundle | CLOSED | `d353a8d`, `a159fc1`, `3c808cb` |
+| IMP-020 | P2 | 7 | 12 tracked text files contain 30,503 Cyrillic characters | CLOSED | `df8545a`, `2e722ce`, `21872b2` |
 | IMP-021 | P2 | 4 | Uninitialized direct UI run shows migration-required state | CLOSED | `4f47eef` |
 | IMP-022 | P2 | 5 | Provider prices are hard-coded without effective dates | CLOSED | `eb1e172` |
 | IMP-023 | P2 | 4 | Workspace exposes 15 flat technical tabs | CLOSED | `5694002`, `4f47eef` |
@@ -384,8 +384,22 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** package name, preflight and support boundary may change; user data is preserved.
 - **Tests:** clean root install/update/restore, offline failure messaging and package verification.
 - **Documentation:** ADR, installation, update, support and rollback.
-- **Status / commit:** OPEN / `-`.
-- **Remaining limitation:** clean Windows VM evidence may remain unverified if no VM is available.
+- **Status / commit:** CLOSED / `d353a8d`, `a159fc1`, `3c808cb`, `3614d29`.
+- **Closing evidence:** ADR-001 selects only `windows-source-bootstrap` and
+  records that Python, wheels, FFmpeg, and ffprobe are not embedded. Package
+  naming, `release.json`, installer preflight, dependency-lock checksum,
+  offline failure text, support boundary, and deterministic manifest agree.
+  The archive verifier checks its sibling SHA-256, one safe root, delivery
+  contract, source revision, exact member set, sizes, and per-file hashes. Two
+  builds of one clean revision were byte-identical. A fresh same-host isolated
+  root installed exact dependencies, migrated, passed Doctor and first launch,
+  completed checksum-verified backup/restore, ran real FFmpeg without skips,
+  completed the golden export, and passed 732 tests with three explicit opt-in
+  provider skips. The exact clean-Windows script is
+  `scripts/qualify_windows_source_bootstrap.ps1`.
+- **Remaining limitation:** a separate clean Windows VM was not available and
+  is explicitly `UNVERIFIED`; the same-host isolated-root result is not
+  represented as a clean-machine pass. Offline installation remains unsupported.
 
 ### IMP-020 - English-only repository
 
@@ -396,8 +410,16 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** documentation-only; localized fixtures remain.
 - **Tests:** allowed fixture/report, forbidden script, mixed confusable, filename and actionable line/column diagnostics.
 - **Documentation:** language policy and allowlist governance.
-- **Status / commit:** OPEN / `-`.
-- **Remaining limitation:** user-facing audit reports remain intentionally localized.
+- **Status / commit:** CLOSED / `df8545a`, `2e722ce`, `21872b2`.
+- **Closing evidence:** ten permanent release and historical documents were
+  translated and corrected. The repository-language gate scans tracked source
+  or a release manifest, filenames, non-Latin Unicode letters, mixed-script
+  tokens, UTF-8 validity, and actionable line/column/codepoint diagnostics.
+  Every allowlist prefix has a nonempty reason. The current gate checks 490
+  permanent text files and skips only eight existing localized audit artifacts;
+  seven policy tests pass, including release-archive fallback.
+- **Remaining limitation:** user-facing audit reports remain intentionally
+  localized under three narrowly reasoned `audit_reports` prefixes.
 
 ### IMP-021 - Guided first run
 
@@ -498,4 +520,4 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 | 4 - UX truth | IMP-005, IMP-010, IMP-016, IMP-021, IMP-023 | COMPLETE | `5694002`, `4f47eef`, documentation gate commit |
 | 5 - Providers | IMP-009, IMP-011, IMP-012, IMP-022 | COMPLETE | `eb1e172`, `b1293d5`, documentation gate commit |
 | 6 - Quality and scale | IMP-015, IMP-017 | COMPLETE | `1dc59ee`, `f128a80`, `8b1af99`, `a771200`, `ddf60b5`, `c28600f`, `466706b`, `84776fa`, documentation gate commit |
-| 7 - Release | IMP-019, IMP-020 and final Go gates | NOT STARTED | - |
+| 7 - Release | IMP-019, IMP-020 and final Go gates | COMPLETE | `d353a8d`, `a159fc1`, `df8545a`, `2e722ce`, `ef0d9f4`, `3c808cb`, `8834dfe`, `21872b2`, `3614d29`, `997a90a`, `ad97050`, documentation gate commit |
