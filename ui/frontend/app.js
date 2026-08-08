@@ -101,6 +101,10 @@ const JOB_POLL_DELAYS_MS = Object.freeze({
   HIDDEN: 60000,
   MAX_BACKOFF: 60000,
 });
+const JOB_POLL_LEASE_MS = 20000;
+const JOB_POLL_LEASE_PREFIX = "toyougen.jobs.poll-lease.";
+const JOB_POLL_OWNER_ID = globalThis.crypto?.randomUUID?.()
+  || `tab-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
 window.addEventListener("beforeunload", (event) => {
   if (!state.dirty) return;
@@ -156,8 +160,11 @@ document.addEventListener("change", (event) => {
 });
 
 document.addEventListener("visibilitychange", () => {
+  if (document.hidden) releaseJobPollLease();
   scheduleJobPoll(document.hidden ? JOB_POLL_DELAYS_MS.HIDDEN : 0);
 });
+
+window.addEventListener("pagehide", releaseJobPollLease);
 
 function syncTextProviderDefaults(providerControlId) {
   const project = providerControlId === "project-setting-provider";
@@ -296,6 +303,7 @@ async function loadProjects() {
 
 async function openProject(topicId, preferredView = "context") {
   if (!guardUnsaved()) return;
+  if (state.topicId && state.topicId !== topicId) releaseJobPollLease();
   cancelAutosave();
   clearRecoveryBuffer();
   setDirty(false);
@@ -772,6 +780,7 @@ async function safeDeleteProject(topicId) {
     body: { action: "delete_safely", topic_id: topicId, confirmation },
   });
   if (state.topicId === topicId) {
+    releaseJobPollLease();
     state.topicId = null;
     state.workspace = null;
     state.workflow = null;
@@ -2479,7 +2488,7 @@ async function refreshJobs(render = true) {
 }
 
 async function pollJobs() {
-  if (polling || !state.topicId) return;
+  if (polling || !state.topicId || !claimJobPollLease()) return;
   polling = true;
   try {
     const payload = await request(`/api/jobs?topic_id=${encodeURIComponent(state.topicId)}`);
@@ -2737,6 +2746,50 @@ function nextJobPollDelay() {
     JOB_POLL_DELAYS_MS.MAX_BACKOFF,
     base * (2 ** Math.min(pollFailureCount, 6)),
   );
+}
+
+function jobPollLeaseKey() {
+  return state.topicId ? `${JOB_POLL_LEASE_PREFIX}${state.topicId}` : null;
+}
+
+function claimJobPollLease() {
+  const key = jobPollLeaseKey();
+  if (!key || document.hidden) return false;
+  try {
+    const now = Date.now();
+    const current = JSON.parse(window.localStorage.getItem(key) || "null");
+    if (
+      current
+      && current.owner !== JOB_POLL_OWNER_ID
+      && Number(current.expires_at) > now
+    ) {
+      return false;
+    }
+    window.localStorage.setItem(
+      key,
+      JSON.stringify({
+        owner: JOB_POLL_OWNER_ID,
+        expires_at: now + JOB_POLL_LEASE_MS,
+      }),
+    );
+    const claimed = JSON.parse(window.localStorage.getItem(key) || "null");
+    return claimed?.owner === JOB_POLL_OWNER_ID;
+  } catch (_error) {
+    return true;
+  }
+}
+
+function releaseJobPollLease() {
+  const key = jobPollLeaseKey();
+  if (!key) return;
+  try {
+    const current = JSON.parse(window.localStorage.getItem(key) || "null");
+    if (current?.owner === JOB_POLL_OWNER_ID) {
+      window.localStorage.removeItem(key);
+    }
+  } catch (_error) {
+    // A blocked storage API falls back to independent bounded polling.
+  }
 }
 
 function markSaved() {

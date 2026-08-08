@@ -34,6 +34,22 @@ def test_polling_is_visibility_aware_and_has_idle_backoff() -> None:
     assert "setInterval" not in app
 
 
+def test_polling_uses_a_content_free_cross_tab_lease() -> None:
+    app = Path("ui/frontend/app.js").read_text(encoding="utf-8")
+
+    assert "JOB_POLL_LEASE_MS = 20000" in app
+    assert "claimJobPollLease()" in app
+    assert "releaseJobPollLease()" in app
+    assert 'window.addEventListener("pagehide", releaseJobPollLease)' in app
+    lease = app.split("function claimJobPollLease", 1)[1].split(
+        "function releaseJobPollLease",
+        1,
+    )[0]
+    assert "state.jobs" not in lease
+    assert "content" not in lease
+    assert "secret" not in lease
+
+
 def test_responsive_accessibility_contract_has_touch_and_status_support() -> None:
     index = Path("ui/frontend/index.html").read_text(encoding="utf-8")
     views = Path("ui/frontend/views.js").read_text(encoding="utf-8")
