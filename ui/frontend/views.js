@@ -1220,7 +1220,11 @@ export function renderVisuals(visuals, promptPreviews = {}) {
           )).join("") : '<div class="empty-state">No active scenes.</div>'}
         </div>
       </div>
-      ${thumbnailSection(visuals.topic, thumbnail)}
+      ${thumbnailSection(
+        visuals.topic,
+        thumbnail,
+        visuals.thumbnail_hypotheses || {},
+      )}
       ${visuals.manifest ? `
         <div class="settings-section">
           <div class="panel-heading"><h2>Visual asset manifest</h2>${badge(visuals.manifest.coverage_ready ? "READY" : "INCOMPLETE")}</div>
@@ -1374,7 +1378,7 @@ function visualSlotCard(topic, scene, slotKind) {
     </section>`;
 }
 
-function thumbnailSection(topic, thumbnail) {
+function thumbnailSection(topic, thumbnail, hypotheses) {
   const revision = thumbnail.current_revision;
   const validation = thumbnail.validation;
   const license = revision?.license || {};
@@ -1411,6 +1415,63 @@ function thumbnailSection(topic, thumbnail) {
           </div>
         </div>
       </div>
+      ${thumbnailHypothesesReview(hypotheses)}
+    </div>`;
+}
+
+function thumbnailHypothesesReview(value) {
+  if (!value.available) {
+    return `<div class="warning-banner">${escapeHtml(value.reason || "Approve a StoryPlan before title and thumbnail review.")}</div>`;
+  }
+  const hypotheses = value.hypotheses || [];
+  const saved = value.promise_review?.review || null;
+  return `
+    <div class="panel-heading" style="margin-top: 18px">
+      <h3>Title and thumbnail hypotheses</h3>${badge(value.automated_summary || "REVIEW_REQUIRED")}
+    </div>
+    <div class="info-banner">
+      Lexical signals do not certify honesty or audience fit. Select one hypothesis only after a human promise-alignment review.
+    </div>
+    ${(value.warnings || []).length ? `<div class="warning-banner">${value.warnings.map(escapeHtml).join("<br>")}</div>` : ""}
+    <div class="check-list">
+      ${hypotheses.map((hypothesis, index) => `
+        <label class="check-item">
+          <div class="status-row">
+            <input type="radio" name="thumbnail-hypothesis"
+                   value="${escapeHtml(hypothesis.hypothesis_id)}"
+                   ${saved?.selected_hypothesis_id === hypothesis.hypothesis_id || (!saved && index === 0) ? "checked" : ""}>
+            <strong>${escapeHtml(hypothesis.title)}</strong>${badge(hypothesis.angle)}
+          </div>
+          <span>Thumbnail text: ${escapeHtml(hypothesis.thumbnail_text)}</span>
+          <span>${escapeHtml(hypothesis.thumbnail_concept)}</span>
+          <span class="muted">${escapeHtml(hypothesis.promise_alignment_basis)}</span>
+          <span class="muted">Boundary: ${escapeHtml(hypothesis.evidence_boundary)}</span>
+          <span class="muted">Risk: ${escapeHtml(hypothesis.misleading_risk)}</span>
+        </label>`).join("")}
+    </div>
+    ${saved ? `<div class="info-banner">Latest decision: <strong>${escapeHtml(saved.decision)}</strong> for ${escapeHtml(saved.selected_hypothesis_id)} by ${escapeHtml(saved.operator_id)}.${value.promise_review?.stale ? " This review is stale." : ""}</div>` : ""}
+    <div class="check-list">
+      ${(value.review_checklist || []).map((checkId) => `
+        <label class="check-item">
+          <input type="checkbox" class="thumbnail-promise-check"
+                 data-check-id="${escapeHtml(checkId)}">
+          <span>I reviewed ${escapeHtml(checkId.replaceAll("_", " "))}</span>
+        </label>`).join("")}
+    </div>
+    <div class="field-grid" style="margin-top: 12px">
+      <label>Operator identifier
+        <input id="thumbnail-review-operator" autocomplete="username">
+      </label>
+      <label>Decision
+        <select id="thumbnail-review-decision">
+          <option value="REVISIONS_REQUIRED">Revisions required</option>
+          <option value="APPROVED">Promise aligned</option>
+        </select>
+      </label>
+      <label class="full-span">Review notes
+        <textarea id="thumbnail-review-notes" rows="3" placeholder="Record promise alignment, evidence boundary, and misleading risk."></textarea>
+      </label>
+      <button type="button" data-action="save-thumbnail-promise-review">Record promise review</button>
     </div>`;
 }
 

@@ -16,6 +16,12 @@ from core.application.workspace.topic_workspace_service import (
     TopicWorkspaceService,
 )
 from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
+from core.domain.thumbnail_hypotheses import (
+    PROMISE_REVIEW_CHECKS,
+    PromiseReviewChecklistItem,
+    ThumbnailHypothesisSet,
+    ThumbnailPromiseReview,
+)
 from core.domain.visuals import (
     VISUAL_SLOT_KINDS,
     LicenseMetadata,
@@ -27,6 +33,9 @@ from core.domain.visuals import (
     VisualValidationReport,
 )
 from core.infrastructure.storage.paths import ensure_within_root
+from core.infrastructure.storage.thumbnail_promise_review_store import (
+    ThumbnailPromiseReviewStore,
+)
 from core.production.content.editorial_rubric import strip_source_anchors
 from core.production.visuals.visual_event_planner import (
     plan_visual_events,
@@ -35,6 +44,10 @@ from core.production.visuals.visual_event_planner import (
 from core.production.visuals.providers import (
     VisualProvider,
     create_visual_provider,
+)
+from core.production.visuals.thumbnail_hypothesis_planner import (
+    build_thumbnail_hypotheses,
+    unavailable_thumbnail_hypotheses,
 )
 from core.production.visuals.visual_processor import (
     VISUAL_VALIDATOR_VERSION,
@@ -78,6 +91,7 @@ class VisualWorkflowService:
         output_dir: Path | None = None,
         workspace_service: TopicWorkspaceService | None = None,
         store: VisualStore | None = None,
+        promise_review_store: ThumbnailPromiseReviewStore | None = None,
         processor: VisualProcessor | None = None,
         provider_factory: ProviderFactory | None = None,
         clock: Clock | None = None,
@@ -92,6 +106,10 @@ class VisualWorkflowService:
         self.store = store or VisualStore(
             data_dir=self.data_dir,
             output_dir=self.output_dir,
+        )
+        self.promise_review_store = (
+            promise_review_store
+            or ThumbnailPromiseReviewStore(self.output_dir)
         )
         if processor is not None:
             self.processor = processor
@@ -135,6 +153,10 @@ class VisualWorkflowService:
             "visual_event_plan": self._visual_event_plan(context),
             "manifest": stored["manifest"],
             "thumbnail": self._thumbnail_workspace(topic, stored),
+            "thumbnail_hypotheses": self._thumbnail_hypotheses(
+                topic,
+                context,
+            ),
             "updated_at": stored.get("updated_at"),
         }
 
@@ -648,6 +670,54 @@ class VisualWorkflowService:
         )
         return {"approval": approval}
 
+    def save_thumbnail_promise_review(
+        self,
+        topic: str,
+        *,
+        set_sha256: str,
+        selected_hypothesis_id: str,
+        operator_id: str,
+        decision: str,
+        notes: str,
+        checklist: list[dict[str, Any]],
+    ) -> ThumbnailPromiseReview:
+        context = self._context(topic, require_approved=True)
+        hypotheses = self._current_thumbnail_hypotheses(context)
+        if hypotheses.set_sha256 != set_sha256:
+            raise ValidationError(
+                "thumbnail promise review does not match the current hypotheses"
+            )
+        if selected_hypothesis_id not in {
+            item.hypothesis_id for item in hypotheses.hypotheses
+        }:
+            raise ValidationError("selected thumbnail hypothesis is invalid")
+        if not isinstance(checklist, list) or not all(
+            isinstance(item, dict) for item in checklist
+        ):
+            raise ValidationError("promise review checklist must be a list of objects")
+        parsed = tuple(
+            PromiseReviewChecklistItem.from_dict(item) for item in checklist
+        )
+        if tuple(item.check_id for item in parsed) != PROMISE_REVIEW_CHECKS:
+            raise ValidationError(
+                "promise review checklist does not match the current contract"
+            )
+        review = ThumbnailPromiseReview(
+            review_id=self._id_factory("promise_review"),
+            topic=topic,
+            final_script_revision_id=hypotheses.final_script_revision_id,
+            outline_revision_id=hypotheses.outline_revision_id,
+            set_sha256=hypotheses.set_sha256,
+            selected_hypothesis_id=selected_hypothesis_id,
+            operator_id=operator_id,
+            decision=decision,
+            notes=notes,
+            created_at=self._timestamp(),
+            checklist=parsed,
+        )
+        self.promise_review_store.save(review)
+        return review
+
     def thumbnail_content(
         self,
         topic: str,
@@ -848,6 +918,54 @@ class VisualWorkflowService:
         except ValidationError as exc:
             return unavailable_visual_event_plan(str(exc))
         return {"available": True, **plan.to_dict()}
+
+    def _thumbnail_hypotheses(
+        self,
+        topic: str,
+        context: dict[str, Any],
+    ) -> dict[str, Any]:
+        try:
+            hypotheses = self._current_thumbnail_hypotheses(context)
+        except ValidationError as exc:
+            return unavailable_thumbnail_hypotheses(str(exc))
+        reviews = self.promise_review_store.list(topic)
+        current = [
+            review
+            for review in reviews
+            if review.set_sha256 == hypotheses.set_sha256
+        ]
+        latest = current[-1] if current else reviews[-1] if reviews else None
+        return {
+            "available": True,
+            **hypotheses.to_dict(),
+            "promise_review": {
+                "available": latest is not None,
+                "stale": latest is not None and not bool(current),
+                "review": latest.to_dict() if latest is not None else None,
+            },
+        }
+
+    @staticmethod
+    def _current_thumbnail_hypotheses(
+        context: dict[str, Any],
+    ) -> ThumbnailHypothesisSet:
+        final_id = context.get("final_id")
+        outline_id = context.get("outline_revision_id")
+        story_plan = context.get("story_plan")
+        if not isinstance(final_id, str):
+            raise ValidationError(
+                "Approve the final script before packaging review."
+            )
+        if not isinstance(outline_id, str) or not isinstance(story_plan, dict):
+            raise ValidationError(
+                "Approve an outline with StoryPlan before packaging review."
+            )
+        return build_thumbnail_hypotheses(
+            topic=context["topic"],
+            final_script_revision_id=final_id,
+            outline_revision_id=outline_id,
+            story_plan=story_plan,
+        )
 
     def _consistency_checks(
         self,
@@ -1062,6 +1180,21 @@ class VisualWorkflowService:
     ) -> dict[str, Any]:
         workspace = self.workspace.get_workspace(topic)
         final_id = workspace.final_script.summary.approved_revision_id
+        outline = getattr(workspace, "outline", None)
+        outline_summary = getattr(outline, "summary", None)
+        outline_id = getattr(outline_summary, "approved_revision_id", None)
+        story_plan: dict[str, Any] | None = None
+        if isinstance(outline_id, str):
+            outline_revision = self.workspace.editor.revision_store.load_revision(
+                topic,
+                ArtifactRef(ArtifactKind.OUTLINE),
+                outline_id,
+            )
+            if isinstance(outline_revision.content, dict) and isinstance(
+                outline_revision.content.get("story_plan"),
+                dict,
+            ):
+                story_plan = dict(outline_revision.content["story_plan"])
         scene_plan_summary = getattr(workspace.scenes, "scene_plan_summary", None)
         scene_plan_id = getattr(
             scene_plan_summary,
@@ -1116,6 +1249,8 @@ class VisualWorkflowService:
         return {
             "topic": topic,
             "final_id": final_id,
+            "outline_revision_id": outline_id,
+            "story_plan": story_plan,
             "scene_plan_id": scene_plan_id,
             "style": config.script.style,
             "scenes": scenes,

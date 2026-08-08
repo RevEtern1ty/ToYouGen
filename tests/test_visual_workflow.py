@@ -11,6 +11,8 @@ import pytest
 from PIL import Image
 
 from core.application.visuals import VisualStore, VisualWorkflowService
+from core.domain.artifacts.revision import ArtifactKind
+from core.domain.thumbnail_hypotheses import PROMISE_REVIEW_CHECKS
 from core.production.visuals import VisualProcessor
 from core.production.visuals.providers import LocalHttpVisualProvider
 from exceptions.validation import ValidationError
@@ -34,6 +36,8 @@ class _RevisionStore:
 
     def load_revision(self, topic, artifact_ref, revision_id):
         del topic, revision_id
+        if artifact_ref.kind is ArtifactKind.OUTLINE:
+            return SimpleNamespace(content={"story_plan": _story_plan()})
         return SimpleNamespace(
             content={"narration": self.texts[artifact_ref.item_id]}
         )
@@ -91,6 +95,11 @@ class _Workspace:
             for scene_id in self._texts
         )
         return SimpleNamespace(
+            outline=SimpleNamespace(
+                summary=SimpleNamespace(
+                    approved_revision_id="rev_outline_visual"
+                )
+            ),
             final_script=SimpleNamespace(
                 summary=SimpleNamespace(approved_revision_id=FINAL_REVISION)
             ),
@@ -151,6 +160,28 @@ def _license() -> dict[str, object]:
     }
 
 
+def _story_plan() -> dict[str, object]:
+    return {
+        "audience": "Evidence-minded general viewers",
+        "core_promise": "Explain how the documented mechanism changed the outcome.",
+        "opening_hook": "One omitted record changes the familiar explanation",
+        "primary_question": "What does the complete evidence actually show?",
+        "causal_spine": ["Record", "Mechanism", "Outcome"],
+        "tension_or_uncertainty": "The incomplete record supports a simpler story.",
+        "evidence_progression": ["Primary source", "Mechanism", "Outcome"],
+        "curiosity_gaps": ["Which record changes the interpretation?"],
+        "re_hook_points": ["Return to the omitted record."],
+        "mini_payoffs": ["Resolve the mechanism."],
+        "final_payoff": "The full record supports a narrower conclusion.",
+        "practical_conclusion": "Preserve the evidence boundary.",
+        "callback": "Return to the familiar explanation.",
+        "optional_cta": None,
+        "strategy_preset": "documentary_v1",
+        "strategy_version": "story_strategy_v1",
+        "schema_version": 1,
+    }
+
+
 def test_prompt_generation_preview_and_revision_history(
     visual_service: VisualWorkflowService,
 ) -> None:
@@ -184,6 +215,67 @@ def test_visual_workspace_exposes_revision_bound_event_plan(
     assert plan["metrics"]["planned_beat_coverage_rate"] == 1.0
     assert 5 <= plan["metrics"]["average_visual_event_cadence_sec"] <= 10
     assert plan["human_review_required"] is True
+
+
+def test_thumbnail_hypotheses_require_complete_revision_bound_review(
+    visual_service: VisualWorkflowService,
+) -> None:
+    hypotheses = visual_service.get_workspace("visual_demo")[
+        "thumbnail_hypotheses"
+    ]
+    checklist = [
+        {
+            "check_id": check_id,
+            "acknowledged": True,
+            "note": f"Reviewed {check_id} against the approved promise.",
+        }
+        for check_id in PROMISE_REVIEW_CHECKS
+    ]
+
+    review = visual_service.save_thumbnail_promise_review(
+        "visual_demo",
+        set_sha256=hypotheses["set_sha256"],
+        selected_hypothesis_id=hypotheses["hypotheses"][0]["hypothesis_id"],
+        operator_id="editor@example.com",
+        decision="REVISIONS_REQUIRED",
+        notes="The evidence boundary needs a more literal visual concept.",
+        checklist=checklist,
+    )
+    reloaded = visual_service.get_workspace("visual_demo")[
+        "thumbnail_hypotheses"
+    ]
+
+    assert len(hypotheses["hypotheses"]) == 3
+    assert hypotheses["human_review_required"] is True
+    assert review.set_sha256 == hypotheses["set_sha256"]
+    assert reloaded["promise_review"]["stale"] is False
+    assert reloaded["promise_review"]["review"]["decision"] == (
+        "REVISIONS_REQUIRED"
+    )
+    with pytest.raises(ValidationError, match="current hypotheses"):
+        visual_service.save_thumbnail_promise_review(
+            "visual_demo",
+            set_sha256="0" * 64,
+            selected_hypothesis_id=hypotheses["hypotheses"][0][
+                "hypothesis_id"
+            ],
+            operator_id="editor@example.com",
+            decision="APPROVED",
+            notes="A stale review must be rejected.",
+            checklist=checklist,
+        )
+    with pytest.raises(ValidationError, match="current contract"):
+        visual_service.save_thumbnail_promise_review(
+            "visual_demo",
+            set_sha256=hypotheses["set_sha256"],
+            selected_hypothesis_id=hypotheses["hypotheses"][0][
+                "hypothesis_id"
+            ],
+            operator_id="editor@example.com",
+            decision="APPROVED",
+            notes="An incomplete review must be rejected.",
+            checklist=checklist[:-1],
+        )
 
 
 def test_manual_image_validation_duplicate_and_safety(

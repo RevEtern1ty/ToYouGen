@@ -319,6 +319,11 @@ ROUTES = (
         "thumbnail_approve",
     ),
     _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/visuals/thumbnail/promise-review",
+        "thumbnail_promise_review",
+    ),
+    _route(
         "GET",
         r"/api/topics/(?P<topic_id>[^/]+)/visuals/thumbnail/"
         r"(?P<revision_id>[^/]+)/content",
@@ -1670,6 +1675,33 @@ class WorkspaceApi:
                 _optional_string(data, "revision_id"),
                 approved_by=_default_string(data, "approved_by", "workspace"),
             ), 200
+        if action == "thumbnail_promise_review":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {
+                    "set_sha256",
+                    "selected_hypothesis_id",
+                    "operator_id",
+                    "decision",
+                    "notes",
+                    "checklist",
+                },
+                "thumbnail promise review request",
+            )
+            review = self.visuals.save_thumbnail_promise_review(
+                topic_id,
+                set_sha256=_required_string(data, "set_sha256"),
+                selected_hypothesis_id=_required_string(
+                    data,
+                    "selected_hypothesis_id",
+                ),
+                operator_id=_required_string(data, "operator_id"),
+                decision=_required_string(data, "decision"),
+                notes=_required_string(data, "notes"),
+                checklist=_required_mapping_list(data, "checklist"),
+            )
+            return review.to_dict(), 201
         if action == "sources":
             return self.sources.list_sources(topic_id), 200
         if action == "source":

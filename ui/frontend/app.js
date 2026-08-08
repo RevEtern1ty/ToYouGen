@@ -563,6 +563,7 @@ async function handleAction(action, button) {
     "generate-thumbnail": generateThumbnail,
     "import-thumbnail": importThumbnail,
     "approve-thumbnail": approveThumbnail,
+    "save-thumbnail-promise-review": saveThumbnailPromiseReview,
     "preview-render-plan": previewRenderPlan,
     "start-render": startRender,
     "cancel-render-job": () => cancelRenderJob(button.dataset.jobId),
@@ -1246,6 +1247,49 @@ async function approveThumbnail() {
   });
   await refreshVisuals();
   toast("Thumbnail approved.", "success");
+}
+
+async function saveThumbnailPromiseReview() {
+  const hypotheses = cache.visuals?.thumbnail_hypotheses;
+  if (!hypotheses?.available) {
+    throw new ApiError("Approve a StoryPlan before packaging review.");
+  }
+  const selected = document.querySelector(
+    'input[name="thumbnail-hypothesis"]:checked',
+  )?.value;
+  const checks = [...document.querySelectorAll(".thumbnail-promise-check")];
+  if (!selected) throw new ApiError("Select one title and thumbnail hypothesis.");
+  if (
+    checks.length !== hypotheses.review_checklist.length
+    || checks.some((item) => !item.checked)
+  ) {
+    throw new ApiError("Acknowledge every promise-alignment check.");
+  }
+  const operatorId = value("#thumbnail-review-operator");
+  const notes = value("#thumbnail-review-notes");
+  if (!operatorId || !notes) {
+    throw new ApiError("Enter an operator identifier and promise-review notes.");
+  }
+  await request(
+    topicPath(state.topicId, "/visuals/thumbnail/promise-review"),
+    {
+      method: "POST",
+      body: {
+        set_sha256: hypotheses.set_sha256,
+        selected_hypothesis_id: selected,
+        operator_id: operatorId,
+        decision: value("#thumbnail-review-decision"),
+        notes,
+        checklist: checks.map((item) => ({
+          check_id: item.dataset.checkId,
+          acknowledged: true,
+          note: `Reviewed against the current hypothesis set: ${notes}`,
+        })),
+      },
+    },
+  );
+  await refreshVisuals();
+  toast("Thumbnail promise-alignment review recorded.", "success");
 }
 
 async function refreshRender() {

@@ -1249,6 +1249,32 @@ def test_complete_browser_backend_first_video_workflow(
     ] <= 10
     assert event_plan["metrics"]["planned_beat_coverage_rate"] == 1.0
     assert event_plan["human_review_required"] is True
+    thumbnail_hypotheses = visual_workspace["thumbnail_hypotheses"]
+    assert len(thumbnail_hypotheses["hypotheses"]) == 3
+    status, promise_review = _http_json(
+        base_url,
+        "POST",
+        f"/api/topics/{TOPIC_ID}/visuals/thumbnail/promise-review",
+        {
+            "set_sha256": thumbnail_hypotheses["set_sha256"],
+            "selected_hypothesis_id": thumbnail_hypotheses["hypotheses"][0][
+                "hypothesis_id"
+            ],
+            "operator_id": "browser-test",
+            "decision": "APPROVED",
+            "notes": "The selected packaging matches the approved promise.",
+            "checklist": [
+                {
+                    "check_id": check_id,
+                    "acknowledged": True,
+                    "note": "Reviewed against the approved browser fixture.",
+                }
+                for check_id in thumbnail_hypotheses["review_checklist"]
+            ],
+        },
+    )
+    assert status == 201, promise_review
+    assert promise_review["decision"] == "APPROVED"
 
     status, visual_prompts = _http_json(
         base_url,
