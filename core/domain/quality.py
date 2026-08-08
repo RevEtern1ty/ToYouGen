@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from core.domain.artifacts.revision import ArtifactRef
+from core.domain.editorial import EditorialRubric
 from exceptions.validation import ValidationError
 
 
@@ -107,6 +108,8 @@ class ContentQualityReport:
     recommendations: tuple[str, ...] = ()
     evidence: tuple[dict[str, Any], ...] = ()
     unresolved_claims: tuple[dict[str, Any], ...] = ()
+    editorial_rubric: dict[str, Any] = field(default_factory=dict)
+    source_anchors: tuple[dict[str, Any], ...] = ()
     schema_version: int = QUALITY_SCHEMA_VERSION
 
     @property
@@ -127,6 +130,12 @@ class ContentQualityReport:
             raise ValidationError(
                 "content quality unresolved_claims must contain objects"
             )
+        if not isinstance(self.editorial_rubric, dict):
+            raise ValidationError("editorial_rubric must be an object")
+        if self.editorial_rubric:
+            EditorialRubric.from_dict(self.editorial_rubric)
+        if not all(isinstance(item, dict) for item in self.source_anchors):
+            raise ValidationError("source_anchors must contain objects")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -137,6 +146,8 @@ class ContentQualityReport:
             "unresolved_claims": [
                 dict(item) for item in self.unresolved_claims
             ],
+            "editorial_rubric": dict(self.editorial_rubric),
+            "source_anchors": [dict(item) for item in self.source_anchors],
         }
 
     @classmethod
@@ -146,6 +157,8 @@ class ContentQualityReport:
             "recommendations",
             "evidence",
             "unresolved_claims",
+            "editorial_rubric",
+            "source_anchors",
         }
         common = {
             key: value for key, value in data.items() if key not in extra_fields
@@ -161,6 +174,16 @@ class ContentQualityReport:
         values["unresolved_claims"] = _mapping_tuple(
             data,
             "unresolved_claims",
+        )
+        values["editorial_rubric"] = (
+            _mapping(data, "editorial_rubric")
+            if "editorial_rubric" in data
+            else {}
+        )
+        values["source_anchors"] = (
+            _mapping_tuple(data, "source_anchors")
+            if "source_anchors" in data
+            else ()
         )
         return cls(**values)
 

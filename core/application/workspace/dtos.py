@@ -293,6 +293,9 @@ class ContentQualitySummaryDTO:
     recommendations: tuple[str, ...] = ()
     evidence: tuple[dict[str, Any], ...] = ()
     unresolved_claims: tuple[dict[str, Any], ...] = ()
+    editorial_rubric: dict[str, Any] = field(default_factory=dict)
+    source_anchors: tuple[dict[str, Any], ...] = ()
+    editorial_review: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -314,6 +317,9 @@ class ContentQualitySummaryDTO:
             "unresolved_claims": [
                 dict(item) for item in self.unresolved_claims
             ],
+            "editorial_rubric": dict(self.editorial_rubric),
+            "source_anchors": [dict(item) for item in self.source_anchors],
+            "editorial_review": dict(self.editorial_review),
         }
 
 

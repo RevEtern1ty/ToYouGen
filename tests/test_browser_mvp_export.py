@@ -1181,6 +1181,39 @@ def test_complete_browser_backend_first_video_workflow(
     content_result = _wait_for_job(base_url, content_job)
     assert content_result["status"] == "SUCCEEDED", content_result
 
+    status, reviewed_workspace = _http_json(
+        base_url,
+        "GET",
+        f"/api/topics/{TOPIC_ID}/workspace",
+    )
+    assert status == 200
+    quality_summary = reviewed_workspace["content_quality_summary"]
+    dimensions = quality_summary["editorial_rubric"]["dimensions"]
+    assert len(dimensions) == 14
+    status, editorial_review = _http_json(
+        base_url,
+        "POST",
+        f"/api/topics/{TOPIC_ID}/editorial-review",
+        {
+            "revision_id": quality_summary["revision_id"],
+            "content_sha256": quality_summary["content_sha256"],
+            "operator_id": "browser-test",
+            "decision": "REVISIONS_REQUIRED",
+            "notes": "Browser fixture records the required human review.",
+            "checklist": [
+                {
+                    "dimension_id": item["dimension_id"],
+                    "acknowledged": True,
+                    "note": "Reviewed against the approved browser fixture.",
+                }
+                for item in dimensions
+            ],
+        },
+    )
+    assert status == 201, editorial_review
+    assert editorial_review["decision"] == "REVISIONS_REQUIRED"
+    assert len(editorial_review["checklist"]) == 14
+
     status, current_final = _http_json(
         base_url,
         "GET",

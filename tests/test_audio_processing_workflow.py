@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 from datetime import datetime, timezone
@@ -209,6 +210,32 @@ def test_generation_cache_preserves_approved_revision(audio_service) -> None:
     assert selection["draft_revision_id"] == regenerated["revision"][
         "audio_revision_id"
     ]
+
+
+def test_source_anchors_never_reach_tts_or_audio_manifest(audio_service) -> None:
+    source_text = "NASA [source:source_001] opens the verified story."
+    viewer_text = "NASA opens the verified story."
+    audio_service.workspace._texts["scene_one"] = source_text
+
+    workspace = audio_service.get_workspace("audio_demo")
+    generated = audio_service.generate("audio_demo", mode="missing")["generated"]
+    revisions = {item["revision"]["scene_id"]: item["revision"] for item in generated}
+    revision = revisions["scene_one"]
+    for scene_id, item in revisions.items():
+        audio_service.approve(
+            "audio_demo",
+            scene_id,
+            item["audio_revision_id"],
+        )
+
+    manifest = audio_service.build_manifest("audio_demo")
+
+    assert workspace["scenes"][0]["text"] == viewer_text
+    assert revision["text_sha256"] == hashlib.sha256(
+        viewer_text.encode("utf-8")
+    ).hexdigest()
+    assert manifest["segments"][0]["text"] == viewer_text
+    assert "[source:" not in json.dumps(manifest, ensure_ascii=False)
 
 
 def test_audio_revision_checksum_streams_file(

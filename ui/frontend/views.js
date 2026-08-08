@@ -1527,6 +1527,11 @@ function contentQualityDetails(summary) {
   if (!summary.available) return '<div class="empty-state">No content quality report</div>';
   const metrics = summary.metrics || {};
   const evidence = summary.evidence || [];
+  const rubric = summary.editorial_rubric || {};
+  const rubricDimensions = rubric.dimensions || [];
+  const sourceAnchors = summary.source_anchors || [];
+  const editorialReview = summary.editorial_review || {};
+  const savedReview = editorialReview.review || null;
   return `
     <div class="metrics" style="margin-top: 14px">
       ${metric("Words", metrics.word_count)}
@@ -1537,11 +1542,67 @@ function contentQualityDetails(summary) {
       ${metric("Repeated n-grams", metrics.repeated_ngram_count)}
       ${metric("Unsupported claims", metrics.unsupported_claim_count)}
       ${metric("Contradictions", metrics.contradicted_claim_count)}
+      ${metric("Source anchors", sourceAnchors.length)}
     </div>
     ${summary.stale ? `<div class="warning-banner">Report is bound to an older revision: ${escapeHtml(summary.stale_reason)}</div>` : ""}
     ${(summary.blockers || []).length ? `<div class="error-banner"><strong>Blockers</strong><br>${summary.blockers.map(escapeHtml).join("<br>")}</div>` : ""}
     ${(summary.warnings || []).length ? `<div class="warning-banner"><strong>Warnings</strong><br>${summary.warnings.map(escapeHtml).join("<br>")}</div>` : ""}
     ${(summary.recommendations || []).length ? `<div class="info-banner"><strong>Recommendations</strong><br>${summary.recommendations.map(escapeHtml).join("<br>")}</div>` : ""}
+    ${rubricDimensions.length ? `
+      <div class="panel-heading" style="margin-top: 18px">
+        <h3>Editorial rubric</h3>${badge(rubric.automated_summary || "REVIEW_REQUIRED")}
+      </div>
+      <div class="info-banner">
+        Automated indicators do not certify artistic quality. Human editorial review is required for every dimension.
+      </div>
+      <div class="check-list">
+        ${rubricDimensions.map((dimension) => `
+          <div class="check-item">
+            <div class="status-row">
+              <strong>${escapeHtml(dimension.dimension_id.replaceAll("_", " "))}</strong>
+              ${badge(dimension.status)}
+            </div>
+            <span>${escapeHtml(dimension.explanation)}</span>
+            <span class="muted">${escapeHtml(dimension.remediation)}</span>
+            <code class="mono">${escapeHtml(JSON.stringify(dimension.measured_evidence || {}))}</code>
+          </div>`).join("")}
+      </div>
+      ${(rubric.limitations || []).length ? `<div class="warning-banner">${rubric.limitations.map(escapeHtml).join("<br>")}</div>` : ""}
+      ${savedReview ? `
+        <div class="info-banner">
+          Latest human decision: <strong>${escapeHtml(savedReview.decision)}</strong>
+          by ${escapeHtml(savedReview.operator_id)} on ${formatDate(savedReview.created_at)}.
+          ${editorialReview.stale ? "This review belongs to an older script revision." : ""}
+        </div>` : ""}
+      ${!summary.stale ? `
+        <div class="settings-section">
+          <h3>Human editorial checklist</h3>
+          <p class="muted">A decision records human judgment; it does not change automated evidence or blockers.</p>
+          <div class="check-list">
+            ${rubricDimensions.map((dimension) => `
+              <label class="check-item">
+                <input type="checkbox" class="editorial-check"
+                       data-dimension-id="${escapeHtml(dimension.dimension_id)}">
+                <span>I reviewed ${escapeHtml(dimension.dimension_id.replaceAll("_", " "))}</span>
+              </label>`).join("")}
+          </div>
+          <div class="field-grid" style="margin-top: 12px">
+            <label>Operator identifier
+              <input id="editorial-review-operator" autocomplete="username">
+            </label>
+            <label>Decision
+              <select id="editorial-review-decision">
+                <option value="REVISIONS_REQUIRED">Revisions required</option>
+                <option value="APPROVED">Editorially approved</option>
+              </select>
+            </label>
+            <label class="full-span">Review notes
+              <textarea id="editorial-review-notes" rows="3"
+                        placeholder="Record the editorial reasoning and remaining limitations."></textarea>
+            </label>
+          </div>
+          <button type="button" data-action="save-editorial-review">Record editorial review</button>
+        </div>` : ""}` : ""}
     ${(summary.unresolved_claims || []).length ? `
       <div class="panel-heading" style="margin-top: 18px"><h3>Unresolved claims</h3></div>
       <div class="check-list">

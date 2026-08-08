@@ -22,10 +22,14 @@ from core.production.content.quality_locales import (
     rule_pack,
     transition_present,
 )
+from core.production.content.editorial_rubric import (
+    build_editorial_rubric,
+    extract_source_anchors,
+)
 from core.production.content.script_fact_check.language import tokenize
 
 
-ANALYZER_VERSION = "deterministic-content-quality/2"
+ANALYZER_VERSION = "deterministic-content-quality/3"
 _SCENE_HEADER_RE = re.compile(
     r"(?mi)^(?:Scene|\u0421\u0446\u0435\u043d\u0430)\s+(\d+)\s*:\s*(.*)$"
 )
@@ -49,6 +53,8 @@ class ContentQualityAnalysis:
     recommendations: tuple[str, ...]
     evidence: tuple[dict[str, Any], ...]
     unresolved_claims: tuple[dict[str, Any], ...]
+    editorial_rubric: dict[str, Any]
+    source_anchors: tuple[dict[str, Any], ...]
 
 
 def analyze_content_quality(
@@ -62,6 +68,8 @@ def analyze_content_quality(
     evidence_items: list[Evidence],
     valid_source_ids: set[str],
     locale: str | None = None,
+    story_plan: dict[str, Any] | None = None,
+    story_beats: tuple[dict[str, Any], ...] = (),
 ) -> ContentQualityAnalysis:
     blockers: list[str] = []
     warnings: list[str] = []
@@ -363,6 +371,13 @@ def analyze_content_quality(
         "style_preset": config.style_preset,
         "target_audience": config.target_audience,
     }
+    source_anchors = extract_source_anchors(normalized, valid_source_ids)
+    editorial_rubric = build_editorial_rubric(
+        metrics,
+        story_plan=story_plan,
+        beats=story_beats,
+        source_anchors=source_anchors,
+    )
     status = "blocked" if blockers else ("warning" if warnings else "passed")
     return ContentQualityAnalysis(
         status=status,
@@ -372,6 +387,8 @@ def analyze_content_quality(
         recommendations=tuple(dict.fromkeys(recommendations)),
         evidence=evidence,
         unresolved_claims=unresolved,
+        editorial_rubric=editorial_rubric.to_dict(),
+        source_anchors=source_anchors,
     )
 
 

@@ -529,6 +529,7 @@ async function handleAction(action, button) {
     "validate-final": () => submitQuality("validate"),
     "fact-check-final": () => submitQuality("fact-check"),
     "analyze-content-quality": () => submitQuality("content-quality"),
+    "save-editorial-review": saveEditorialReview,
     "save-audio-profile": saveAudioProfile,
     "generate-missing-audio": () => generateAudio("missing"),
     "generate-selected-audio": () => generateAudio("selected"),
@@ -2385,6 +2386,41 @@ async function refreshWorkspace(render = true) {
   applyProductionSnapshot(production);
   renderChrome();
   if (render) await renderCurrentView();
+}
+
+async function saveEditorialReview() {
+  const summary = state.workspace.content_quality_summary;
+  if (!summary?.available || summary.stale) {
+    throw new ApiError("Run content-quality analysis for the approved revision first.");
+  }
+  const dimensions = summary.editorial_rubric?.dimensions || [];
+  const checks = [...document.querySelectorAll(".editorial-check")];
+  if (checks.length !== dimensions.length || checks.some((item) => !item.checked)) {
+    throw new ApiError("Acknowledge every editorial rubric dimension.");
+  }
+  const operatorId = document.querySelector("#editorial-review-operator").value.trim();
+  const notes = document.querySelector("#editorial-review-notes").value.trim();
+  if (!operatorId || !notes) {
+    throw new ApiError("Enter an operator identifier and editorial review notes.");
+  }
+  await request(topicPath(state.topicId, "/editorial-review"), {
+    method: "POST",
+    body: {
+      revision_id: summary.revision_id,
+      content_sha256: summary.content_sha256,
+      operator_id: operatorId,
+      decision: document.querySelector("#editorial-review-decision").value,
+      notes,
+      checklist: checks.map((item) => ({
+        dimension_id: item.dataset.dimensionId,
+        acknowledged: true,
+        note: `Reviewed against the current revision: ${notes}`,
+      })),
+    },
+  });
+  await refreshWorkspace(false);
+  elements.main.innerHTML = renderQuality(state.workspace);
+  toast("Editorial review recorded.", "success");
 }
 
 async function refreshJobs(render = true) {

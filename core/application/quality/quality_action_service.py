@@ -17,10 +17,19 @@ from core.domain.quality import (
     ContentQualityReport,
     ValidationReport,
 )
+from core.domain.editorial import (
+    EditorialChecklistItem,
+    EditorialReview,
+    EditorialRubric,
+)
 from core.application.config.generation_config_loader import (
     load_generation_config,
 )
 from core.infrastructure.storage.paths import DATA_DIR, OUTPUT_DIR
+from core.infrastructure.storage.approval_store import ApprovalStore
+from core.infrastructure.storage.editorial_review_store import (
+    EditorialReviewStore,
+)
 from core.infrastructure.storage.quality_report_store import (
     QualityReportStore,
 )
@@ -71,6 +80,8 @@ class QualityActionService:
         output_dir: Path | None = None,
         revision_store: RevisionStore | None = None,
         report_store: QualityReportStore | None = None,
+        approval_store: ApprovalStore | None = None,
+        editorial_review_store: EditorialReviewStore | None = None,
     ) -> None:
         self.data_dir = Path(data_dir) if data_dir is not None else DATA_DIR
         self.output_dir = (
@@ -81,6 +92,10 @@ class QualityActionService:
         )
         self.report_store = report_store or QualityReportStore(
             self.output_dir
+        )
+        self.approval_store = approval_store or ApprovalStore(self.output_dir)
+        self.editorial_review_store = (
+            editorial_review_store or EditorialReviewStore(self.output_dir)
         )
 
     def validate_artifact(
@@ -220,6 +235,7 @@ class QualityActionService:
             for source in source_store.list(topic_id)
             if source.enabled
         }
+        story_plan, story_beats = self._approved_story_context(topic_id)
         analysis = analyze_content_quality(
             text,
             config=config.script.quality,
@@ -230,6 +246,8 @@ class QualityActionService:
             evidence_items=evidence,
             valid_source_ids=valid_source_ids,
             locale=config.script.language,
+            story_plan=story_plan,
+            story_beats=story_beats,
         )
         report = ContentQualityReport(
             report_id=_report_id("content"),
@@ -246,9 +264,58 @@ class QualityActionService:
             recommendations=analysis.recommendations,
             evidence=analysis.evidence,
             unresolved_claims=analysis.unresolved_claims,
+            editorial_rubric=analysis.editorial_rubric,
+            source_anchors=analysis.source_anchors,
         )
         self.report_store.save_content_quality(report)
         return report
+
+    def _approved_story_context(
+        self,
+        topic_id: str,
+    ) -> tuple[dict[str, Any] | None, tuple[dict[str, Any], ...]]:
+        outline_ref = ArtifactRef(ArtifactKind.OUTLINE)
+        scene_plan_ref = ArtifactRef(ArtifactKind.SCENE_PLAN)
+        story_plan: dict[str, Any] | None = None
+        beats: list[dict[str, Any]] = []
+        outline_path = self.approval_store.approval_path(topic_id, outline_ref)
+        if outline_path.is_file():
+            approval = self.approval_store.load_approval(topic_id, outline_ref)
+            revision = self.revision_store.load_revision(
+                topic_id,
+                outline_ref,
+                approval.approved_revision_id,
+            )
+            if isinstance(revision.content, dict) and isinstance(
+                revision.content.get("story_plan"),
+                dict,
+            ):
+                story_plan = dict(revision.content["story_plan"])
+        scene_path = self.approval_store.approval_path(topic_id, scene_plan_ref)
+        if scene_path.is_file():
+            approval = self.approval_store.load_approval(topic_id, scene_plan_ref)
+            revision = self.revision_store.load_revision(
+                topic_id,
+                scene_plan_ref,
+                approval.approved_revision_id,
+            )
+            scenes = (
+                revision.content.get("scenes")
+                if isinstance(revision.content, dict)
+                else None
+            )
+            if isinstance(scenes, list):
+                for scene in scenes:
+                    scene_beats = (
+                        scene.get("beats") if isinstance(scene, dict) else None
+                    )
+                    if isinstance(scene_beats, list):
+                        beats.extend(
+                            dict(beat)
+                            for beat in scene_beats
+                            if isinstance(beat, dict)
+                        )
+        return story_plan, tuple(beats)
 
     def validation_status(
         self,
@@ -294,12 +361,105 @@ class QualityActionService:
         revision_id: str | None,
         content_sha256: str | None,
     ) -> dict[str, Any]:
-        return self._status(
+        status = self._status(
             self.report_store.list_content_quality(topic_id, artifact_ref),
             revision_id=revision_id,
             content_sha256=content_sha256,
             stale_reason=StaleReason.CONTENT_QUALITY_OUTDATED,
         )
+        status["editorial_review"] = self.editorial_review_status(
+            topic_id,
+            revision_id=revision_id,
+            content_sha256=content_sha256,
+        )
+        return status
+
+    def save_editorial_review(
+        self,
+        topic_id: str,
+        *,
+        revision_id: str,
+        content_sha256: str,
+        operator_id: str,
+        decision: str,
+        notes: str,
+        checklist: list[dict[str, Any]],
+    ) -> EditorialReview:
+        artifact_ref = ArtifactRef(ArtifactKind.FINAL_SCRIPT)
+        revision = self._revision(topic_id, artifact_ref, revision_id)
+        if revision.content_sha256 != content_sha256:
+            raise ValidationError(
+                "editorial review content_sha256 does not match the revision"
+            )
+        reports = [
+            report
+            for report in self.report_store.list_content_quality(
+                topic_id,
+                artifact_ref,
+            )
+            if report.revision_id == revision_id
+            and report.content_sha256 == content_sha256
+        ]
+        if not reports:
+            raise ValidationError(
+                "a fresh content-quality report is required before editorial review"
+            )
+        rubric_data = reports[-1].editorial_rubric
+        if not rubric_data:
+            raise ValidationError(
+                "the content-quality report does not contain an editorial rubric"
+            )
+        rubric = EditorialRubric.from_dict(rubric_data)
+        if not isinstance(checklist, list) or not all(
+            isinstance(item, dict) for item in checklist
+        ):
+            raise ValidationError("editorial checklist must be a list of objects")
+        parsed = tuple(
+            EditorialChecklistItem.from_dict(item) for item in checklist
+        )
+        if tuple(item.dimension_id for item in parsed) != tuple(
+            item.dimension_id for item in rubric.dimensions
+        ):
+            raise ValidationError(
+                "editorial checklist does not match the current rubric"
+            )
+        review = EditorialReview(
+            review_id=_report_id("editorial"),
+            topic_id=topic_id,
+            revision_id=revision_id,
+            content_sha256=content_sha256,
+            operator_id=operator_id,
+            decision=decision,
+            notes=notes,
+            created_at=_timestamp(),
+            checklist=parsed,
+            rubric_version=rubric.rubric_version,
+        )
+        self.editorial_review_store.save(review)
+        return review
+
+    def editorial_review_status(
+        self,
+        topic_id: str,
+        *,
+        revision_id: str | None,
+        content_sha256: str | None,
+    ) -> dict[str, Any]:
+        reviews = self.editorial_review_store.list(topic_id)
+        if not reviews:
+            return {"available": False, "stale": False}
+        current = [
+            review
+            for review in reviews
+            if review.revision_id == revision_id
+            and review.content_sha256 == content_sha256
+        ]
+        latest = current[-1] if current else reviews[-1]
+        return {
+            "available": True,
+            "stale": not bool(current),
+            "review": latest.to_dict(),
+        }
 
     @staticmethod
     def _status(

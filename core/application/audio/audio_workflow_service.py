@@ -38,6 +38,7 @@ from core.production.audio.providers.base import (
     AudioProviderResponse,
 )
 from core.production.audio.providers.factory import create_audio_provider
+from core.production.content.editorial_rubric import strip_source_anchors
 from core.production.video.tool_resolver import MediaToolResolver
 from exceptions.validation import ValidationError
 
@@ -743,7 +744,9 @@ class AudioWorkflowService:
                 if isinstance(revision.content, dict):
                     narration = revision.content.get("narration")
                     if isinstance(narration, str) and narration.strip():
-                        text = narration
+                        viewer_text = strip_source_anchors(narration)
+                        if viewer_text:
+                            text = viewer_text
             if require_approved and (script_id is None or text is None):
                 raise ValidationError(
                     f"approved scene script is required: {scene.scene_id}"

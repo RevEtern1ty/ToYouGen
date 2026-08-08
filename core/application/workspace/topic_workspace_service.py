@@ -400,6 +400,17 @@ def _content_quality_summary(
         unresolved_claims=_mapping_tuple(
             report.get("unresolved_claims")
         ),
+        editorial_rubric=(
+            dict(report["editorial_rubric"])
+            if isinstance(report.get("editorial_rubric"), dict)
+            else {}
+        ),
+        source_anchors=_mapping_tuple(report.get("source_anchors")),
+        editorial_review=(
+            dict(bound_status["editorial_review"])
+            if isinstance(bound_status.get("editorial_review"), dict)
+            else {}
+        ),
     )
 
 

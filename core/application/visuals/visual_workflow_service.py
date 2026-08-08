@@ -31,6 +31,7 @@ from core.production.visuals.providers import (
     VisualProvider,
     create_visual_provider,
 )
+from core.production.content.editorial_rubric import strip_source_anchors
 from core.production.visuals.visual_processor import (
     VISUAL_VALIDATOR_VERSION,
     VisualInspection,
@@ -1054,7 +1055,9 @@ class VisualWorkflowService:
                 if isinstance(revision.content, dict):
                     candidate = revision.content.get("narration")
                     if isinstance(candidate, str) and candidate.strip():
-                        narration = candidate
+                        viewer_text = strip_source_anchors(candidate)
+                        if viewer_text:
+                            narration = viewer_text
             if require_approved and (script_id is None or narration is None):
                 raise ValidationError(
                     f"approved scene script is required: {scene.scene_id}"

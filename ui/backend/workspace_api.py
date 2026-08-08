@@ -606,6 +606,11 @@ ROUTES = (
         "content_quality_job",
     ),
     _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/editorial-review",
+        "editorial_review",
+    ),
+    _route(
         "GET",
         r"/api/topics/(?P<topic_id>[^/]+)/assets",
         "assets",
@@ -1314,6 +1319,30 @@ class WorkspaceApi:
             )
         if action == "workspace":
             return self.workspace.get_workspace(topic_id).to_dict(), 200
+        if action == "editorial_review":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {
+                    "revision_id",
+                    "content_sha256",
+                    "operator_id",
+                    "decision",
+                    "notes",
+                    "checklist",
+                },
+                "editorial review request",
+            )
+            review = self.workspace.quality_service.save_editorial_review(
+                topic_id,
+                revision_id=_required_string(data, "revision_id"),
+                content_sha256=_required_string(data, "content_sha256"),
+                operator_id=_required_string(data, "operator_id"),
+                decision=_required_string(data, "decision"),
+                notes=_required_string(data, "notes"),
+                checklist=_required_mapping_list(data, "checklist"),
+            )
+            return review.to_dict(), 201
         if action == "context":
             return self.projects.get_context(topic_id), 200
         if action == "context_save":
@@ -2453,6 +2482,18 @@ def _required_string_list(
             f"{field} must be a list of non-empty strings"
         )
     return list(value)
+
+
+def _required_mapping_list(
+    data: Mapping[str, Any],
+    field: str,
+) -> list[dict[str, Any]]:
+    value = data.get(field)
+    if not isinstance(value, list) or not all(
+        isinstance(item, Mapping) for item in value
+    ):
+        raise ValidationError(f"{field} must be a list of objects")
+    return [dict(item) for item in value]
 
 
 def _single_query_value(

@@ -17,6 +17,7 @@ from core.domain.rendering import (
     SubtitleSegment,
     VisualAllocation,
 )
+from core.production.content.editorial_rubric import strip_source_anchors
 from exceptions.validation import ValidationError
 
 
@@ -222,7 +223,10 @@ class RenderPlanService:
         narration = content.get("narration") if isinstance(content, dict) else None
         if not isinstance(narration, str) or not narration.strip():
             raise ValidationError(f"approved narration is empty: {scene_id}")
-        return narration.strip()
+        viewer_text = strip_source_anchors(narration)
+        if not viewer_text:
+            raise ValidationError(f"approved narration is empty: {scene_id}")
+        return viewer_text
 
     def _visual_allocations(
         self,

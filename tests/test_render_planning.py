@@ -227,6 +227,33 @@ def test_render_plan_is_deterministic_and_revision_bound(tmp_path: Path) -> None
     assert first.scenes[1].subtitle_segments[0].timing_source == "scene_duration"
 
 
+def test_source_anchors_never_reach_render_subtitles(tmp_path: Path) -> None:
+    source_texts = {
+        "scene_one": "The opening [source:source_001] follows evidence.",
+        "scene_two": "The conclusion [source:source_002] supports action.",
+    }
+    viewer_texts = {
+        "scene_one": "The opening follows evidence.",
+        "scene_two": "The conclusion supports action.",
+    }
+    service = RenderPlanService(
+        workspace_service=_Workspace(tmp_path, source_texts),
+        audio_store=_AudioStore(tmp_path / "audio", viewer_texts),
+        visual_store=_VisualStore(tmp_path / "visuals"),
+        clock=lambda: NOW,
+    )
+
+    plan = service.build(TOPIC)
+    subtitles = [
+        segment.text
+        for scene in plan.scenes
+        for segment in scene.subtitle_segments
+    ]
+
+    assert subtitles == list(viewer_texts.values())
+    assert all("[source:" not in text for text in subtitles)
+
+
 def test_render_plan_enforces_effective_maximum_duration(tmp_path: Path) -> None:
     service = _service(tmp_path)
     topic_root = service.workspace.data_dir / TOPIC
