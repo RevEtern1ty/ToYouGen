@@ -68,7 +68,12 @@ def plan_visual_events(
                 f"approved story beats are required for visual planning: {scene_id}"
             )
         for raw_beat in raw_beats:
-            beat = StoryBeat.from_dict(raw_beat)
+            try:
+                beat = StoryBeat.from_dict(raw_beat)
+            except (TypeError, ValueError) as exc:
+                raise ValidationError(
+                    f"story beat is invalid for visual planning: {scene_id}"
+                ) from exc
             beat_ids.append(beat.beat_id)
             durations = _event_durations(float(beat.expected_duration_sec))
             for local_index, duration in enumerate(durations, start=1):
