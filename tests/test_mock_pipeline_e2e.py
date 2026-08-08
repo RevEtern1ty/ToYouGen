@@ -125,8 +125,8 @@ def test_default_text_pipeline_succeeds_at_mvp_boundary(tmp_path, monkeypatch):
         revision.prompt_revision_id
         for revision in prompt_generated_revisions
     } == {
-        "default_outline_v1",
-        "default_scene_plan_v1",
+        "default_outline_v2",
+        "default_scene_plan_v2",
         "default_scene_script_v1",
     }
     rendered_records = [
@@ -145,8 +145,8 @@ def test_default_text_pipeline_succeeds_at_mvp_boundary(tmp_path, monkeypatch):
         rendered["prompt_revision_id"]
         for rendered in rendered_records
     } == {
-        "default_outline_v1",
-        "default_scene_plan_v1",
+        "default_outline_v2",
+        "default_scene_plan_v2",
         "default_scene_script_v1",
     }
     assert {

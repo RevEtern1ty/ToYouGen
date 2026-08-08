@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from core.domain.story import StoryBeat, StoryPlan
+
 
 @dataclass
 class OutlineSection:
@@ -45,9 +47,14 @@ class OutlineDocument:
     target_duration_sec: int
     style: str
     sections: list[OutlineSection] = field(default_factory=list)
+    story_plan: StoryPlan | None = None
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        value = asdict(self)
+        value["story_plan"] = (
+            self.story_plan.to_dict() if self.story_plan is not None else None
+        )
+        return value
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "OutlineDocument":
@@ -60,6 +67,7 @@ class OutlineDocument:
                 "target_duration_sec",
                 "style",
                 "sections",
+                "story_plan",
             },
             "outline",
         )
@@ -73,6 +81,11 @@ class OutlineDocument:
                 OutlineSection.from_dict(section)
                 for section in _as_dict_list(data.get("sections"))
             ],
+            story_plan=(
+                StoryPlan.from_dict(data["story_plan"])
+                if data.get("story_plan") is not None
+                else None
+            ),
         )
 
 
@@ -90,9 +103,12 @@ class ScenePlan:
     image_count: int
     fact_claim_ids: list[str] = field(default_factory=list)
     status: str = "planned"
+    beats: list[StoryBeat] = field(default_factory=list)
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        value = asdict(self)
+        value["beats"] = [beat.to_dict() for beat in self.beats]
+        return value
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "ScenePlan":
@@ -111,6 +127,7 @@ class ScenePlan:
                 "image_count",
                 "fact_claim_ids",
                 "status",
+                "beats",
             },
             "scene plan",
         )
@@ -127,6 +144,10 @@ class ScenePlan:
             image_count=_as_int(data.get("image_count")),
             fact_claim_ids=_as_str_list(data.get("fact_claim_ids")),
             status=_as_str(data.get("status")) or "planned",
+            beats=[
+                StoryBeat.from_dict(beat)
+                for beat in _as_dict_list(data.get("beats"))
+            ],
         )
 
 

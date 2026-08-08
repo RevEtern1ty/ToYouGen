@@ -13,6 +13,9 @@ Local source statements and notes (not independently verified):
 Task:
 - Create a sequence of video scenes that covers the outline in order.
 - Each scene must have a clear narration goal and visual production direction.
+- Split every scene into meaningful beats that map to a script range, function, expected duration, evidence requirement, source ids, and visual intent.
+- For a typical 8-10 minute plan, return 12-18 beats in total across all scenes.
+- Use re-hooks and mini-payoffs only where they serve the selected story strategy.
 - Keep narration empty for this planning step.
 - Use the context, outline, and local source statements as the factual boundary.
 - Do not invent unsupported facts, dates, sources, quotations, or statistics.
@@ -29,6 +32,7 @@ Output requirements:
 - Do not include fake sources.
 - Use stable ids like scene_001, scene_002.
 - Set status to planned.
+- Use stable global beat ids like beat_001 and beat schema_version 1.
 
 JSON schema:
 {{ output_schema }}

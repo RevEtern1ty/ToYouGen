@@ -9,6 +9,10 @@ from core.production.content.text_generation.providers.base import (
     require_prompt,
     require_purpose,
 )
+from core.production.content.text_generation.story_planning import (
+    upgrade_outline_story_plan,
+    upgrade_scene_beat_plan,
+)
 
 ResponseFactory = Callable[[], str]
 
@@ -54,46 +58,59 @@ def _fallback_response(prompt: str, purpose: str) -> str:
     if purpose == "outline":
         topic = _extract_field(prompt, "Topic") or "mock_topic"
         return _json(
-            {
-                "topic": _slug(topic),
-                "title": topic.strip().title(),
-                "language": "en",
-                "target_duration_sec": 180,
-                "style": "documentary",
-                "sections": [
-                    {
-                        "id": "section_001",
-                        "title": "Mock Section",
-                        "purpose": "Provide deterministic mock outline coverage.",
-                        "key_points": ["Mock provider uses no network."],
-                        "estimated_duration_sec": 180,
-                    }
-                ],
-            }
+            upgrade_outline_story_plan(
+                {
+                    "topic": _slug(topic),
+                    "title": topic.strip().title(),
+                    "language": "en",
+                    "target_duration_sec": 180,
+                    "style": "documentary",
+                    "sections": [
+                        {
+                            "id": "section_001",
+                            "title": "Mock Section",
+                            "purpose": "Provide deterministic mock outline coverage.",
+                            "key_points": ["Mock provider uses no network."],
+                            "estimated_duration_sec": 180,
+                        }
+                    ],
+                }
+            )
         )
 
     if purpose == "scene_plan":
         topic = _extract_field(prompt, "Topic") or "mock_topic"
         return _json(
-            {
-                "topic": _slug(topic),
-                "scenes": [
-                    {
-                        "id": "scene_001",
-                        "section_id": "section_001",
-                        "order": 1,
-                        "title": "Mock Scene",
-                        "narration_goal": "Explain the deterministic mock scene.",
-                        "narration": "",
-                        "duration_sec_estimate": 45,
-                        "visual_summary": "Simple documentary visual direction.",
-                        "mood": "clear",
-                        "image_count": 1,
-                        "fact_claim_ids": [],
-                        "status": "planned",
-                    }
-                ],
-            }
+            upgrade_scene_beat_plan(
+                {
+                    "topic": _slug(topic),
+                    "scenes": [
+                        {
+                            "id": "scene_001",
+                            "section_id": "section_001",
+                            "order": 1,
+                            "title": "Mock Scene",
+                            "narration_goal": "Explain the deterministic mock scene.",
+                            "narration": "",
+                            "duration_sec_estimate": 45,
+                            "visual_summary": "Simple documentary visual direction.",
+                            "mood": "clear",
+                            "image_count": 1,
+                            "fact_claim_ids": [],
+                            "status": "planned",
+                        }
+                    ],
+                },
+                {
+                    "topic": _slug(topic),
+                    "title": topic.strip().title(),
+                    "target_duration_sec": 45,
+                    "style": "documentary",
+                    "sections": [
+                        {"key_points": ["Mock provider uses no network."]}
+                    ],
+                },
+            )
         )
 
     if purpose == "scene_script":
@@ -101,7 +118,10 @@ def _fallback_response(prompt: str, purpose: str) -> str:
             {
                 "id": "scene_001",
                 "title": "Mock Scene",
-                "narration": "Mock Scene. This deterministic narration is produced without network access.",
+                "narration": (
+                    "Mock Scene. This deterministic narration is produced without "
+                    "network access."
+                ),
                 "word_count": 10,
                 "estimated_duration_sec": 45,
                 "status": "written",

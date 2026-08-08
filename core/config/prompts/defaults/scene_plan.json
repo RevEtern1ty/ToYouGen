@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "prompt_revision_id": "default_scene_plan_v1",
+  "prompt_revision_id": "default_scene_plan_v2",
   "stage": "scene_plan",
-  "created_at": "2026-01-01T00:00:00Z",
-  "name": "Built-in scene-plan prompt",
-  "description": "Original production scene-plan prompt migrated from prompt_builder.py.",
-  "system_template": "You are converting a documentary outline into a production scene plan.",
+  "created_at": "2026-08-08T00:00:00Z",
+  "name": "Built-in beat-level scene-plan prompt",
+  "description": "Production scene-plan prompt with beat functions, source needs, and visual intents.",
+  "system_template": "You are converting an evidence-led story plan into a beat-level production scene plan.",
   "user_template_file": "scene_plan.user.txt",
   "variable_schema": {
     "topic": {
@@ -56,6 +56,6 @@
   },
   "metadata": {
     "built_in": true,
-    "version": 1
+    "version": 2
   }
 }

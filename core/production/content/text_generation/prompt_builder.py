@@ -76,6 +76,25 @@ def build_outline_prompt_variables(
                 "language": profile["language"],
                 "target_duration_sec": profile["target_duration_sec"],
                 "style": profile["style"],
+                "story_plan": {
+                    "audience": "string",
+                    "core_promise": "string",
+                    "opening_hook": "string",
+                    "primary_question": "string",
+                    "causal_spine": ["string", "string"],
+                    "tension_or_uncertainty": "string",
+                    "evidence_progression": ["string"],
+                    "curiosity_gaps": ["string"],
+                    "re_hook_points": ["string"],
+                    "mini_payoffs": ["string"],
+                    "final_payoff": "string",
+                    "practical_conclusion": "string",
+                    "callback": "string",
+                    "optional_cta": None,
+                    "strategy_preset": f"{profile['style']}_v1",
+                    "strategy_version": "story_strategy_v1",
+                    "schema_version": 1,
+                },
                 "sections": [
                     {
                         "id": "section_001",
@@ -167,6 +186,21 @@ def build_scene_plan_prompt_variables(
                         "image_count": images_per_scene,
                         "fact_claim_ids": [],
                         "status": "planned",
+                        "beats": [
+                            {
+                                "beat_id": "beat_001",
+                                "function": "hook",
+                                "summary": "string",
+                                "script_range": "scene_001:0%-25%",
+                                "visual_intent": "RESET_ATTENTION",
+                                "expected_duration_sec": 15,
+                                "evidence_requirement": "string",
+                                "source_ids": [],
+                                "re_hook": None,
+                                "payoff": None,
+                                "schema_version": 1,
+                            }
+                        ],
                     }
                 ],
             }

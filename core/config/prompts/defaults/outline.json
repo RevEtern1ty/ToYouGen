@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "prompt_revision_id": "default_outline_v1",
+  "prompt_revision_id": "default_outline_v2",
   "stage": "outline",
-  "created_at": "2026-01-01T00:00:00Z",
-  "name": "Built-in outline prompt",
-  "description": "Original production outline prompt migrated from prompt_builder.py.",
-  "system_template": "You are planning a production-ready documentary script outline.",
+  "created_at": "2026-08-08T00:00:00Z",
+  "name": "Built-in story and outline prompt",
+  "description": "Production outline prompt with an explicit versioned story plan.",
+  "system_template": "You are planning an evidence-led production story and documentary outline.",
   "user_template_file": "outline.user.txt",
   "variable_schema": {
     "topic": {
@@ -41,6 +41,6 @@
   },
   "metadata": {
     "built_in": true,
-    "version": 1
+    "version": 2
   }
 }

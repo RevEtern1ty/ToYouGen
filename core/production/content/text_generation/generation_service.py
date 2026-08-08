@@ -33,6 +33,10 @@ from core.production.content.text_generation.providers import (
     create_text_generation_provider,
 )
 from core.production.content.text_generation.schemas import response_schema_for
+from core.production.content.text_generation.story_planning import (
+    upgrade_outline_story_plan,
+    upgrade_scene_beat_plan,
+)
 from core.production.content.text_generation.json_parser import parse_json_response
 from core.production.content.text_generation.mock_engine import (
     MockStructuredTextGenerationEngine,
@@ -142,14 +146,9 @@ class StructuredTextGenerationService:
                 facts_text=facts_text,
                 config=self.config,
             ),
-            response_builder=lambda raw: _build_and_validate(
+            response_builder=lambda raw: _build_outline_response(
                 raw,
-                "outline",
-                OutlineDocument.from_dict,
-                lambda document: validate_outline(
-                    document,
-                    expected_topic=topic,
-                ),
+                expected_topic=topic,
             ),
         )
 
@@ -673,8 +672,12 @@ def _build_scene_plan_response(
     fixed_scene_count: int | None,
     max_scenes: int,
 ) -> ScenesDocument:
-    scenes = _build_document(
-        raw_response,
+    data = upgrade_scene_beat_plan(
+        _parse_object(raw_response, "scene plan"),
+        outline.to_dict(),
+    )
+    scenes = _build_document_from_data(
+        data,
         "scene plan",
         ScenesDocument.from_dict,
     )
@@ -684,6 +687,7 @@ def _build_scene_plan_response(
             scenes,
             outline,
             expected_topic=expected_topic,
+            require_beats=True,
         ),
     )
     _validate_generated(
@@ -696,6 +700,30 @@ def _build_scene_plan_response(
         ),
     )
     return scenes
+
+
+def _build_outline_response(
+    raw_response: str,
+    *,
+    expected_topic: str,
+) -> OutlineDocument:
+    data = upgrade_outline_story_plan(
+        _parse_object(raw_response, "outline")
+    )
+    outline = _build_document_from_data(
+        data,
+        "outline",
+        OutlineDocument.from_dict,
+    )
+    _validate_generated(
+        "outline",
+        lambda: validate_outline(
+            outline,
+            expected_topic=expected_topic,
+            require_story_plan=True,
+        ),
+    )
+    return outline
 
 
 def _build_scene_script_response(
@@ -721,7 +749,7 @@ def _build_scene_script_response(
 def _build_document_from_data(data: dict, label: str, factory):
     try:
         return factory(data)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, ValidationError) as exc:
         raise GenerationError(f"Generated {label} has invalid fields: {exc}") from exc
 
 
@@ -737,9 +765,14 @@ def _validate_scene_plan_contract(
     outline: OutlineDocument,
     *,
     expected_topic: str,
+    require_beats: bool = False,
 ) -> None:
     validate_outline(outline, expected_topic=expected_topic)
-    validate_scenes_against_outline(scenes, outline)
+    validate_scenes_against_outline(
+        scenes,
+        outline,
+        require_beats=require_beats,
+    )
 
 
 def _schema_feedback(message: str) -> str:

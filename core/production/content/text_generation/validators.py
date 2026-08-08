@@ -23,6 +23,7 @@ def validate_outline(
     outline: OutlineDocument,
     *,
     expected_topic: str | None = None,
+    require_story_plan: bool = False,
 ) -> None:
     _require_text(outline.topic, "outline topic")
     _require_text(outline.title, "outline title")
@@ -36,6 +37,8 @@ def validate_outline(
         raise ValidationError("outline target_duration_sec must be > 0")
     if not outline.sections:
         raise ValidationError("outline must have at least 1 section")
+    if require_story_plan and outline.story_plan is None:
+        raise ValidationError("outline story_plan is required for new generation")
 
     _ensure_unique(
         [section.id for section in outline.sections],
@@ -61,6 +64,7 @@ def validate_scenes(
     scenes: ScenesDocument,
     *,
     expected_topic: str | None = None,
+    require_beats: bool = False,
 ) -> None:
     _require_text(scenes.topic, "scenes topic")
     if expected_topic is not None and scenes.topic != expected_topic:
@@ -86,16 +90,26 @@ def validate_scenes(
             f"scene order must be contiguous starting at 1: {actual_order}"
         )
 
+    beat_ids: list[str] = []
     for scene in scenes.scenes:
-        _validate_scene(scene)
+        _validate_scene(scene, require_beats=require_beats)
+        beat_ids.extend(beat.beat_id for beat in scene.beats)
+    _ensure_unique(beat_ids, "story beat ids must be unique")
 
 
 def validate_scenes_against_outline(
     scenes: ScenesDocument,
     outline: OutlineDocument,
+    *,
+    require_story_plan: bool = False,
+    require_beats: bool = False,
 ) -> None:
-    validate_outline(outline)
-    validate_scenes(scenes, expected_topic=outline.topic)
+    validate_outline(outline, require_story_plan=require_story_plan)
+    validate_scenes(
+        scenes,
+        expected_topic=outline.topic,
+        require_beats=require_beats,
+    )
     section_order = {
         section.id: index
         for index, section in enumerate(outline.sections)
@@ -123,6 +137,12 @@ def validate_scenes_against_outline(
     reference_order = [section_order[value] for value in referenced_sections]
     if reference_order != sorted(reference_order):
         raise ValidationError("scene plan does not follow outline section order")
+    beat_count = sum(len(scene.beats) for scene in scenes.scenes)
+    if require_beats and 480 <= outline.target_duration_sec <= 600:
+        if not 12 <= beat_count <= 18:
+            raise ValidationError(
+                "an 8-10 minute story plan must contain 12-18 beats"
+            )
 
 
 def validate_scene_count_contract(
@@ -144,7 +164,7 @@ def validate_scene_count_contract(
         )
 
 
-def _validate_scene(scene: ScenePlan) -> None:
+def _validate_scene(scene: ScenePlan, *, require_beats: bool = False) -> None:
     _require_text(scene.id, "scene id")
     _require_text(scene.section_id, f"scene section_id: {scene.id}")
     _require_text(scene.title, f"scene title: {scene.id}")
@@ -169,6 +189,16 @@ def _validate_scene(scene: ScenePlan) -> None:
         )
     if scene.image_count <= 0:
         raise ValidationError(f"scene image_count must be > 0: {scene.id}")
+    if require_beats and not scene.beats:
+        raise ValidationError(f"scene beats cannot be empty: {scene.id}")
+    if scene.beats:
+        planned_duration = sum(beat.expected_duration_sec for beat in scene.beats)
+        if planned_duration != scene.duration_sec_estimate:
+            raise ValidationError(
+                "scene beat durations must match scene duration: "
+                f"{scene.id} ({planned_duration} != "
+                f"{scene.duration_sec_estimate})"
+            )
 
 
 def validate_scene_scripts(

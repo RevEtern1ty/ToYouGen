@@ -27,14 +27,19 @@ from exceptions.validation import ValidationError
 
 
 FIXED_TIME = datetime(2026, 7, 30, 12, 0, tzinfo=timezone.utc)
+DEFAULT_PROMPT_IDS = {
+    "outline": "default_outline_v2",
+    "scene_plan": "default_scene_plan_v2",
+    "scene_script": "default_scene_script_v1",
+}
 PROMPT_HASHES = {
-    "outline": "6cadea7ac62641b860c4ce8e470ff7ad9ee5de238f2120a7d1ee2ab90acce9ce",
-    "scene_plan": "5d3d53d7045e5fde60c0d8461cc29102d0a0710195c25487e01e741e03f60ea6",
+    "outline": "7f073f58559fc295df4a1e8085e60de2fd6a2189159afa83e49bf9b59587831a",
+    "scene_plan": "7bb249de59142768de3bc8a5f7783650eb103595a3e37b5fd863bcfe0c40c803",
     "scene_script": "3aa9cf5ae6125c2c36b116151ffdbb60b811304a23820c1b8ab97cd71b1613e7",
 }
 DEFAULT_PROMPT_HASHES = {
-    "outline": "bfa759bdf0892007abc5c6936022e17c5c6a7fce3f8667b04f320132250ca5b4",
-    "scene_plan": "b63b187f136e0e6e66046b9e6da790cb572f18c674b32ee32d6f0bd22c8f4106",
+    "outline": "5e9f9336b0b7fa725b1e52a98e70dff1d608c0a9bb4c120cb94373f142e869eb",
+    "scene_plan": "db1448628c2c1a22f9117d4a382957c210cf534a904e6a9cf4023acf66c2f197",
     "scene_script": "d33727fb232c4f61a3d78a139543f98e9a476fee673ba9274c3910754d07372a",
 }
 
@@ -51,7 +56,7 @@ def test_builtin_defaults_load_validate_and_separate_sections(tmp_path):
 
         assert revision.scope == PromptScope.DEFAULT
         assert revision.topic_id is None
-        assert revision.prompt_revision_id == f"default_{stage.value}_v1"
+        assert revision.prompt_revision_id == DEFAULT_PROMPT_IDS[stage.value]
         assert len(revision.content_sha256) == 64
         assert revision.system_template
         assert revision.user_template
@@ -141,7 +146,7 @@ def test_revisions_are_immutable_and_content_hash_is_verified(tmp_path):
     )
     payload = revision_path.read_text(encoding="utf-8")
     revision_path.write_text(
-        payload.replace("Built-in outline prompt", "Tampered prompt"),
+        payload.replace("Built-in story and outline prompt", "Tampered prompt"),
         encoding="utf-8",
     )
     with pytest.raises(PromptIntegrityError, match="content hash"):

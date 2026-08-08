@@ -5,6 +5,10 @@ import re
 from typing import Any
 
 from core.production.content.text_generation.prompt_builder import get_config_value
+from core.production.content.text_generation.story_planning import (
+    upgrade_outline_story_plan,
+    upgrade_scene_beat_plan,
+)
 
 
 class MockStructuredTextGenerationEngine:
@@ -43,14 +47,16 @@ class MockStructuredTextGenerationEngine:
                 }
             )
 
-        payload = {
-            "topic": topic,
-            "title": _title_from_topic(topic),
-            "language": get_config_value(config, "script.language", "en"),
-            "target_duration_sec": duration,
-            "style": get_config_value(config, "script.style", "documentary"),
-            "sections": sections,
-        }
+        payload = upgrade_outline_story_plan(
+            {
+                "topic": topic,
+                "title": _title_from_topic(topic),
+                "language": get_config_value(config, "script.language", "en"),
+                "target_duration_sec": duration,
+                "style": get_config_value(config, "script.style", "documentary"),
+                "sections": sections,
+            }
+        )
         return _json(payload)
 
     def generate_scene_plan(
@@ -125,7 +131,12 @@ class MockStructuredTextGenerationEngine:
                 }
             )
 
-        return _json({"topic": topic, "scenes": scenes})
+        return _json(
+            upgrade_scene_beat_plan(
+                {"topic": topic, "scenes": scenes},
+                outline_json,
+            )
+        )
 
     def generate_scene_script(
         self,
