@@ -17,6 +17,7 @@ REQUIRED_SCRIPTS = (
     "backup.ps1",
     "restore.ps1",
     "uninstall.ps1",
+    "scripts/qualify_windows_source_bootstrap.ps1",
 )
 
 
@@ -39,6 +40,16 @@ def test_release_scripts_are_present_and_avoid_global_environment_changes() -> N
     ).read_text(encoding="utf-8")
     assert "requires internet access to a Python package index" in install
     assert "offline bundle" in install
+    qualification = (
+        ROOT / "scripts" / "qualify_windows_source_bootstrap.ps1"
+    ).read_text(encoding="utf-8")
+    assert "CleanVM" in qualification
+    assert "SameHostIsolatedRoot" in qualification
+    assert "verify_release_package.py" in qualification
+    assert "test_real_ffmpeg_rendering.py" in qualification
+    assert "backup.ps1" in qualification
+    assert "restore.ps1" in qualification
+    assert "no_live_provider_calls" in qualification
 
 
 @pytest.mark.skipif(
