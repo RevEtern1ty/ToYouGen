@@ -48,7 +48,7 @@ class MediaToolResolver:
     ) -> None:
         self.explicit_ffmpeg = explicit_ffmpeg
         self.explicit_ffprobe = explicit_ffprobe
-        self.environment = dict(environment or os.environ)
+        self.environment = dict(os.environ if environment is None else environment)
         self.application_roots = tuple(
             application_roots
             or (

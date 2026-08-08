@@ -172,12 +172,14 @@ def test_resource_scheduler_bounds_queue_and_serializes_render() -> None:
     scheduler.shutdown()
 
 
-def test_media_tool_resolver_precedence_and_probe(tmp_path: Path) -> None:
+def test_media_tool_resolver_precedence_and_probe(tmp_path: Path, monkeypatch) -> None:
     suffix = ".exe" if os.name == "nt" else ""
     ffmpeg = tmp_path / f"ffmpeg{suffix}"
     ffprobe = tmp_path / f"ffprobe{suffix}"
     ffmpeg.write_bytes(b"fixture")
     ffprobe.write_bytes(b"fixture")
+    monkeypatch.setenv("TOYOUGEN_FFMPEG_PATH", "ignored-environment-ffmpeg")
+    monkeypatch.setenv("TOYOUGEN_FFPROBE_PATH", "ignored-environment-ffprobe")
 
     def runner(arguments, **kwargs):
         del kwargs
