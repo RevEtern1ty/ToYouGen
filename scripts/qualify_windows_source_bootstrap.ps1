@@ -9,6 +9,8 @@ param(
     [Parameter(Mandatory = $true)]
     [ValidateSet("CleanVM", "SameHostIsolatedRoot")]
     [string]$QualificationContext,
+    [string]$FFmpegPath = "",
+    [string]$FFprobePath = "",
     [ValidateRange(1024, 65535)]
     [int]$Port = 8879
 )
@@ -16,6 +18,16 @@ param(
 $ErrorActionPreference = "Stop"
 if ($env:OS -ne "Windows_NT") {
     throw "Windows source-bootstrap qualification must run on Windows."
+}
+if (
+    [string]::IsNullOrWhiteSpace($FFmpegPath) -xor
+    [string]::IsNullOrWhiteSpace($FFprobePath)
+) {
+    throw "FFmpegPath and FFprobePath must be supplied together."
+}
+if (-not [string]::IsNullOrWhiteSpace($FFmpegPath)) {
+    $env:TOYOUGEN_FFMPEG_PATH = (Resolve-Path -LiteralPath $FFmpegPath).Path
+    $env:TOYOUGEN_FFPROBE_PATH = (Resolve-Path -LiteralPath $FFprobePath).Path
 }
 
 $archive = (Resolve-Path -LiteralPath $ArchivePath).Path
@@ -191,6 +203,9 @@ $result = [ordered]@{
     first_launch_health = $healthStatus
     backup_restore = "passed"
     real_ffmpeg_tests = "passed_without_skips"
+    media_tool_source = if (
+        [string]::IsNullOrWhiteSpace($FFmpegPath)
+    ) { "resolver_or_path" } else { "explicit_external_pair" }
     golden_export = "passed"
     full_tests = $fullCases.Count
     full_skipped = $fullSkipped.Count

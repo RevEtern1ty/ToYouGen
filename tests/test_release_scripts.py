@@ -47,6 +47,8 @@ def test_release_scripts_are_present_and_avoid_global_environment_changes() -> N
     assert "SameHostIsolatedRoot" in qualification
     assert "verify_release_package.py" in qualification
     assert "test_real_ffmpeg_rendering.py" in qualification
+    assert "FFmpegPath and FFprobePath must be supplied together" in qualification
+    assert "TOYOUGEN_FFMPEG_PATH" in qualification
     assert "backup.ps1" in qualification
     assert "restore.ps1" in qualification
     assert "no_live_provider_calls" in qualification
