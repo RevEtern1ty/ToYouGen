@@ -8,6 +8,7 @@ import subprocess
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -99,6 +100,26 @@ def test_streaming_ingest_cleans_partial_disconnect(tmp_path: Path) -> None:
             temp_root=tmp_path / "ingest",
         )
     assert not list((tmp_path / "ingest").glob("*.part"))
+
+
+def test_streaming_ingest_disk_preflight_includes_safety_margin(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    content_length = 4096
+    reserve = 16 * 1024 * 1024
+    monkeypatch.setattr(
+        "core.application.assets.streaming_ingest.shutil.disk_usage",
+        lambda _path: SimpleNamespace(free=reserve + content_length - 1),
+    )
+
+    with pytest.raises(ValidationError, match="insufficient disk space"):
+        stage_upload(
+            io.BytesIO(b"x" * content_length),
+            content_length=content_length,
+            max_bytes=content_length,
+            temp_root=tmp_path / "ingest",
+        )
 
 
 def test_resource_scheduler_bounds_queue_and_serializes_render() -> None:

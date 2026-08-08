@@ -79,7 +79,7 @@ def test_100_project_listing_has_bounded_p95_and_response_size(
     assert len(projects) == 100
     assert workspace.calls == 0
     assert jobs.calls == len(measurements)
-    assert p95_ms < 1500, {
+    assert p95_ms < 150, {
         "median_ms": median(measurements),
         "p95_ms": p95_ms,
         "samples_ms": measurements,
