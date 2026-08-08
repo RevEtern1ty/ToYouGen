@@ -52,6 +52,9 @@ def test_release_scripts_are_present_and_avoid_global_environment_changes() -> N
     assert "backup.ps1" in qualification
     assert "restore.ps1" in qualification
     assert "no_live_provider_calls" in qualification
+    common = (ROOT / "scripts" / "release_common.ps1").read_text(encoding="utf-8")
+    assert "function Remove-ToYouGenStateFile" in common
+    assert "[System.IO.File]::Delete" in common
 
 
 @pytest.mark.skipif(

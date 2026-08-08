@@ -134,6 +134,15 @@ function Initialize-ToYouGenDirectories {
     }
 }
 
+function Remove-ToYouGenStateFile {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Path
+    )
+
+    [System.IO.File]::Delete([System.IO.Path]::GetFullPath($Path))
+}
+
 function Test-ToYouGenHealth {
     param(
         [Parameter(Mandatory = $true)]

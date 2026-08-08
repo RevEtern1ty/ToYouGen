@@ -21,7 +21,7 @@ if (-not (Test-Path -LiteralPath $Context.PidFile -PathType Leaf)) {
 $state = Get-Content -LiteralPath $Context.PidFile -Raw | ConvertFrom-Json
 $process = Get-Process -Id $state.pid -ErrorAction SilentlyContinue
 if (-not $process) {
-    Remove-Item -LiteralPath $Context.PidFile -Force
+    Remove-ToYouGenStateFile -Path $Context.PidFile
     Write-Host "Removed stale server state; ToYouGen was not running."
     exit 0
 }
@@ -51,5 +51,5 @@ if (Get-Process -Id $state.pid -ErrorAction SilentlyContinue) {
     }
     Stop-Process -Id $state.pid
 }
-Remove-Item -LiteralPath $Context.PidFile -Force
+Remove-ToYouGenStateFile -Path $Context.PidFile
 Write-Host "ToYouGen stopped."

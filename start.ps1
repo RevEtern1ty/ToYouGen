@@ -43,7 +43,7 @@ if (Test-Path -LiteralPath $Context.PidFile -PathType Leaf) {
     if ($process) {
         throw "Recorded process $($existing.pid) is not a healthy ToYouGen server. Run stop.ps1 -ForceRecordedProcess after inspection."
     }
-    Remove-Item -LiteralPath $Context.PidFile -Force
+    Remove-ToYouGenStateFile -Path $Context.PidFile
 }
 
 $listener = [System.Net.Sockets.TcpListener]::new(
@@ -93,7 +93,7 @@ for ($attempt = 0; $attempt -lt 80; $attempt++) {
 }
 if (-not $ready) {
     Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $Context.PidFile -Force -ErrorAction SilentlyContinue
+    Remove-ToYouGenStateFile -Path $Context.PidFile
     throw "ToYouGen did not become ready. Review $stderrLog."
 }
 
