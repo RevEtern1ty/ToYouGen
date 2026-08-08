@@ -1,194 +1,128 @@
-# Отчёт о выпуске первого полноценного видео
+# First Full Video Release Report
 
-## Результат
+## Status
 
-Первый полный release candidate ToYouGen собран и экспортирован. Пакет имеет статус
-`READY`, содержит финальное видео, субтитры, утверждённый сценарий, все манифесты,
-метаданные, обложку, источники, титры и отчёты контроля качества. Автоматическая
-публикация на YouTube не выполнялась.
+The preserved first-video package is a technically valid local production
+artifact, not a currently approved publication candidate. The historical export
+is READY and contains the MP4, subtitles, approved script revision, manifests,
+metadata, thumbnail, source records, credits, and quality reports. Automatic
+YouTube publication was not performed.
 
-Параметры выпуска:
+Current editorial status is BLOCKED because Phase 6 reanalysis with the current
+fact-check and fourteen-dimension quality model did not pass. A new editorial
+revision, source review, visual plan, render, and manual pre-publish review are
+required before publication.
 
-- проект: `memory_false_rehearsal`;
-- название: «Ложные воспоминания: как мозг переписывает наше прошлое»;
-- канал и визуальный стиль: `Umbra Scientia`;
-- язык: русский;
-- целевая длительность: 8 минут;
-- профиль: `youtube_1080p`;
-- активные сцены: 5;
-- утверждённая финальная редакция сценария:
-  `rev_20260731T135112014872Z_fef08283`;
-- финальная редакция видео:
-  `video_8c0920a68a584641ac81f7e52da39c3b`.
+## Artifact identity
 
-Финальный экспорт:
+- project: `memory_false_rehearsal`;
+- title, translated: "False Memories: How the Brain Rewrites Our Past";
+- channel and style: `Umbra Scientia`;
+- content language: Russian;
+- target: 8 minutes, `youtube_1080p`;
+- active scenes: 5;
+- approved script revision: `rev_20260731T135112014872Z_fef08283`;
+- final video revision: `video_8c0920a68a584641ac81f7e52da39c3b`;
+- final export: `export_20260731T210925Z_ac88e023`.
 
-`exports/memory_false_rehearsal/export_20260731T210925Z_ac88e023`
+The export is stored under the ignored local project runtime. It is not part of
+the Git release archive.
 
-## Выполненный производственный процесс
+## Historical production process
 
-1. В браузерном интерфейсе открыт реальный проект, проверены контекст, локальные
-   источники, стиль, язык, длительность, провайдеры и активные prompt-редакции.
-2. Проверены и утверждены структура, пять сцен, сценовые тексты и итоговый сценарий.
-   Из текста удалены повторы, выполнены валидация и fact-check.
-3. Для каждой сцены локально создана русская озвучка. Первый вариант отклонён из-за
-   темпа; второй вариант с исправленным темпом утверждён. Пять WAV объединены в
-   финальный AAC, длительности и контрольные суммы сохранены в audio manifest.
-4. Для пяти сцен подготовлены visual prompts. Созданы и импортированы 20 оригинальных
-   карточек 1920x1080 — по четыре слота на сцену: `primary`, `secondary`, `detail`,
-   `transition`. Все слоты прошли проверку разрешения и утверждение. Отдельно создана
-   и утверждена обложка 1920x1080. Для материалов записаны авторство, источник и
-   разрешение на коммерческое использование.
-5. Построен render plan, создан SRT и выполнен локальный рендер через FFmpeg. После
-   выявленных дефектов сделаны точечные исправления и повторные рендеры. Финал имеет
-   плавное увеличение каждого визуала и crossfade 0,35 секунды между сценами.
-6. Проведены автоматические проверки контейнера, потоков, синхронизации, громкости,
-   тишины, чёрных и неподвижных кадров. Визуально проверены первые 30 секунд,
-   равномерная выборка всего эпизода и середины всех переходов.
-7. Через интерфейс создан финальный экспорт. Контрольные суммы всех записей export
-   manifest повторно сверены с файлами; расхождений нет.
+1. The project profile, local sources, style, language, duration, providers, and
+   active prompt revisions were reviewed in the browser.
+2. The outline, five scene plans, scene narration, and final script were edited
+   and approved. The original validation and version-one fact check ran against
+   the approved revision.
+3. Five local Russian voiceover tracks were produced. A first timing variant was
+   rejected; adjusted variants were approved and assembled into final AAC.
+4. Twenty original 1920x1080 scene cards filled four slots per scene, and a
+   separate thumbnail was approved. Authorship, source, and commercial-use
+   records were stored.
+5. A render plan and readable SRT were created. FFmpeg produced H.264/AAC output
+   with a separate subtitle track.
+6. Container, stream, synchronization, loudness, silence, black-frame, and
+   freeze checks were run, followed by selected visual inspection.
+7. The UI created the final export and all manifest checksums were reverified.
 
-## Затраченное время
+The production window was 98 active minutes on 2026-07-31/2026-08-01 in the
+Europe/Kiev time zone. Text used mock generation plus manual editing; voiceover
+used Windows SAPI; images were generated locally with Pillow; FFmpeg was local.
+No paid API or external account was used, so variable provider cost was $0.
 
-Производственное окно: с 22:32 31 июля до 00:10 1 августа 2026 года по времени
-Europe/Kiev. Фактическое время — 98 минут.
+## Defects fixed during production
 
-| Фаза | Время |
-| --- | ---: |
-| Настройка среды и FFmpeg | 12 мин |
-| Повторная проверка проекта, сценария и fact-check | 8 мин |
-| Озвучка, регенерация, нормализация и утверждение | 15 мин |
-| Визуалы, обложка, лицензии и утверждение | 23 мин |
-| Рендеры, исправления и media QA | 34 мин |
-| Экспорт и проверка целостности | 6 мин |
-| **Итого** | **98 мин** |
+| Priority | Defect | Fix and verification |
+|---|---|---|
+| P1 | Crossfade shortened video below audio duration | Streams are padded/trimmed to render-plan duration; real two-scene FFmpeg regression added |
+| P2 | `slow_zoom` produced a static image | `zoompan` uses duration-derived frame count and zoom step; final freeze analysis passed |
+| P2 | Original SRT used oversized multiline cues | Narration is split into proportional cues of at most 92 characters; 86 cues preserve the full normalized text |
+| P1 | Real FFmpeg tests could not use configured portable binaries | Test runner supports `TOYOUGEN_FFMPEG_PATH` and `TOYOUGEN_FFPROBE_PATH` |
+| P2 | One-second job polling redrew navigation | Navigation redraw is content-sensitive; later work added hidden-tab backoff and cross-tab coordination |
+| P1 | Export omitted versioned audio records | Export now includes audio manifest, final AAC, and five approved WAV revisions with checksum metadata |
 
-## Провайдеры и стоимость
+## Technical media evidence
 
-| Назначение | Провайдер / инструмент | Использование | Стоимость |
-| --- | --- | --- | ---: |
-| Текст | локальный mock-провайдер и ручная редактура | структура, сцены, сценарий, visual prompts | $0 |
-| Озвучка | Windows SAPI, `Microsoft Irina Desktop`, manual provider | пять сцен, второй темповый вариант утверждён | $0 |
-| Изображения | локальная генерация Pillow и ручной импорт | 20 сценовых карточек и обложка | $0 |
-| Монтаж | FFmpeg 8.1.2, локальная сборка | H.264/AAC, motion, crossfade, subtitle track | $0 |
+- container: MP4;
+- video: H.264, 1920x1080, 24 fps;
+- audio: AAC;
+- container duration: 509.208333 seconds;
+- audio duration: 509.187 seconds;
+- duration delta: 0.021 seconds;
+- file size: 65,173,333 bytes;
+- SHA-256: `61359d8e03ae5101b7717713fb5d609a12dd57b309b360668ae14efc1c1409ca`;
+- integrated loudness: -15.9 LUFS;
+- true peak: -4.0 dBFS;
+- subtitles: separate embedded track plus external SRT, 86 cues;
+- normalized subtitle/script match: 7,296 of 7,296 characters.
 
-Платные API не вызывались, внешние учётные данные не использовались. Общая
-генерируемая стоимость выпуска — **$0**.
+Historical media analysis reported no black interval of at least 0.05 seconds,
+freeze interval of at least 2 seconds, or silence interval of at least 1 second
+below -45 dB. All five scenes, twenty active visual slots, and four crossfades
+were present. The export contains 116 files totaling about 92.13 MiB, with no
+missing member or checksum mismatch.
 
-## Редакции и попытки
+## Historical versus current quality evidence
 
-- сценарий: 1 утверждённая финальная редакция после утверждения outline, scene plan и
-  пяти сценовых текстов;
-- аудио: 20 сохранённых редакций, по 4 на сцену; 5 утверждённых редакций;
-- visual prompts: 5 редакций;
-- визуальные материалы: 25 сохранённых редакций; утверждены 20 активных слотов;
-- обложка: 1 редакция, утверждена;
-- render jobs: 5, из них 4 завершились успешно и 1 завершился ошибкой;
-- видео: 5 редакций;
-- субтитры: 3 редакции, финальная —
-  `subtitle_b394b1b794438df507f7`.
+The original fact-check result was PASSED: four claims, three supported, one not
+checkable. That result belongs to the older analyzer and is retained for audit
+provenance.
 
-## Обнаруженные дефекты и исправления
+Current read-only reanalysis produced:
 
-Вносились только исправления, которые блокировали выпуск или заметно ухудшали его.
+- fact check FAILED: five extracted claims, zero supported, five insufficient;
+- current content-quality rubric BLOCKED;
+- proposed 12-beat story plan and 64-event visual plan;
+- 7.5-second proposed average visual cadence versus 25.5294 seconds in the
+  preserved render;
+- 8.25-second proposed maximum static interval versus 32.6529 seconds in the
+  preserved render;
+- 97.49 proposed structural-diversity score.
 
-| Приоритет | Дефект | Исправление и проверка |
-| --- | --- | --- |
-| P1 | После crossfade видеопоток становился короче аудиопотока | Итоговые потоки теперь дополняются и обрезаются до длительности render plan; добавлен реальный интеграционный тест FFmpeg на две сцены |
-| P2 | Пресет `slow_zoom` фактически оставлял кадр неподвижным | `zoompan` получает полный счётчик кадров и шаг zoom, рассчитанный из длительности; `freezedetect` на финале не обнаружил интервалов от 2 секунд |
-| P2 | Исходный SRT содержал многострочный текст внутри одного oversized cue | Нарратив разбивается на читаемые cues до 92 символов с пропорциональными таймингами; 86 финальных блоков валидны и сохраняют полный текст |
-| P1 | Реальные FFmpeg-тесты не видели переносимые настроенные бинарники | Тестовый раннер поддерживает `TOYOUGEN_FFMPEG_PATH` и `TOYOUGEN_FFPROBE_PATH`; реальный single-scene и crossfade regression проходят |
-| P2 | Фоновый polling заданий каждую секунду перерисовывал навигацию UI | Навигация перерисовывается только при изменении списка jobs; переход в Export повторно проверен в интерфейсе |
-| P1 | Экспорт не включал versioned audio manifest и утверждённые сценовые аудиофайлы | Экспорт теперь копирует audio manifest, финальный AAC и пять утверждённых WAV с checksum metadata; добавлен regression test и повторно создан пакет |
+These results do not invalidate the file checksum or media conformance. They do
+invalidate any claim that the old package meets current editorial publication
+criteria.
 
-Первый темповый вариант озвучки также был отклонён на производственном контроле и
-перегенерирован до утверждения; это редакционная итерация, а не дефект приложения.
+## Package contents
 
-## Финальные характеристики
+The historical export contains final video and render manifests, external SRT,
+approved full and per-scene scripts, scene/audio/visual manifests, final AAC and
+five approved WAV files, twenty approved visuals, thumbnail and licensing
+metadata, YouTube metadata, sources and credits, fact-check and validation
+reports, and an export manifest with SHA-256 for every file.
 
-- контейнер: MP4;
-- видео: H.264, 1920x1080, 24 fps;
-- аудио: AAC;
-- длительность контейнера: 509,208 секунды (`08:29.208`);
-- длительность аудиопотока: 509,187 секунды;
-- рассинхронизация длительностей: 0,021 секунды;
-- размер файла: 65 173 333 байта, приблизительно 62,15 MiB;
-- SHA-256:
-  `61359d8e03ae5101b7717713fb5d609a12dd57b309b360668ae14efc1c1409ca`;
-- интегральная громкость: -15,9 LUFS;
-- true peak: -4,0 dBFS;
-- субтитры: встроенный отдельный track и внешний SRT, 86 cues;
-- субтитры полностью соответствуют утверждённому тексту: 7296 из 7296
-  нормализованных символов.
+## Required publication steps
 
-## Результаты проверки качества
-
-Media validation завершена со статусом `passed`: все обязательные проверки истинны,
-ошибок и предупреждений нет. Финальный файл открывается через ffprobe, содержит
-ожидаемые video/audio/subtitle streams и соответствует профилю `youtube_1080p`.
-
-Дополнительные измерения:
-
-- `blackdetect`: чёрные интервалы от 0,05 секунды не обнаружены;
-- `freezedetect`: неподвижные интервалы от 2 секунд не обнаружены;
-- `silencedetect`: тишина от 1 секунды ниже -45 dB не обнаружена;
-- все 5 активных сцен присутствуют;
-- все 20 активных визуальных слотов присутствуют и утверждены;
-- 4 crossfade-перехода проверены, чёрных промежуточных кадров нет;
-- нормализованный текст внешнего SRT точно совпадает с утверждённой наррацией;
-- fact-check: `passed`; из 4 заявлений 3 подтверждены локальными источниками,
-  заголовок классифицирован как `not_checkable`; противоречий и неопределённых
-  содержательных утверждений нет.
-
-Пакет экспорта содержит 116 файлов общим размером 92,13 MiB. Проверены все SHA-256
-из export manifest: отсутствующие файлы и несовпадения контрольных сумм не найдены.
-Readiness — `READY`, необязательные материалы не отсутствуют.
-
-## Журнал просмотра по таймкодам
-
-| Таймкод | Проверка | Результат |
-| --- | --- | --- |
-| 00:00–00:30 | hook, первые две карточки, читаемость, движение | hook присутствует; текст и композиция читаемы; slow zoom активен; чёрных и неподвижных кадров нет |
-| 01:18.362 | переход 1 | crossfade без чёрного кадра и разрыва композиции |
-| 02:49.726 | переход 2 | crossfade корректен, следующая сцена присутствует |
-| 04:31.464 | переход 3 | crossfade корректен, аудио и видео продолжаются синхронно |
-| 06:18.576 | переход 4 | crossfade корректен, пропуска сцены нет |
-| 08:26.206–08:29.187 | заключение и последний subtitle cue | вывод завершён, текст не обрезан, финальный cue заканчивается вместе с аудио |
-| Весь эпизод | равномерная визуальная выборка | пять сцен покрыты, ошибочных и отсутствующих активных визуалов не найдено |
-| Весь эпизод | автоматический анализ аудио/видео | clipping по true peak не выявлен; длительной тишины, чёрных и frozen-интервалов нет |
-
-Технический контроль голоса включает проверку формата, длительности, непрерывности,
-громкости, пиков, тишины и соответствия текста. Среда агента не даёт достоверного
-человеческого слухового суждения о русской артикуляции, поэтому нельзя утверждать,
-что финальный файл был семантически прослушан человеком. Полное прослушивание в
-наушниках и проверка произношения отмечены как обязательный ручной pre-publish gate.
-
-## Состав финального пакета
-
-Пакет содержит:
-
-- `video/final_video.mp4` и media/render manifests;
-- `subtitles/final.srt`;
-- утверждённый полный сценарий и пять сценовых сценариев;
-- scene, audio и visual manifests;
-- финальный AAC и пять утверждённых сценовых WAV;
-- 20 утверждённых визуалов, обложку и licensing metadata;
-- YouTube title, description и tags;
-- источники и credits;
-- fact-check и validation reports;
-- общий export manifest с SHA-256 каждого файла.
-
-## Оставшиеся ручные шаги публикации
-
-1. Прослушать финальный MP4 целиком в наушниках, особенно имена, термины, ударения и
-   стыки сцен. При любом дефекте вернуться к соответствующей audio revision и
-   повторить render/export.
-2. Загрузить `video/final_video.mp4` в YouTube Studio вручную; автоматическая
-   публикация намеренно не выполнялась.
-3. Перенести подготовленные title, description, tags, источники и credits; выбрать
-   русский язык, категорию и аудиторию.
-4. Загрузить утверждённую обложку и внешний `subtitles/final.srt`; проверить
-   синхронизацию субтитров в предпросмотре YouTube.
-5. Дождаться обработки 1080p и повторно проверить начало, четыре перехода и финал в
-   YouTube-плеере.
-6. Только после ручного pre-publish gate назначить дату или нажать Publish.
+1. Create and approve a new 12-18 beat StoryPlan with explicit promise/payoff
+   and source anchors.
+2. Complete the fourteen-dimension manual editorial checklist and resolve the
+   current fact-check extraction and evidence gaps.
+3. Select an aligned title and thumbnail hypothesis through explicit manual
+   review.
+4. Produce a 5-10 second visual-event plan, generate qualified assets, and make
+   a new render/export without overwriting the preserved evidence.
+5. Watch and listen to the complete new MP4, including names, terminology,
+   scene joins, subtitle timing, and final payoff.
+6. Upload manually only after the current gates pass; automatic publication is
+   intentionally outside ToYouGen.

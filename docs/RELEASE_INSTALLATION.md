@@ -1,137 +1,118 @@
-# Установка локального релиза ToYouGen на Windows
+# Install the Local ToYouGen Release on Windows
 
-## Выбранная модель релиза
+## Delivery model
 
-Первый локальный релиз поставляется как проверяемый архив исходного checkout с
-изолированным виртуальным окружением Python и локальным web-launcher. Это
-сохраняет диагностируемость Python/FFmpeg, позволяет обновляться через Git и не
-прячет ошибки провайдеров за упаковщиком.
+`1.0.0-rc.1` is delivered only as a Windows source bootstrap. It creates an
+isolated Python virtual environment and runs the local web application through
+PowerShell launchers. It is not an offline installer or a portable executable
+bundle. See `ADR-001-WINDOWS-DELIVERY.md` for the decision and support boundary.
 
-PyInstaller не используется: он усложнил бы диагностику динамических Python-
-зависимостей и не решил бы поставку FFmpeg. Docker не выбран, потому что добавил
-бы пользователю Windows отдельный системный слой, усложнил доступ к локальным
-медиафайлам и резервным копиям. Полностью переносимая папка остаётся возможным
-будущим форматом, но не является каноническим релизом `1.0.0-rc.1`.
+## Prerequisites
 
-## Требования
+- Windows 10 or 11;
+- 64-bit Python 3.10 or newer, available through `py -3` or `python`;
+- internet access to a configured Python package index for a fresh install;
+- Git only when `update.ps1` must update a source checkout;
+- compatible FFmpeg and ffprobe executables for media rendering;
+- enough free storage for source media, renders, exports, and backups.
 
-- Windows 10 или 11;
-- 64-битный Python 3.10 или новее, доступный как `py -3` или `python`;
-- Git для обновления существующего checkout;
-- FFmpeg и ffprobe для финального рендера видео;
-- достаточно места для исходных медиа, выходов, экспортов и резервных копий.
+The archive does not embed Python, wheels, FFmpeg, or ffprobe. An installation
+without package-index access is unsupported by this artifact.
 
-Платные API не нужны для установки, Doctor и mock-проверок. Ключи реальных
-провайдеров вводятся только в Settings после локального запуска.
+## Verify the release archive
 
-## Проверка release-архива
-
-Рядом с ZIP находится файл `.sha256`. В PowerShell сравните значение:
+Place the ZIP and its sibling checksum in one directory, then compare:
 
 ```powershell
-Get-FileHash .\ToYouGen-1.0.0-rc.1-windows-source.zip -Algorithm SHA256
-Get-Content .\ToYouGen-1.0.0-rc.1-windows-source.zip.sha256
+Get-FileHash `
+  .\ToYouGen-1.0.0-rc.1-windows-source-bootstrap.zip `
+  -Algorithm SHA256
+Get-Content `
+  .\ToYouGen-1.0.0-rc.1-windows-source-bootstrap.zip.sha256
 ```
 
-Распакуйте архив в обычную пользовательскую папку без junction/symlink. Пути с
-пробелами поддерживаются.
+Extract the verified archive to a normal user-writable directory. Do not run it
+from inside the ZIP, `Program Files`, a network share, or a directory controlled
+by another user.
 
-## Обычная установка
+## Standard installation
 
-Из корня распакованного ToYouGen выполните:
+From the extracted ToYouGen directory:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-Скрипт создаёт `.venv` только рядом с исходниками, устанавливает точные версии
-из `requirements-lock.txt`, создаёт runtime layout, применяет совместимую
-миграцию и запускает Doctor. Он не меняет глобальный `PATH`, не выполняет
-глобальный `pip install` и не записывает постоянные переменные окружения.
-
-Канонический корень данных:
+The installer validates Python, verifies `requirements-lock.txt` against
+`requirements-lock.sha256`, creates `.venv`, installs exact dependency
+versions, initializes the managed runtime, and runs Doctor. By default, user
+state is stored under:
 
 ```text
 %LOCALAPPDATA%\ToYouGen\
-|-- config\       настройки без секретов
-|-- secrets\      API-ключи
-|-- projects\     входные данные проектов и topics.yaml
-|-- outputs\      ревизии, jobs и результаты
-|-- exports\      готовые экспортные пакеты
-|-- cache\        восстанавливаемый кэш
-|-- logs\         ротационные логи и support bundles
-|-- backups\      проверяемые .tygbackup
-`-- runtime\      PID, версия установки и версия схемы
 ```
 
-Исходники приложения и пользовательские данные не пересекаются. Секреты,
-проекты и результаты не попадают в release ZIP или Git.
+Installation failure caused by an unreachable package index is explicit and
+nonzero. Check proxy, TLS, and package-index settings plus `logs\install.log`.
 
-## Первый запуск и перенос старых данных
+## Existing development data
 
-Если рядом с исходниками найдены старые `data`, `output` или `topics.yaml`,
-установщик спрашивает, копировать ли их. Для явного выбора используйте:
+Use one migration mode explicitly:
 
 ```powershell
 .\install.ps1 -LegacyMode Copy
 .\install.ps1 -LegacyMode Skip
 ```
 
-`Copy` никогда не перезаписывает существующую цель и отказывается обходить
-symbolic link или junction. Старые файлы остаются на месте до ручной проверки.
-Старые настройки провайдеров лучше сохранить заново через Settings; секреты не
-переносятся неявно.
-
-Альтернативный корень данных задаётся только абсолютным путём:
+`Copy` imports compatible legacy project state without deleting the source.
+`Skip` starts with an empty managed runtime. To use another absolute location:
 
 ```powershell
 .\install.ps1 -DataRoot "D:\ToYouGen Data"
 ```
 
-Для изолированной разработки внутри checkout существует явный
-`-DevelopmentMode`. Он не является пользовательским режимом релиза.
+Symlinks, junctions, and reparse-point roots are rejected.
 
-## Запуск и остановка
+## Start and stop
 
 ```powershell
 .\start.ps1
 .\stop.ps1
 ```
 
-`start.ps1` запускает сервер только на loopback, проверяет порт и health,
-записывает PID в runtime root и открывает браузер. Без браузера:
+For a specific loopback port without opening the browser:
 
 ```powershell
 .\start.ps1 -NoBrowser -Port 8877
 ```
 
-Ярлык можно создать во время установки:
+An optional shortcut can be created during installation:
 
 ```powershell
 .\install.ps1 -CreateShortcut
 ```
 
-Версия видна в верхней панели и в `/api/operator/health`.
+The server supports loopback single-user operation only. Do not expose it
+through a proxy or bind it to a non-loopback address.
 
-## FFmpeg и реальные провайдеры
+## FFmpeg and providers
 
-Doctor ищет FFmpeg по пути из Settings или в `PATH`. Укажите полный путь к
-`ffmpeg.exe`, если он не установлен системно. Для реального text/TTS провайдера
-сначала сохраните endpoint, модель и ключ в Settings, затем снова запустите
-Doctor. Ответ API показывает только факт наличия ключа, но не его значение.
+Doctor reports whether a compatible FFmpeg/ffprobe pair is available. Install a
+pair separately or select `ffmpeg.exe` in Settings; `ffprobe.exe` must belong to
+the same tool set. Media production remains blocked until both validate.
 
-## Воспроизводимая сборка
+Provider credentials are optional and local. Mock and manual workflows work
+without paid calls. Live-provider qualification requires explicit credentials,
+authorization, and budget and is outside the release package qualification.
 
-Из чистого tracked worktree:
+## Reproducible package build
+
+From a clean tracked revision:
 
 ```powershell
 .\build_release.ps1
 ```
 
-Архив создаётся в `dist`, содержит только tracked-файлы, детерминированные ZIP-
-метаданные и `release-manifest.json` с SHA-256 каждого файла. Повторная сборка
-одного commit тем же Python даёт тот же архив и checksum.
-
-Далее: [обновление](RELEASE_UPDATE.md),
-[резервное копирование](RELEASE_BACKUP.md) и
-[устранение проблем](RELEASE_TROUBLESHOOTING.md).
+The build refuses tracked modifications. It creates a deterministic archive,
+an archive checksum, and `release-manifest.json` containing the source revision,
+delivery contract, and SHA-256 for every member.

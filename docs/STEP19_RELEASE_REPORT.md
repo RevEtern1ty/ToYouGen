@@ -1,179 +1,124 @@
-# Отчёт шага 19: локальный Windows release candidate
+# Step 19: Local Windows Release Candidate
 
-Дата проверки: 2026-08-01
-Ветка: `Development-step-19-release`
-Версия: `1.0.0-rc.1`
-Схема данных: `1`
+## Outcome
 
-## Итог
+Step 19 established the local Windows lifecycle: managed installation, launch,
+health checks, safe stop, update, backup/restore, data-preserving uninstall,
+diagnostic logs, schema compatibility, and deterministic packaging.
 
-Сформирован диагностируемый локальный release candidate в модели
-`source-checkout-bootstrap`. Приложение запускается обычными PowerShell-
-командами, хранит пользовательские данные вне исходников, сохраняет их при
-update/uninstall, проверяет совместимость схемы, ведёт редактированные
-ротационные логи и собирается в детерминированный ZIP.
+Phase 7 later made the delivery contract unambiguous. `1.0.0-rc.1` uses exactly
+one model, `windows-source-bootstrap`; it is not an offline or portable bundle.
+The controlling decision is `ADR-001-WINDOWS-DELIVERY.md`.
 
-Функциональные, security, mock, browser и реальные FFmpeg gates прошли. Один
-внешний gate остаётся неполным: sandbox заблокировал загрузку зафиксированных
-PyPI-пакетов для совершенно нового `.venv`; повторный сетевой запуск не был
-разрешён средой. Установщик корректно завершился с ненулевым кодом и указал
-`logs\install.log`. Установка с уже подготовленным окружением и чистым внешним
-data root прошла.
+## Delivery decision
 
-## Решение по форме поставки
-
-| Вариант | Решение | Причина |
+| Model | Decision | Reason |
 |---|---|---|
-| Source checkout + bootstrap | выбран | прозрачен для диагностики Python, FFmpeg и provider adapters; простое обновление и rollback commit |
-| Portable folder | отложен | потребовал бы отдельно поставлять Python/FFmpeg и управлять их лицензиями/обновлениями |
-| PyInstaller | отклонён для RC | ухудшает диагностику динамических зависимостей и не решает FFmpeg сам по себе |
-| Docker | отклонён для локального Windows RC | добавляет системную зависимость и усложняет доступ к медиа/data root |
+| Windows source bootstrap | selected | Transparent Python, FFmpeg, and provider diagnostics; exact source provenance; simple repair and update |
+| Portable or offline folder | not shipped | Would require embedded Python, complete wheelhouse, FFmpeg redistribution, license/signing work, and a separate update contract |
 
-## Реализованный runtime layout
+The selected package requires 64-bit Python 3.10 or newer and internet access to
+a configured Python package index for a fresh install. Git is required only for
+source update. FFmpeg and ffprobe are external. Python, wheels, and media tools
+are not embedded.
 
-По умолчанию runtime находится в `%LOCALAPPDATA%\ToYouGen`. Переменная
-`TOYOUGEN_RUNTIME_ROOT` задаётся только дочернему процессу launcher и не
-сохраняется глобально.
+## Managed runtime layout
 
-| Категория | Путь внутри data root |
-|---|---|
-| настройки | `config\settings.json` |
-| секреты | `secrets\secrets.json` |
-| проекты/registry | `projects\`, `projects\topics.yaml` |
-| результаты/jobs | `outputs\` |
-| экспорты | `exports\` |
-| кэш | `cache\` |
-| логи/support | `logs\` |
-| backups | `backups\` |
-| PID/schema/install metadata | `runtime\` |
+The default runtime is `%LOCALAPPDATA%\ToYouGen`. A custom absolute data root is
+supported. The launcher sets `TOYOUGEN_RUNTIME_ROOT` only for its child process
+and does not modify the user or machine environment.
 
-Без `TOYOUGEN_RUNTIME_ROOT` сохранён прежний dev layout. Явный
-`-DevelopmentMode` разрешает только тестовый overlap с checkout; обычные
-release-команды его запрещают.
+The runtime separates configuration, secrets, projects, generated outputs,
+exports, cache, rotating logs, job logs, backups, process identity, and schema
+markers. Without `TOYOUGEN_RUNTIME_ROOT`, the development layout remains
+available. Link-like roots and unsafe ownership boundaries are rejected.
 
-## Публичные команды
+## Public commands
 
-- `install.ps1`: проверка пути, точный lock, первый runtime, выбор legacy
-  copy/skip, миграция и Doctor;
-- `update.ps1`: backup, safe stop, clean `git pull --ff-only`, зависимости,
-  миграция, Doctor, restart и commit rollback при возможности;
-- `start.ps1`: loopback, проверка порта/PID/health, скрытый сервер;
-- `stop.ps1`: graceful shutdown и защита от завершения неподтверждённого PID;
-- `doctor.ps1`: version/schema/dependency/provider/storage диагностика и
-  `-ExportSupport`;
-- `backup.ps1` и `restore.ps1`: checksum-verified `.tygbackup` без overwrite;
-- `uninstall.ps1`: данные сохраняются по умолчанию; удаление требует отдельных
-  флагов и точного подтверждения пути;
-- `build_release.ps1`: clean-worktree deterministic ZIP и `.sha256`.
+- `install.ps1`: validate the delivery contract and Python, verify the lock
+  checksum, create `.venv`, install exact dependencies, initialize runtime, and
+  run Doctor;
+- `start.ps1`: enforce loopback, verify health, record confirmed process
+  identity, and optionally open the browser;
+- `stop.ps1`: stop only a confirmed ToYouGen process;
+- `doctor.ps1`: inspect environment, schema, storage, FFmpeg, providers, health,
+  and redacted recent logs; optionally export a support bundle;
+- `backup.ps1` and `restore.ps1`: create and recover verified streaming archives
+  without overwriting projects;
+- `update.ps1`: verify backup, refuse dirty source, use fast-forward-only update,
+  synchronize dependencies, migrate, and re-run Doctor;
+- `uninstall.ps1`: remove installed runtime components while preserving user data
+  unless a separate explicit destructive confirmation is given;
+- `build_release.ps1`: create the deterministic package from a clean tracked
+  revision.
 
-## Версия и совместимость
+## Version and compatibility
 
-- `core/version.py` и `release.json` задают `1.0.0-rc.1` и schema 1.
-- `runtime\schema.json` фиксирует установленную схему и версию мигратора.
-- Новый проект получает `schema_version: 1`.
-- Legacy metadata без версии мигрируется один раз; повторный запуск не меняет
-  проект.
-- Runtime или проект со schema выше поддерживаемой блокирует Doctor/start до
-  записи новых данных.
-- Версия показывается в topbar и `/api/operator/health`.
+- application version: `1.0.0-rc.1`;
+- intended tag: `v1.0.0-rc.1`;
+- data schema: 1;
+- supported data schema: 1;
+- platform: Windows 10/11;
+- Python: 3.10 or newer.
 
-## Логи и диагностика
+Migrations are idempotent. Data written by a newer unsupported schema fails
+closed. The intended tag is recorded for provenance, but this work does not
+create or push a tag.
 
-- `logs\app.log`: `RotatingFileHandler`, 5 MiB, пять ротаций;
-- `outputs\.jobs\logs`: отдельные job logs;
-- app/job записи редактируют API key, token, secret и Bearer до сохранения;
-- UI Doctor показывает ограниченные хвосты последних логов;
-- support ZIP содержит только редактированные хвосты и release manifest, без
-  settings, secrets, проектов и медиа;
-- server/install/update журналы находятся в data root, а не в checkout.
-
-## Release gates
-
-### Автоматические
-
-| Gate | Результат |
-|---|---|
-| полный pytest suite | PASS — `563 passed, 5 skipped in 38.94s` |
-| compileall | PASS для `core`, `ui`, `cli`, `exceptions`; отсутствующий legacy `utils` выдал только диагностическое сообщение |
-| JavaScript syntax | PASS для всех файлов `ui/frontend/*.js` |
-| PowerShell AST parse | PASS для 8 lifecycle scripts, common helper и package builder |
-| release/runtime/operator/browser target | PASS — `36 passed` |
-| package/runtime/docs target | PASS — `11 passed` |
-| mock + loopback real-provider + full browser workflow | PASS — `5 passed in 8.02s` |
-| реальный FFmpeg/ffprobe integration | PASS — `2 passed in 2.60s` |
-
-Пять пропусков полного suite относятся к opt-in внешним/live средам; реальный
-FFmpeg набор затем был запущен явно и прошёл. Платные API не вызывались.
-
-### Не-dev lifecycle на пути с пробелами
-
-Проверочный data root находился вне checkout. Результаты:
-
-1. install/migrate/Doctor — PASS;
-2. start → versioned health → settings → project create → stop — PASS;
-3. полный mock text pipeline — PASS, `8/8` шагов;
-4. project backup — PASS, `44` файла, `checksum_verified: true`;
-5. restore под новым ID без overwrite — PASS;
-6. update simulation с обязательным pre-backup и Doctor — PASS,
-   итоговый Doctor `READY`;
-7. uninstall по умолчанию — PASS, проект после команды сохранён.
-
-### Release package
-
-Сборка выполнена дважды из commit
-`67effec4b5871eb030fe05ff3a0d3a90a2fb8fdb`; байты и checksum совпали.
+## Release artifact
 
 ```text
-dist\ToYouGen-1.0.0-rc.1-windows-source.zip
-size: 1,528,822 bytes
-files: 414 (включая release-manifest.json)
-sha256: 64a69eae96f808cdfabc03e529ce81eacbebb249434981f7815f7ee6db1b295a
+dist\ToYouGen-1.0.0-rc.1-windows-source-bootstrap.zip
+dist\ToYouGen-1.0.0-rc.1-windows-source-bootstrap.zip.sha256
 ```
 
-Manifest содержит точный source revision и SHA-256 каждого tracked-файла.
-Архив не содержит `data`, `output`, `secrets`, `.venv` или Git metadata.
+The builder refuses dirty tracked source. The ZIP contains tracked release files
+and `release-manifest.json` with application version, channel, schema, source
+revision, intended tag, platform, Python contract, delivery flags, and SHA-256
+for every member. It excludes Git metadata, `.venv`, user data, outputs, exports,
+cache, logs, backups, and secrets.
 
-### Fresh package bootstrap
+`requirements-lock.txt` pins exact dependency versions, and
+`requirements-lock.sha256` detects lock modification before pip runs. Downloaded
+wheel hashes are not embedded because this artifact intentionally relies on the
+configured package index; a future offline product must ship and verify a
+complete reviewed wheelhouse.
 
-ZIP распакован в новый внешний каталог, `install.ps1` создал новый `.venv` и
-перешёл к установке точного `requirements-lock.txt`. PyPI fetch был заблокирован
-сетевой политикой sandbox (`WinError 10013`), а запрос расширения доступа среда
-не разрешила. Поэтому именно online dependency acquisition отмечен
-`ENVIRONMENT_BLOCKED`; его нельзя считать PASS. Failure path и exit code
-сработали корректно.
+## Lifecycle and safety gates
 
-## Документация
+Step 19 exercised installation, start/health/stop, Doctor, backup inspection and
+restore, update simulation, schema handling, and uninstall with data retention
+on a Windows path containing spaces. Packaging reproducibility and member hashes
+received automated coverage. Security contracts reject dirty checkout updates,
+foreign PIDs, unsafe runtime roots, traversal, link-like paths, corrupt backups,
+and newer schemas.
 
-- `docs/RELEASE_INSTALLATION.md`;
-- `docs/RELEASE_UPDATE.md`;
-- `docs/RELEASE_BACKUP.md`;
-- `docs/RELEASE_TROUBLESHOOTING.md`;
-- `CHANGELOG.md`.
+The release documentation is split into:
 
-## Остаточные риски
+- `RELEASE_INSTALLATION.md`;
+- `RELEASE_UPDATE.md`;
+- `RELEASE_BACKUP.md`;
+- `RELEASE_TROUBLESHOOTING.md`;
+- `ADR-001-WINDOWS-DELIVERY.md`.
 
-- Первый clean install требует доступа к PyPI или доверенному зеркалу; offline
-  wheelhouse пока не поставляется.
-- FFmpeg не входит в source ZIP и должен быть установлен/указан оператором.
-- Live paid text/TTS providers не запускались; проверены их конфигурационные и
-  loopback/local contracts без платных запросов.
-- Релиз локальный и loopback-only; remote/multi-user deployment намеренно не
-  поддерживается.
-- Автоматический source rollback переводит checkout в detached state и требует
-  ручного возврата на релизную ветку после диагностики.
+## Support boundary and residual risks
 
-## Коммиты шага 19
+- Fresh installation needs internet and package-index access; offline install is
+  unsupported by this artifact.
+- FFmpeg/ffprobe and live providers are configured externally.
+- Live provider tests require explicit authorization, credentials, and budget;
+  they are not part of local release qualification.
+- The application is loopback single-user software and must not be exposed as a
+  remote service.
+- A clean Windows VM qualification remains a separate evidence item. A same-host
+  isolated-root rehearsal is not equivalent to a clean-machine pass.
+- Publisher signing, a hash-pinned wheelhouse, and embedded-runtime maintenance
+  belong to a future offline distribution decision.
 
-- `8508549 feat(release): separate managed runtime data`
-- `5622728 feat(release): add safe Windows lifecycle scripts`
-- `6598021 feat(ops): add redacted rotating support logs`
-- `f2415b1 build(release): add reproducible source package`
-- `4bdd987 docs(release): add Windows operator handoff`
-- `67effec build(release): record packaged source revision`
+## Release status
 
-## Вывод
-
-Release candidate готов к финальному read-only аудиту шага 20. Для полного
-безусловного Windows release verdict остаётся повторить чистую установку ZIP в
-среде, где разрешено скачать точные зависимости (либо добавить проверяемый
-offline wheelhouse), и не выполнять при этом платные provider calls.
+Step 19 delivered the lifecycle and packaging foundation. Final GO requires the
+Phase 7 clean-revision build, archive verification, CI matrix, repository
+language gate, isolated installation/backup rehearsal, current full test suite,
+browser evidence, and a machine-readable qualification record. No tag, push, or
+public release is authorized by this report.

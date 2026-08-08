@@ -1,85 +1,87 @@
-# Диагностика локального релиза
+# Troubleshoot the Local Release
 
-## Первый шаг
+## Start with Doctor
 
 ```powershell
 .\doctor.ps1
 ```
 
-Doctor возвращает ненулевой exit code только для блокирующей ошибки. `WARN` для
-не настроенного TTS или FFmpeg допустим до соответствующей стадии производства.
-
-В UI откройте **Doctor**: там видны последние редактированные app/job логи. Для
-передачи диагностики создайте bundle:
+To create a redacted local support bundle:
 
 ```powershell
 .\doctor.ps1 -ExportSupport
 ```
 
-ZIP сохраняется в `logs`, содержит ограниченные хвосты логов и manifest, но не
-settings, secrets, исходные медиа или полные проекты. Из известных форматов
-ключей и Bearer-токенов значения заменяются `[REDACTED]`; всё равно просмотрите
-архив перед передачей третьим лицам.
+Review the reported runtime root, Python, schema, FFmpeg/ffprobe pair, provider
+state, port, and recent logs. Support bundles exclude secrets and project media.
 
-## Установка не находит Python
+## Python is not found
 
-Установите 64-битный Python 3.10+ с Python Launcher и повторите `install.ps1`.
-Не копируйте `.venv` с другого компьютера: окружение не переносимо.
+Install 64-bit Python 3.10 or newer with the Python Launcher, open a new
+PowerShell session, and rerun `install.ps1`.
 
-## Ошибка пути или junction
+## Dependencies cannot be installed
 
-`DataRoot` должен быть абсолютным, не быть корнем диска, не пересекаться с
-исходниками и не проходить через link/junction. Используйте обычную папку,
-например `%LOCALAPPDATA%\ToYouGen` или `D:\ToYouGen Data`.
+The Windows source bootstrap requires internet access to a configured Python
+package index. It is not an offline bundle. Verify proxy, TLS, DNS, and index
+configuration. Then inspect the managed `logs\install.log` and retry. Do not
+disable checksum verification or substitute arbitrary dependency versions.
 
-## Порт занят
+## Requirements checksum mismatch
+
+Do not install. Re-extract the verified release archive and make sure
+`requirements-lock.txt` and `requirements-lock.sha256` came from the same
+package. A modified lock file is outside the supported release boundary.
+
+## Unsafe path or junction error
+
+Choose a normal local directory owned by the current user, such as
+`%LOCALAPPDATA%\ToYouGen` or `D:\ToYouGen Data`. Symlinks, junctions, reparse
+points, relative paths, and roots controlled by another user are rejected.
+
+## Port is already in use
+
+Stop the owning application or select another loopback port:
 
 ```powershell
 .\start.ps1 -Port 8877
 ```
 
-Затем сохраните этот порт в Settings. Сервер намеренно слушает только loopback;
-удалённый bind не поддерживается и не должен обходиться firewall-правилами.
+## A PID is recorded but health checks fail
 
-## PID записан, но сервер нездоров
-
-Сначала проверьте PID в `runtime\server.json` и процесс в Task Manager. Обычный
-`stop.ps1` не убивает процесс, который не подтвердил ToYouGen health. Только
-после ручной проверки:
+Run Doctor and inspect the process details. The normal stop command refuses to
+terminate a process whose identity cannot be confirmed. After verifying that
+the recorded PID is the ToYouGen process, use:
 
 ```powershell
 .\stop.ps1 -ForceRecordedProcess
 ```
 
-Это защита от завершения чужого процесса при повторном использовании PID.
+## FFmpeg is missing or rendering fails
 
-## FFmpeg не найден или render падает
+Install a compatible FFmpeg/ffprobe pair or select `ffmpeg.exe` in Settings.
+Confirm that `ffprobe.exe` is from the same distribution, rerun Doctor, and
+inspect the specific job log. Never claim a render passed when real-media tests
+were skipped because the tool pair was unavailable.
 
-Укажите полный путь к `ffmpeg.exe` в Settings и убедитесь, что рядом доступен
-совместимый `ffprobe.exe`. Повторите Doctor. Детали рендера находятся в job log,
-а stderr сервера — в `logs\server-error.log`.
+## Data was created by a newer schema
 
-## Более новая схема данных
+Install the newer compatible ToYouGen release. Do not edit schema markers or
+downgrade project files manually. Restore a verified backup to a different
+runtime root if recovery investigation is required.
 
-Не запускайте старый checkout и не меняйте `schema.json` вручную. Обновите
-исходники до нужной версии. Если обновление невозможно, восстановите backup,
-созданный до миграции, в отдельный data root с совместимым релизом.
+## Update stopped
 
-## Обновление остановилось
+`update.ps1` refuses dirty tracked source, non-fast-forward updates, failed
+backups, dependency errors, failed migrations, or failed Doctor checks. It does
+not run `git reset --hard`. Preserve the error log and follow
+`RELEASE_UPDATE.md` before retrying.
 
-Откройте `logs\update.log` и проверьте, выполнился ли source rollback. Проекты
-остаются в data root, а предварительный backup — в `backups`. Запустите Doctor
-до нового update. Tracked local changes нужно отдельно сохранить/закоммитить;
-update сознательно их не перезаписывает.
-
-## Удаление
-
-Обычная команда сохраняет исходники и данные:
+## Uninstall
 
 ```powershell
 .\uninstall.ps1
 ```
 
-Удаление `.venv` выполняется только с `-RemoveEnvironment`. Удаление data root
-требует одновременно `-RemoveData` и полного точного `-ConfirmDataRoot`. Перед
-этим вынесите проверенный backup на другой носитель.
+The default operation preserves user data. Read the confirmation carefully
+before requesting any data removal and keep an independently verified backup.

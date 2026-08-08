@@ -1,36 +1,29 @@
-# Обновление локального релиза ToYouGen
+# Update the Local ToYouGen Release
 
-## Стандартное обновление
-
-Закройте редакторы, дождитесь завершения активных jobs и выполните из корня
-checkout:
+## Standard update
 
 ```powershell
 .\update.ps1
 ```
 
-Порядок операции фиксирован:
+The script performs these guarded stages:
 
-1. создаётся и проверяется backup всех зарегистрированных проектов;
-2. запущенный локальный сервер корректно останавливается;
-3. чистый checkout обновляется через `git pull --ff-only`;
-4. точные зависимости синхронизируются по `requirements-lock.txt`;
-5. применяются поддерживаемые миграции данных;
-6. Doctor проверяет версию, директории, зависимости, FFmpeg и провайдеры;
-7. ранее запущенное приложение запускается снова.
+1. validate the installation and runtime root;
+2. refuse dirty tracked source;
+3. create and verify an all-project `.tygbackup`;
+4. stop the confirmed ToYouGen process safely;
+5. update source with `git pull --ff-only` when Git source is present;
+6. verify the requirements-lock checksum and synchronize exact dependencies;
+7. run idempotent schema migration and Doctor;
+8. restart only when requested by the selected mode.
 
-Tracked-изменения в checkout блокируют update, чтобы пользовательская работа не
-была перезаписана. Проекты, экспорты, настройки и секреты находятся вне
-checkout и обновлением не заменяются.
-
-Для нестандартного data root передавайте тот же абсолютный путь, который был
-использован при установке:
+For a custom managed root:
 
 ```powershell
 .\update.ps1 -DataRoot "D:\ToYouGen Data"
 ```
 
-## Управление этапами
+## Stage controls
 
 ```powershell
 .\update.ps1 -NoRestart
@@ -38,34 +31,29 @@ checkout и обновлением не заменяются.
 .\update.ps1 -SkipSourceUpdate -SkipDependencies -NoRestart
 ```
 
-Последняя команда предназначена для безопасной проверки миграции/Doctor в уже
-обновлённом checkout и используется как release gate. Пропуск source update или
-зависимостей не рекомендуется при обычном пользовательском обновлении.
+Skip flags are for already qualified inputs, not a way to bypass a failed
+release check. The source-bootstrap artifact still requires package-index access
+for a fresh dependency installation.
 
-## Совместимость схемы
+## Schema compatibility
 
-Текущая версия приложения и схемы записаны в `release.json`, а установленная
-схема — в `runtime\schema.json`. Отсутствующая версия старого проекта считается
-legacy schema 1 и помечается миграцией. Повторная миграция идемпотентна.
+Migrations are idempotent and create their marker only after success. A release
+refuses data written by a newer unsupported schema. Always keep the verified
+pre-update backup until the updated application and a representative export have
+been checked.
 
-Если runtime или проект создан более новой версией ToYouGen, запуск и Doctor
-отказываются продолжать. Нельзя вручную уменьшать `schema_version`: установите
-совместимый новый релиз или восстановите проверенный backup в отдельный data
-root.
+## Failure and recovery
 
-## Ошибка и rollback
+The pre-update backup is created before source or dependency changes. If a later
+stage fails, the script exits nonzero, preserves user data, and does not run
+`git reset --hard`.
 
-До изменения создаётся `.tygbackup`. Если после `git pull` падает зависимость,
-миграция или Doctor, скрипт пытается вернуть исходный commit через безопасный
-detached checkout и записывает результат в `logs\update.log`. Он не удаляет
-данные и не применяет `git reset --hard`.
+1. Read the update and installation logs.
+2. Run `.\doctor.ps1`.
+3. Correct the external cause, such as package-index or FFmpeg access.
+4. Retry only with a clean tracked source revision.
+5. If data recovery is required, restore the verified backup under a new topic
+   or separate runtime root and validate it before replacing anything.
 
-После автоматического rollback:
-
-1. прочитайте `logs\update.log`;
-2. запустите `.\doctor.ps1`;
-3. при необходимости восстановите проект под новым ID через `restore.ps1`;
-4. верните checkout на релизную ветку только после выяснения причины.
-
-Миграцию данных назад скрипт не угадывает. Для несовместимой миграции используйте
-предварительный backup и соответствующую версию приложения.
+Never overwrite the only project copy and never delete the pre-update backup
+until recovery has been rehearsed.

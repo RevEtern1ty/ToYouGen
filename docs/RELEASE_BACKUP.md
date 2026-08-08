@@ -1,46 +1,47 @@
-# Резервное копирование и восстановление релиза
+# Release Backup and Restore
 
-## Что защищает `.tygbackup`
+## What a `.tygbackup` protects
 
-Формат содержит данные проекта, результаты и по явному флагу экспорты. Внутри
-есть manifest с размером и SHA-256 каждого файла. Создание и чтение выполняются
-потоково; restore проверяет список, размеры, checksum, лимиты архива и безопасные
-пути до публикации файлов.
+The backup format contains project data, outputs, and optionally exports. Its
+manifest records the size and SHA-256 of every member. Creation, inspection,
+and restore stream file contents; restore validates the member list, sizes,
+checksums, archive limits, compression ratios, and safe paths before publishing
+any restored file.
 
-API-ключи никогда не входят в `.tygbackup`. Кэш и служебные логи также не нужны
-для восстановления проекта.
+Provider API keys are never included. Cache files and service logs are also
+excluded because they are not required to restore a project.
 
-## Создать backup
+## Create a backup
 
-Один проект:
+One project:
 
 ```powershell
 .\backup.ps1 -Topic my_video
 ```
 
-Все проекты:
+All projects:
 
 ```powershell
 .\backup.ps1
 ```
 
-С экспортами:
+Include exports:
 
 ```powershell
 .\backup.ps1 -Topic my_video -IncludeExports
 ```
 
-Файлы появляются в `%LOCALAPPDATA%\ToYouGen\backups`. Храните как минимум одну
-копию на другом физическом носителе или в доверенном зашифрованном хранилище.
-Не считайте backup проверенным, пока команда не вернула
-`checksum_verified: true`.
+Backups are written to `%LOCALAPPDATA%\ToYouGen\backups` by default. Keep at
+least one copy on another physical device or in trusted encrypted storage. A
+backup is qualified only when the command reports `checksum_verified: true`.
 
-`update.ps1` автоматически создаёт backup всех проектов до обновления.
+`update.ps1` creates a verified all-project backup before changing source or
+dependencies.
 
-## Восстановить без перезаписи
+## Restore without overwriting data
 
-Restore никогда не пишет поверх существующего проекта. Самый безопасный способ
-— восстановить под новым ID:
+Restore never writes over an existing project. The safest workflow restores to
+a new topic ID:
 
 ```powershell
 .\restore.ps1 `
@@ -48,23 +49,23 @@ Restore никогда не пишет поверх существующего �
   -TargetTopic "my_video_recovered"
 ```
 
-Для multi-project backup дополнительно задайте `-SourceTopic`. После проверки
-восстановленной копии старый проект можно архивировать через UI.
+For a multi-project backup, also pass `-SourceTopic`. Validate the recovered
+copy in the browser before archiving the old project.
 
-## Полная аварийная копия runtime root
+## Full runtime disaster-recovery copy
 
-Для переноса самой локальной конфигурации остановите ToYouGen и копируйте весь
-`%LOCALAPPDATA%\ToYouGen` средствами Windows на зашифрованный носитель. Такой
-снимок включает `secrets`, поэтому требует более строгой защиты, чем
-`.tygbackup`. Не отправляйте его как support bundle.
+To preserve the complete local configuration, stop ToYouGen and copy the whole
+`%LOCALAPPDATA%\ToYouGen` directory to encrypted storage. This snapshot includes
+`secrets`, so it requires stricter protection than a `.tygbackup` and must never
+be sent as a support bundle.
 
-При восстановлении полного снимка:
+To recover a full snapshot:
 
-1. установите ту же или более новую совместимую версию приложения;
-2. остановите сервер;
-3. восстановите снимок в отдельный абсолютный data root;
-4. запустите `doctor.ps1 -DataRoot <путь>`;
-5. только затем запускайте приложение.
+1. Install the same or a newer compatible application version.
+2. Stop the server.
+3. Restore the snapshot to a separate absolute data root.
+4. Run `doctor.ps1 -DataRoot <path>`.
+5. Start the application only after Doctor validates the root.
 
-Красный флаг `schema created by a newer release` означает, что нужен более
-новый ToYouGen; редактировать marker вручную нельзя.
+The message `schema created by a newer release` means the data requires a newer
+ToYouGen version. Do not edit the schema marker manually.

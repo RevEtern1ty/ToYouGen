@@ -1,31 +1,34 @@
-# Этап 18: комплексный hardening и отладка
+# Step 18: Comprehensive Hardening and Debugging
 
-Дата проверки: 1 августа 2026 года
+Verification date: 2026-08-01
 
-Ветка: `Development-step-18-hardening`
+Branch: `Development-step-18-hardening`
 
-Режим: локальный Windows, без платных API-вызовов
+Mode: local Windows, no paid API calls
 
-## Итог
+## Historical outcome
 
-Полный release-gate пройден: **556 тестов прошли, 3 пропущены** за 31,94 с. Два теста с реальным FFmpeg прошли. Полный браузерный сценарий от создания проекта до готового export-пакета прошёл за 3,62 с. Известных Critical/High-дефектов, дефектов потери данных, path traversal или экспорта невалидного видео не осталось.
+The Step 18 release gate passed with 556 tests passed and 3 opt-in live-provider
+tests skipped in 31.94 seconds. Two real FFmpeg tests passed. The full browser
+workflow from project creation through a ready export completed in 3.62 seconds.
+No known Critical or High defect, data-loss defect, traversal path, or invalid-
+video export path remained at that stage.
 
-Рекомендация: **допустить текущий commit к этапу 19 (release candidate)**. Ограничения по live-провайдерам и глобальной TTS-конфигурации перечислены ниже и не блокируют локальный релиз.
+This report preserves Step 18 evidence. Current release qualification and
+performance results supersede its recommendation and counts.
 
-## Окружение
+## Environment
 
-- ОС и shell: Windows, PowerShell.
-- Python: 3.14.0 в `.venv`.
-- pytest: 9.1.1.
-- Node.js: v24.12.0.
-- Git: 2.49.0.windows.1.
-- FFmpeg/FFprobe: 8.1.2 essentials build.
-- UI слушает только loopback; launcher проверен на `127.0.0.1`.
-- Doctor: `READY_WITH_WARNINGS`; единственное предупреждение — глобальный TTS-провайдер не настроен. Это ожидаемо: первый ролик использует одобренный локальный voiceover.
+- Windows and PowerShell;
+- Python 3.14.0 in `.venv`;
+- pytest 9.1.1;
+- Node.js v24.12.0;
+- Git 2.49.0.windows.1;
+- FFmpeg/ffprobe 8.1.2 essentials build;
+- loopback-only UI at `127.0.0.1`;
+- Doctor `READY_WITH_WARNINGS` because global TTS was not configured.
 
-## Выполненные проверки
-
-Основные команды:
+## Gate evidence
 
 ```powershell
 .\.venv\Scripts\python.exe -m compileall -q core ui tests
@@ -38,142 +41,86 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start_toyougen.ps1 -Po
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\stop_toyougen.ps1
 ```
 
-Матрица результатов:
-
-| Проверка | Результат |
+| Check | Historical result |
 |---|---:|
-| Python compileall, 266 файлов | PASS |
-| JavaScript syntax, 4 файла | PASS |
+| Python compileall | PASS, 266 files |
+| JavaScript syntax | PASS, 4 files |
 | ASCII/docs/CLI/UI contracts | 45 passed |
-| Исходный полный набор | 544 passed, 3 skipped, 45,31 с |
-| Security/data-safety набор | 201 passed, 2 skipped, 27,28 с |
-| E2E в обычном порядке | 39 passed, 18,41 с |
-| E2E в обратном порядке | 39 passed, 18,42 с |
-| Финальный полный набор | 556 passed, 3 skipped, 31,94 с |
-| Реальный H264/AAC render и crossfade sync | 2 passed |
-| Launcher start/health/stop | PASS |
+| Initial full suite | 544 passed, 3 skipped |
+| Security and data safety | 201 passed, 2 skipped |
+| E2E normal/reverse order | 39 passed each |
+| Final full suite | 556 passed, 3 skipped |
+| Real H.264/AAC and crossfade | 2 passed |
+| Launcher health and stop | PASS |
 | Backup/create/inspect/restore | PASS |
-| Desktop UI, 1280 px | PASS, overflow отсутствует |
-| Mobile UI, 390×844 | PASS, overflow отсутствует |
-| XSS/HTML probe | PASS, payload остался текстом |
+| Desktop and 390x844 mobile UI | PASS, no overflow |
+| XSS/HTML probe | PASS, payload remained text |
 
-Три skip относятся к opt-in live/платным провайдерам. Платные запросы не выполнялись.
+The three skips were opt-in live or paid-provider tests. No paid request ran.
 
-## Исправленные дефекты
+## Security and correctness fixes
 
-### H-01: cross-origin доступ к локальному административному API
+### H-01: cross-origin local administrative API access
 
-- Важность: High.
-- Причина: legacy endpoints принимали JSON как `text/plain`, а bind host можно было задать вне loopback. Это позволяло сайту в браузере отправить простой cross-origin POST к локальному API.
-- Исправление: только loopback hosts; строгий `application/json`; проверка `Origin`, `Sec-Fetch-Site` и `Host`; state-changing cross-site запросы запрещены; API-ответы не кешируются; добавлены CSP, `nosniff`, frame deny, referrer и resource policies.
-- Регрессия: `test_browser_api_rejects_cross_origin_legacy_commands`, `test_browser_api_rejects_non_loopback_host_and_sets_security_headers`, `test_browser_server_cli_accepts_loopback_hosts_only`.
+Legacy endpoints accepted JSON as `text/plain`, and bind host could be outside
+loopback. The fix restricted hosts to loopback, required `application/json`,
+validated Origin, Sec-Fetch-Site, and Host, rejected cross-site mutations,
+disabled API caching, and added CSP and defensive headers.
 
-### H-02: обход project root через symlink/junction/reparse point
+### H-02: project-root escape through link-like paths
 
-- Важность: High.
-- Причина: отдельные duplicate/backup/recovery/delete пути различали обычный каталог и symlink, но не все Windows junction/reparse points.
-- Исправление: единая `is_link_like()`; отказ от link-like объектов перед чтением, копированием, backup и рекурсивным удалением; fallback по `FILE_ATTRIBUTE_REPARSE_POINT` для Python 3.10, где `Path.is_junction()` отсутствует.
-- Регрессия: параметризованные symlink/junction тесты и `test_link_like_detects_windows_reparse_points_without_is_junction`.
+A common `is_link_like()` check now rejects symlinks, junctions, and reparse
+points before read, duplicate, backup, recovery, or recursive deletion. Python
+3.10 uses the Windows reparse attribute when `Path.is_junction()` is absent.
 
-### H-03: backup загружал большие media-файлы целиком и не ограничивал архив
+### H-03: unbounded backup memory and archive expansion
 
-- Важность: High.
-- Причина: backup/hash/inspect/restore использовали whole-file reads; архив не имел полного набора лимитов для zip bomb/resource exhaustion.
-- Исправление: потоковая запись, чтение и SHA-256 блоками по 1 MiB; лимиты количества файлов, manifest, member, общего распакованного объёма и compression ratio; сверка central directory с manifest; невалидный опубликованный backup удаляется.
-- Регрессия: `test_backup_streams_media_and_rejects_unsafe_archive_limits` и полный backup/restore E2E.
+Backup, inspection, restore, and hashing became streaming operations. File,
+member, manifest, total-expanded-size, and compression-ratio limits are enforced;
+the central directory is compared with the manifest before publication.
 
-### M-01: неограниченное чтение HTTP error-body локального text-провайдера
+### M-01 through M-06
 
-- Важность: Medium.
-- Причина: диагностическое тело ошибки читалось до EOF.
-- Исправление: чтение ограничено `MAX_RESPONSE_BYTES + 1`, диагностическое сообщение безопасно обрезается.
-- Регрессия: `test_local_http_provider_bounds_oversized_http_error_body`.
+- Local HTTP provider error bodies are bounded.
+- Audio, visual, and thumbnail hashing is streamed.
+- Scene workspace assembly reuses validated DTOs and revision identity.
+- Visual revision paths use the verified index instead of repeated globbing.
+- Atomic staging names remain short in deep Windows paths.
+- Mobile layout, focus indicators, and icon-button accessible names were fixed.
 
-### M-02: 128-MiB audio checksum создавал 128-MiB Python-буфер
+No Critical defect was found; all High and material Medium findings were fixed
+and received regression coverage.
 
-- Важность: Medium.
-- Причина: `AudioStore.load_revision()` применял `Path.read_bytes()`.
-- Исправление: потоковый SHA-256; тот же подход применён к visual assets и thumbnails.
-- Регрессия: `test_audio_revision_checksum_streams_file`, `test_visual_workspace_uses_indexed_paths_and_streaming_hashes`.
+## Historical performance evidence
 
-### M-03: квадратичная загрузка workspace с большим числом сцен
-
-- Важность: Medium, практически блокировал большой workspace.
-- Причина: загрузка каждого scene script заново строила полный список сцен; state resolution повторно читала уже загруженные revisions; identity migration читала полную revision для проверки существования.
-- Исправление: scene DTO повторно используется как доказательство активной сцены; state использует уже проверенную revision; добавлен лёгкий `has_revisions()`; listing revision читает известный путь без повторного root resolution.
-- Регрессия: `test_workspace_does_not_relist_scenes_for_each_script`, revision/integrity suites.
-
-### M-04: 500 visual assets выполняли glob для каждого revision
-
-- Важность: Medium.
-- Причина: индекс содержал scene/slot/revision, но loader игнорировал их и повторно сканировал дерево.
-- Исправление: канонический путь строится из проверенного индекса; identity, slot, stored path и checksum по-прежнему проверяются.
-- Регрессия: `test_visual_workspace_uses_indexed_paths_and_streaming_hashes`.
-
-### M-05: вложенные временные пути достигали Win32 MAX_PATH
-
-- Важность: Medium.
-- Причина: staging directory повторял длинный export ID, а quality report ID использовал 128 случайных бит. В глубоком workspace итоговый путь достигал 260 символов и атомарная публикация завершалась `WinError 3`.
-- Исправление: короткие независимые `.publish-*`/`.backup-*` staging names, 64-битные временные file IDs и 80-битные новые quality report IDs. Формат и чтение существующих report IDs не изменены.
-- Регрессия: полный browser E2E в длинном basetemp, `test_atomic_directory_staging_name_stays_short`, atomic rollback suite.
-
-### M-06: mobile overflow и недостаточная доступность icon buttons
-
-- Важность: Medium.
-- Причина: более специфичное desktop-правило `.workspace-shell.project-mode` побеждало mobile breakpoint; grid minimum и action row расширяли документ. Часть icon-only buttons не имела accessible name; focus outline был скрыт.
-- Исправление: mobile grid `minmax(0, 1fr)`, адаптивная project grid, wrapping actions, видимый `:focus-visible`, `aria-label` для статических и динамических icon buttons. Status CSS-класс и short hash дополнительно нормализованы.
-- Регрессия: DOM/CSS contract плюс фактическая проверка 390×844 и 1280 px.
-
-Critical-дефекты не обнаружены. Все найденные High и материальные Medium исправлены.
-
-## Безопасность и сохранность данных
-
-- Path traversal, arbitrary read/delete, malformed/oversized JSON и binary, unsafe archive extraction и backup traversal покрыты отрицательными тестами.
-- Project duplicate, backup, recovery и delete отказываются следовать symlink/junction/reparse points.
-- Provider secrets не возвращаются API и не попадают в диагностические ответы.
-- Локальный API не публикуется вне loopback и отклоняет cross-site state changes.
-- XSS payload в title/context отображается как текст; injected `<script>` и event handlers не исполняются.
-- Atomic writes, rollback, draft conflict, approval/hash integrity, corrupt revision, stale report, interrupted render и export atomicity прошли.
-- Production-проект `memory_false_rehearsal` не изменялся нагрузочными тестами; все synthetic проекты создавались во временных каталогах и удалены.
-
-## Производительность
-
-Все замеры выполнены локально на изолированных synthetic данных.
-
-| Сценарий | Результат |
+| Scenario | Step 18 result |
 |---|---:|
-| Список 100 проектов | 105,508 мс |
-| Workspace, 100 сцен, до исправления | 146 346,813 мс |
-| Workspace, 100 сцен, после исправления | 2 304,704 мс (≈63× быстрее) |
-| Final script 5 373 952 bytes: save/load | 53,514 / 34,594 мс |
-| История 1001 revision: до/после | 7 384,396 / 5 358,480 мс |
-| 500 visual assets с profiler: до/после | 8 091,061 / 3 378,373 мс |
-| Audio 128 MiB: время до/после | 98,723 / 99,091 мс |
-| Audio 128 MiB: peak memory до/после | 128,011 / 2,136 MiB |
-| One-hour render plan, 100 сцен: build/serialize | 0,109 / 4,517 мс |
-| SHA-256 export-файла 128 MiB | 93,111 мс |
-| Backup проекта 128 MiB | 410,684 мс |
-| Browser: открыть production workspace | 304 мс |
+| List 100 projects | 105.508 ms |
+| Workspace, 100 scenes, before fix | 146,346.813 ms |
+| Workspace, 100 scenes, after fix | 2,304.704 ms |
+| Save/load 5,373,952-byte final script | 53.514 / 34.594 ms |
+| List 1,001 revisions, before/after | 7,384.396 / 5,358.480 ms |
+| Load 500 visuals, before/after | 8,091.061 / 3,378.373 ms |
+| Hash 128 MiB audio, peak memory after | 99.091 ms / 2.136 MiB |
+| Build/serialize one-hour 100-scene plan | 0.109 / 4.517 ms |
+| SHA-256 of 128 MiB export | 93.111 ms |
+| Backup 128 MiB project | 410.684 ms |
+| Reopen production workspace in browser | 304 ms |
 
-Cold browser shell занял 6,966 с вместе с запуском Browser Control bridge и холодным сервером; повторное открытие workspace — 304 мс. Материальных ежедневных bottleneck после исправлений не выявлено.
+Phase 6 later replaced the large-workspace and history paths with bounded
+summaries, pagination, and explicit p95 gates; use
+`CREATIVE_QUALITY_WORKFLOW.md` and the current qualification report for release
+decisions.
 
-## UX-регрессия
+## Residual risks recorded at Step 18
 
-- Desktop и mobile layout проверены в реальном браузере.
-- Горизонтального overflow нет.
-- После навигации focus переводится на `main#main-view`; focus ring видим.
-- Навигация, loading/progress, empty states, error messages и destructive confirmations проверены E2E и contract-тестами.
-- Все практические icon-only controls получили screen-reader labels.
-- Synthetic XSS-проект безопасно удалён точным подтверждением; production-проект сохранён.
+- Live OpenAI and ElevenLabs tests were not authorized and remained unqualified.
+- Global TTS was not configured; manual/local audio and export worked.
+- The API intentionally lacked remote authentication because it was loopback-
+  only and must not be exposed through a proxy.
+- CSP retained `style-src 'unsafe-inline'` for existing style attributes while
+  inline script execution remained prohibited.
 
-## Неразрешённые риски
-
-- Live OpenAI/ElevenLabs проверки не запускались: они opt-in, требуют ключей и могут быть платными. Mock и loopback local HTTP пути пройдены полностью.
-- Глобальный TTS provider остаётся `not_configured`; это отображается Doctor как warning. Ручной/локальный audio workflow и export готовы.
-- История из 1001 revision занимает около 5,36 с, а 500 assets — около 3,38 с под profiler. Это экстремальные наборы; для обычной работы задержка приемлема. При дальнейшем росте нужен отдельный metadata index/pagination.
-- API намеренно не имеет удалённой аутентификации: безопасность основана на обязательном loopback bind, Host/Origin checks и desktop-only модели. Публиковать этот сервер через proxy нельзя.
-- CSP оставляет `style-src 'unsafe-inline'` из-за существующих inline style attributes; выполнение inline scripts запрещено.
-
-## Release recommendation
-
-**GO для этапа 19.** Код, storage, UI, launcher, backup/restore, render, export и browser E2E прошли. Перед публичным релизом этап 19 должен упаковать pinned runtime/FFmpeg, а этап 20 — выполнить независимый read-only аудит итогового release candidate.
+The Step 18 recommendation was GO to release-candidate packaging, subject to a
+defined Windows delivery model and independent final qualification. Those later
+gates are documented separately.
