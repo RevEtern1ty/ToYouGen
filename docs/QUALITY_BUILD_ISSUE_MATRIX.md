@@ -32,9 +32,9 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 | IMP-012 | P2 | 5 | Provider secrets are persisted in plaintext JSON | CLOSED | `eb1e172` |
 | IMP-013 | P2 | 2 | `video.max_duration_sec` is not enforced by render | CLOSED | `c80b5c6` |
 | IMP-014 | P2 | 2 | Existing FFmpeg is skipped without explicit environment paths | CLOSED | `e87ab17` |
-| IMP-015 | P2 | 6 | Baseline `/api/projects` p95 exceeded the target | OPEN | - |
+| IMP-015 | P2 | 6 | Baseline `/api/projects` p95 exceeded the target | CLOSED | `1dc59ee`, `c28600f`, `84776fa` |
 | IMP-016 | P2 | 4 | Frontend polls jobs every second while idle or hidden | CLOSED | `4f47eef` |
-| IMP-017 | P2 | 6 | First-video visual assets remain static for about 20-33 seconds | OPEN | - |
+| IMP-017 | P2 | 6 | First-video visual assets remain static for about 20-33 seconds | CLOSED | `f128a80`, `8b1af99`, `a771200`, `ddf60b5` |
 | IMP-018 | P2 | 1 | English regexes evaluate localized hooks, CTA, and transitions | CLOSED | `e69afa1` |
 | IMP-019 | P2 | 7 | Source bootstrap may be mistaken for an offline Windows bundle | OPEN | - |
 | IMP-020 | P2 | 7 | 12 tracked text files contain 30,503 Cyrillic characters | OPEN | - |
@@ -311,7 +311,15 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** list responses may gain pagination metadata while preserving compatibility defaults.
 - **Tests:** 100 projects, 100 scenes, 1,000 revisions, 500 assets and response-size/p95 budgets.
 - **Documentation:** API performance budgets and profiling evidence.
-- **Status / commit:** OPEN / `-`.
+- **Status / commit:** CLOSED / `1dc59ee`, `c28600f`, `84776fa`.
+- **Closing evidence:** The 100-project fixture enforces p95 below 150 ms
+  without building empty-project workspaces. The 100-scene workspace with at
+  least 1,000 revisions enforces p95 below 250 ms and a two-megabyte response
+  ceiling. Prompt, outline, artifact, and asset histories expose cursor
+  pagination capped at 100 records. A 100-scene one-hour render plan and
+  streamed 128 MiB export/backup fixture pass. Revision list caching
+  invalidates on revision-ID changes without loading immutable JSON records on
+  every summary request.
 - **Remaining limitation:** antivirus and host filesystem variance must be reported separately from application time.
 
 ### IMP-016 - Adaptive polling
@@ -339,7 +347,17 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 - **Migration impact:** existing visual manifests remain valid but lack new planning metrics; no claim of retroactive creative improvement.
 - **Tests:** cadence, type diversity, duplicate sequences, safe areas, crop compatibility and human-rubric fixtures.
 - **Documentation:** creative and visual review workflow.
-- **Status / commit:** OPEN / `-`.
+- **Status / commit:** CLOSED / `f128a80`, `8b1af99`, `a771200`, `ddf60b5`.
+- **Closing evidence:** Story planning provides 12-18 beats for the 8-10 minute
+  fixture, the editorial report discloses all 14 dimensions and requires a
+  revision-bound manual checklist, and viewer-facing media removes source
+  anchors while preserving provenance. Beat-level visual planning enforces a
+  5-10 second average target, discloses diversity components, and leaves
+  perceptual duplicates, crop, and safe-area judgment unmeasured until assets
+  exist. Three title/thumbnail hypotheses require a promise-alignment review.
+  Read-only first-video analysis proposes 12 beats and 64 events at 7.5-second
+  average cadence versus the existing 25.5294-second average hold; no improved
+  render is claimed.
 - **Remaining limitation:** objective media metrics cannot determine subjective artistic quality.
 
 ### IMP-018 - Locale-aware content quality
@@ -479,5 +497,5 @@ An issue is not marked `CLOSED` because code was written. It is closed only when
 | 3 - Canonical pipeline | IMP-003, IMP-024, IMP-025 | COMPLETE | `7ad79c3`, `d1dd756`, `99c0407`, documentation gate commit |
 | 4 - UX truth | IMP-005, IMP-010, IMP-016, IMP-021, IMP-023 | COMPLETE | `5694002`, `4f47eef`, documentation gate commit |
 | 5 - Providers | IMP-009, IMP-011, IMP-012, IMP-022 | COMPLETE | `eb1e172`, `b1293d5`, documentation gate commit |
-| 6 - Quality and scale | IMP-015, IMP-017 | NOT STARTED | - |
+| 6 - Quality and scale | IMP-015, IMP-017 | COMPLETE | `1dc59ee`, `f128a80`, `8b1af99`, `a771200`, `ddf60b5`, `c28600f`, `466706b`, `84776fa`, documentation gate commit |
 | 7 - Release | IMP-019, IMP-020 and final Go gates | NOT STARTED | - |

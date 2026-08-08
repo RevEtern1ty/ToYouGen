@@ -1,31 +1,39 @@
 # Production Quality Build Handoff
 
-Updated: 2026-08-01
+Updated: 2026-08-08
 Working branch: `Development-step-20-production-quality`
 Audited starting revision: `0a17345152a993a4042013fe0c637e9f62ce961a`
 
 ## Current Phase
 
-Phase 5 - Providers is complete. The implementation commits are:
+Phase 6 - Quality and scale is complete. The implementation commits are:
 
-1. `eb1e172` - explicit local/remote endpoint privacy, platform secret storage,
-   qualification lifecycle and fault contracts, versioned pricing provenance,
-   provider response hardening, and truthful Settings UI.
-2. `b1293d5` - safe read-only detection and explicit migration guidance for
-   legacy non-loopback endpoints stored as `local_http`.
+1. `1dc59ee` - bounded project summaries and repeatable 100-project profiling.
+2. `f128a80` - explicit story promise, payoff, and beat-level planning.
+3. `8b1af99` - transparent 14-dimension editorial rubric, source anchors, and
+   revision-bound manual review.
+4. `a771200` and `487fd80` - beat-level visual events, cadence and disclosed
+   diversity metrics, plus normalized invalid-plan errors.
+5. `ddf60b5` - title/thumbnail hypotheses and promise-alignment review.
+6. `c28600f` - workspace revision caching and bounded history/asset pagination.
+7. `466706b` - content-free cross-tab polling coordination.
+8. `84776fa` - complete scale and resource regression fixtures.
+9. `5e16db6` - prompt reset regression aligned with the versioned story default.
 
-The next required work is Phase 6 - Quality and scale:
+The next required work is Phase 7 - Release qualification and delivery:
 
-1. IMP-015: establish repeatable API performance baselines, identify the
-   `/api/projects` p95 bottleneck, implement bounded improvements, and verify
-   scale behavior without weakening response truth.
-2. IMP-017: improve first-video visual event quality so primary assets do not
-   remain static for roughly 20-33 seconds, while preserving deterministic
-   timing, approvals, provenance, and render validation.
+1. IMP-019: select and document exactly one honest Windows delivery model,
+   align package naming and preflight with that model, and qualify it from a
+   clean isolated root.
+2. IMP-020: translate permanent tracked technical content to English and add a
+   Unicode-script CI policy with explicit reasons for localized audit reports
+   and fixtures.
+3. Complete provenance, clean-machine, support, rollback, and final release
+   gates for version `1.0.0-rc.1` without publishing, tagging, or paid calls.
 
-Do not start Phase 7 until the performance benchmark and visual-event quality
-gates have reproducible evidence and the complete offline suite passes. Do not
-send a live or paid provider request without explicit user authorization.
+Do not create a final report until release qualification and the complete
+offline suite pass. Do not send a live or paid provider request without
+explicit user authorization.
 
 ## Baseline Evidence
 
@@ -161,6 +169,50 @@ send a live or paid provider request without explicit user authorization.
 - Security, migration, qualification, pricing, and limitations are documented
   in `docs/PROVIDER_SECURITY_AND_COSTS.md`.
 
+## Phase 6 Evidence
+
+- Story planning preserves legacy artifacts while adding audience, promise,
+  causal spine, uncertainty, evidence progression, re-hooks, mini-payoffs,
+  final payoff, callback, and versioned strategy presets.
+- The 8-10 minute fixture produces 12-18 meaningful beats. Every beat binds its
+  function, script range, visual intent, duration, evidence requirement, source
+  IDs, and optional re-hook or payoff.
+- The editorial rubric exposes exactly 14 dimensions with measured evidence,
+  status, explanation, and remediation. Human-judgment dimensions cannot pass
+  automatically; manual review is revision- and hash-bound.
+- Source anchors remain available to editors and provenance while audio,
+  visual prompts, render narration, and subtitles remove them from
+  viewer-facing text.
+- Visual-event planning targets 5-10 seconds, 100% planned beat coverage, and
+  bounded branded-card use. Diversity is a disclosed structural formula;
+  perceptual duplicates, subtitle safe areas, and crop compatibility remain
+  unmeasured until concrete media exists.
+- Three title/thumbnail hypotheses disclose promise basis, evidence boundary,
+  and misleading risk and require a complete manual promise review.
+- Representative local measurements were about 131 ms p95 for 100 projects and
+  201 ms p95 for a 100-scene workspace with at least 1,000 revisions. Enforced
+  budgets are below 150 ms and 250 ms respectively.
+- Prompt, outline, artifact, and asset list routes expose cursor pagination with
+  a maximum page size of 100. The scale suite also covers 500 assets, a
+  100-scene one-hour render plan, and streamed 128 MiB export and backup work.
+- Hidden tabs issue no polling request. Visible tabs coordinate through a
+  content-free local lease; scheduler limits, cancellation acknowledgement,
+  and disk reserve are regression-tested.
+- Read-only first-video reanalysis found the old fact report incompatible: the
+  current checker extracts five insufficient claims and flags suspicious
+  coverage. Current content quality is blocked. The deterministic proposal has
+  12 beats and 64 events at 7.5-second average cadence versus the existing
+  25.5294-second average hold. The old render remains technically valid and no
+  creative improvement is claimed.
+- Full offline suite: `718 passed, 3 skipped` in 45.36 seconds after correcting
+  one stale CLI expectation from `default_outline_v1` to the versioned
+  `default_outline_v2` contract. Python compilation and JavaScript syntax pass.
+- No live or paid provider request was sent. No production runtime artifact was
+  modified.
+- Creative workflow and read-only production evidence are documented in
+  `docs/CREATIVE_QUALITY_WORKFLOW.md` and
+  `docs/FIRST_VIDEO_QUALITY_REANALYSIS.md`.
+
 Full commands, environment data, storage measurements, and browser measurements are in `docs/QUALITY_BUILD_BASELINE.md`. The issue contract is in `docs/QUALITY_BUILD_ISSUE_MATRIX.md`.
 
 ## Repository State Contract
@@ -176,10 +228,10 @@ Full commands, environment data, storage measurements, and browser measurements 
 
 ## Continuation Prompt
 
-Continue autonomously from Phase 6 using the imported audit and issue matrix.
-Start by making the `/api/projects` benchmark repeatable and decomposing its p95
-cost before optimizing. Preserve backend workflow truth and add scale fixtures
-that prove the improvement. Then audit first-video shot/event timing, define a
-deterministic visual-event quality contract, and improve motion or asset cadence
-without fabricating media-provider evidence. Run the complete offline suite and
-record exact benchmark and render-quality evidence before Phase 7.
+Continue autonomously from Phase 7 using the imported audit and issue matrix.
+Start with the Windows delivery ADR and select exactly one next-RC model. Make
+package naming, dependencies, offline failure messages, support boundaries, and
+rollback evidence match that decision. Then enforce the English-only tracked
+content policy with a reasoned localization allowlist, qualify the release from
+an isolated clean root, and complete final Go evidence without pushing,
+tagging, publishing, or calling paid providers.
