@@ -25,13 +25,15 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     source = args.source.resolve()
+    _require_clean_revision(source)
     release = json.loads((source / "release.json").read_text(encoding="utf-8"))
+    _validate_release_contract(release)
     release["source_revision"] = _git_revision(source)
     version = str(release["version"])
     files = _tracked_files(source)
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    archive = output / f"ToYouGen-{version}-windows-source.zip"
+    archive = output / f"ToYouGen-{version}-windows-source-bootstrap.zip"
     digest = build_archive(source, archive, files, release)
     checksum_path = archive.with_suffix(archive.suffix + ".sha256")
     checksum_path.write_text(f"{digest}  {archive.name}\n", encoding="ascii")
@@ -74,8 +76,13 @@ def build_archive(
     manifest = {
         "application": release["application"],
         "version": release["version"],
+        "channel": release.get("channel"),
         "data_schema_version": release["data_schema_version"],
         "release_model": release["release_model"],
+        "intended_tag": release.get("intended_tag"),
+        "platform": release.get("platform"),
+        "python": release.get("python"),
+        "delivery": release.get("delivery"),
         "source_revision": release.get("source_revision"),
         "files": records,
     }
@@ -127,6 +134,36 @@ def _git_revision(source: Path) -> str:
         text=True,
     )
     return completed.stdout.strip()
+
+
+def _require_clean_revision(source: Path) -> None:
+    completed = subprocess.run(
+        ["git", "status", "--porcelain", "--untracked-files=no"],
+        cwd=source,
+        capture_output=True,
+        check=True,
+        text=True,
+    )
+    if completed.stdout.strip():
+        raise ValueError("release packaging requires a clean tracked revision")
+
+
+def _validate_release_contract(release: dict[str, object]) -> None:
+    if release.get("release_model") != "windows-source-bootstrap":
+        raise ValueError("release_model must be windows-source-bootstrap")
+    delivery = release.get("delivery")
+    if not isinstance(delivery, dict):
+        raise ValueError("release delivery contract is missing")
+    expected = {
+        "internet_required_for_install": True,
+        "package_index_required": True,
+        "python_embedded": False,
+        "wheelhouse_embedded": False,
+        "ffmpeg_embedded": False,
+        "offline_bundle": False,
+    }
+    if delivery != expected:
+        raise ValueError("release delivery contract is inconsistent")
 
 
 def _write_member(archive: zipfile.ZipFile, name: str, payload: bytes) -> None:

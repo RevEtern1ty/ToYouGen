@@ -33,6 +33,12 @@ def test_release_scripts_are_present_and_avoid_global_environment_changes() -> N
     assert "setx" not in sources.lower()
     assert "--user" not in sources.lower()
     assert "ErrorActionPreference" in sources
+    install = (ROOT / "install.ps1").read_text(encoding="utf-8")
+    assert "requirements-lock.sha256" in (
+        ROOT / "scripts" / "release_common.ps1"
+    ).read_text(encoding="utf-8")
+    assert "requires internet access to a Python package index" in install
+    assert "offline bundle" in install
 
 
 @pytest.mark.skipif(

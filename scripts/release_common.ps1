@@ -57,19 +57,27 @@ function Get-ToYouGenReleaseContext {
 
     $releaseFile = Join-Path $source "release.json"
     $lockFile = Join-Path $source "requirements-lock.txt"
+    $lockChecksumFile = Join-Path $source "requirements-lock.sha256"
     if (-not (Test-Path -LiteralPath $releaseFile -PathType Leaf)) {
         throw "Invalid release source: release.json is missing."
     }
     if (-not (Test-Path -LiteralPath $lockFile -PathType Leaf)) {
         throw "Invalid release source: requirements-lock.txt is missing."
     }
+    if (-not (Test-Path -LiteralPath $lockChecksumFile -PathType Leaf)) {
+        throw "Invalid release source: requirements-lock.sha256 is missing."
+    }
     $release = Get-Content -LiteralPath $releaseFile -Raw | ConvertFrom-Json
+    if ([string]$release.release_model -ne "windows-source-bootstrap") {
+        throw "Unsupported release model: $($release.release_model)"
+    }
 
     return [pscustomobject]@{
         SourceRoot = $source
         DataRoot = $data
         Python = Join-Path $source ".venv\Scripts\python.exe"
         Requirements = $lockFile
+        RequirementsChecksum = $lockChecksumFile
         Version = [string]$release.version
         RuntimeDir = Join-Path $data "runtime"
         LogDir = Join-Path $data "logs"

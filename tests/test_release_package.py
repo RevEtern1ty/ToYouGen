@@ -19,7 +19,15 @@ def test_release_archive_is_reproducible_and_self_describing(
         "application": "ToYouGen",
         "version": "test-version",
         "data_schema_version": 1,
-        "release_model": "source-checkout-bootstrap",
+        "release_model": "windows-source-bootstrap",
+        "delivery": {
+            "internet_required_for_install": True,
+            "package_index_required": True,
+            "python_embedded": False,
+            "wheelhouse_embedded": False,
+            "ffmpeg_embedded": False,
+            "offline_bundle": False,
+        },
     }
     files = [PurePosixPath("module.py"), PurePosixPath("install.ps1")]
     first = tmp_path / "first.zip"
@@ -41,4 +49,6 @@ def test_release_archive_is_reproducible_and_self_describing(
             "module.py",
         ]
         module = archive.read("ToYouGen-test-version/module.py")
+        assert manifest["release_model"] == "windows-source-bootstrap"
+        assert manifest["delivery"]["offline_bundle"] is False
     assert manifest["files"][1]["sha256"] == hashlib.sha256(module).hexdigest()

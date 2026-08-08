@@ -36,13 +36,40 @@ try {
         }
     }
 
+    & $Context.Python -c (
+        "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)"
+    )
+    if ($LASTEXITCODE -ne 0) {
+        throw "The Windows source bootstrap requires Python 3.10 or newer."
+    }
+
+    $checksumLine = (
+        Get-Content -LiteralPath $Context.RequirementsChecksum -TotalCount 1
+    ).Trim()
+    $expectedHash = ($checksumLine -split "\s+")[0].ToLowerInvariant()
+    if ($expectedHash -notmatch "^[0-9a-f]{64}$") {
+        throw "requirements-lock.sha256 does not contain a valid SHA-256."
+    }
+    $actualHash = (
+        Get-FileHash -LiteralPath $Context.Requirements -Algorithm SHA256
+    ).Hash.ToLowerInvariant()
+    if ($actualHash -ne $expectedHash) {
+        throw "requirements-lock.txt does not match requirements-lock.sha256."
+    }
+
     if (-not $SkipDependencies) {
         & $Context.Python -m pip install `
             --disable-pip-version-check `
+            --no-input `
+            --require-virtualenv `
             -r $Context.Requirements *>&1 |
             Tee-Object -FilePath $InstallLog -Append
         if ($LASTEXITCODE -ne 0) {
-            throw "Dependency installation failed. Review $InstallLog."
+            throw (
+                "Dependency installation failed. This Windows source bootstrap " +
+                "requires internet access to a Python package index; it is not an " +
+                "offline bundle. Check proxy/index access and review $InstallLog."
+            )
         }
     }
 
@@ -96,7 +123,7 @@ try {
         source_root = $Context.SourceRoot
         data_root = $Context.DataRoot
         installed_at = [DateTime]::UtcNow.ToString("o")
-        release_model = "source-checkout-bootstrap"
+        release_model = "windows-source-bootstrap"
     } | ConvertTo-Json | Set-Content `
         -LiteralPath (Join-Path $Context.RuntimeDir "installation.json") `
         -Encoding UTF8
