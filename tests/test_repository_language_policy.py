@@ -79,3 +79,15 @@ def test_allowlist_requires_a_reason_and_safe_prefix(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="unsafe path_prefix"):
         load_allowlist(path)
+
+
+def test_release_manifest_is_used_when_git_metadata_is_absent(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "release.md").write_text("Release notes\n", encoding="utf-8")
+    (tmp_path / "release-manifest.json").write_text(
+        json.dumps({"files": [{"path": "docs/release.md"}]}),
+        encoding="utf-8",
+    )
+    assert tracked_paths(tmp_path) == ["docs/release.md"]

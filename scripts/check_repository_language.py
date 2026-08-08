@@ -97,17 +97,42 @@ def load_allowlist(path: Path) -> tuple[AllowEntry, ...]:
 
 
 def tracked_paths(root: Path) -> list[str]:
-    completed = subprocess.run(
-        ["git", "ls-files", "-z"],
-        cwd=root,
-        capture_output=True,
-        check=True,
-    )
-    return [
+    manifest_path = root / "release-manifest.json"
+    try:
+        completed = subprocess.run(
+            ["git", "ls-files", "-z"],
+            cwd=root,
+            capture_output=True,
+            check=True,
+        )
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        if not manifest_path.is_file():
+            raise RuntimeError(
+                "repository language gate requires Git metadata or "
+                "release-manifest.json"
+            ) from None
+        return _release_manifest_paths(manifest_path)
+    paths = [
         item.decode("utf-8")
         for item in completed.stdout.split(b"\0")
         if item
     ]
+    if not paths and manifest_path.is_file():
+        return _release_manifest_paths(manifest_path)
+    return paths
+
+
+def _release_manifest_paths(manifest_path: Path) -> list[str]:
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    records = manifest.get("files")
+    if not isinstance(records, list):
+        raise ValueError("release manifest files must be a list")
+    paths = []
+    for index, record in enumerate(records):
+        if not isinstance(record, dict) or not isinstance(record.get("path"), str):
+            raise ValueError(f"release manifest file record {index} is invalid")
+        paths.append(record["path"])
+    return paths
 
 
 def is_allowed(path: str, entries: Sequence[AllowEntry]) -> bool:
