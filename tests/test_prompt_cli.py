@@ -233,7 +233,7 @@ def test_prompt_cli_revision_preview_history_restore_and_reset(
     )
     assert (
         reset["active_template"]["prompt_revision_id"]
-        == "default_outline_v1"
+        == "default_outline_v2"
     )
 
 
