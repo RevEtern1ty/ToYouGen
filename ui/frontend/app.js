@@ -150,7 +150,7 @@ document.addEventListener("input", (event) => {
   }
   if (event.target.matches("[data-dirty='true']")) {
     setDirty(true);
-    setSaveStatus("Unsaved", "unsaved");
+    setSaveStatus(t("save.unsaved"), "unsaved");
     persistRecoveryBuffer();
     scheduleAutosave();
   }
@@ -571,13 +571,13 @@ async function handleAction(action, button) {
     "compare-prompt": () => comparePrompt(button.dataset.revisionId),
     "restore-prompt": () => restorePrompt(button.dataset.revisionId),
     "reset-prompt": resetPrompt,
-    "generate-outline": () => submitGeneration("/regenerate/outline", "Outline generation queued."),
+    "generate-outline": () => submitGeneration("/regenerate/outline", t("toast.outline_queued")),
     "save-outline": saveOutline,
     "approve-outline": approveOutline,
     "outline-mode": () => changeOutlineMode(button.dataset.mode),
     "add-outline-section": addOutlineSection,
     "remove-outline-section": () => removeOutlineSection(Number(button.dataset.index)),
-    "generate-scenes": () => submitGeneration("/generate/scenes", "Scene generation queued."),
+    "generate-scenes": () => submitGeneration("/generate/scenes", t("toast.scenes_queued")),
     "select-scene": () => selectScene(button.dataset.sceneId),
     "add-scene": addScene,
     "save-scene": saveScene,
@@ -964,14 +964,14 @@ async function duplicateProject(topicId, currentTitle) {
 }
 
 async function archiveProject(topicId) {
-  if (!topicId || !window.confirm(`Archive ${topicId}? The project remains recoverable.`)) return;
+  if (!topicId || !window.confirm(t("projects.archive.confirm", { id: topicId }))) return;
   await request(`/api/projects/${encodeURIComponent(topicId)}/archive`, {
     method: "POST",
     body: {},
   });
   await loadProjects();
   await renderCurrentView();
-  toast("Project archived.", "success");
+  toast(t("projects.archived"), "success");
 }
 
 async function unarchiveProject(topicId) {
@@ -981,7 +981,7 @@ async function unarchiveProject(topicId) {
   });
   await loadProjects();
   renderProjectPage();
-  toast("Project restored to active projects.", "success");
+  toast(t("projects.unarchived"), "success");
 }
 
 async function backupProject(topicId) {
@@ -989,13 +989,13 @@ async function backupProject(topicId) {
     method: "POST",
     body: { scope: "project", topic_id: topicId, include_exports: false },
   });
-  toast(`Verified backup created: ${backup.backup_id}`, "success", 6500);
+  toast(t("projects.backup_created", { id: backup.backup_id }), "success", 6500);
 }
 
 async function safeDeleteProject(topicId) {
   if (!topicId) return;
   const confirmation = window.prompt(
-    `Type ${topicId} to move this project to recovery trash.`,
+    t("projects.safe_delete.prompt", { id: topicId }),
   );
   if (confirmation === null) return;
   await request("/api/operator/recovery/action", {
@@ -1014,7 +1014,7 @@ async function safeDeleteProject(topicId) {
   await loadProjects();
   renderChrome();
   renderProjectPage();
-  toast("Project moved to recovery trash.", "success");
+  toast(t("projects.safe_deleted"), "success");
 }
 
 async function saveAppSettings() {
@@ -1068,7 +1068,7 @@ async function saveAppSettings() {
     state.settingsTab,
     cache.diagnostics,
   );
-  toast("Application settings saved. Restart to apply a port change.", "success", 6500);
+  toast(t("settings.saved_restart"), "success", 6500);
 }
 
 async function saveProjectSettings() {
@@ -1130,9 +1130,9 @@ async function saveProjectSettings() {
   });
   setDirty(false);
   clearRecoveryBuffer();
-  setSaveStatus("Saved", "saved");
+  setSaveStatus(t("common.saved"), "saved");
   elements.main.innerHTML = renderSettings(cache.settings);
-  toast("Project settings saved.", "success");
+  toast(t("project_settings.saved"), "success");
 }
 
 async function refreshAudio() {
@@ -1148,14 +1148,14 @@ function selectedAudioScenes() {
 async function generateAudio(mode) {
   const sceneIds = mode === "missing" ? [] : selectedAudioScenes();
   if (mode !== "missing" && !sceneIds.length) {
-    throw new ApiError("Select at least one scene.");
+    throw new ApiError(t("audio.error.select_scene"));
   }
   await request(topicPath(state.topicId, "/audio/generate"), {
     method: "POST",
     body: { mode, scene_ids: sceneIds },
   });
   await refreshAudio();
-  toast("Scene audio generated. Review diagnostics before approval.", "success");
+  toast(t("audio.toast.generated"), "success");
 }
 
 async function saveAudioProfile() {
@@ -1166,8 +1166,8 @@ async function saveAudioProfile() {
     voice_name: value("#audio-voice-name"),
     language: value("#audio-language"),
     output_format: value("#audio-output-format"),
-    sample_rate_hz: integerValue(value("#audio-sample-rate"), "Sample rate"),
-    channels: integerValue(value("#audio-channels"), "Channels"),
+    sample_rate_hz: integerValue(value("#audio-sample-rate"), t("audio.sample_rate")),
+    channels: integerValue(value("#audio-channels"), t("audio.channels")),
     speed: Number(value("#audio-speed")),
     stability: Number(value("#audio-stability")),
     similarity_boost: Number(value("#audio-similarity")),
@@ -1183,16 +1183,16 @@ async function saveAudioProfile() {
     body: { profile },
   });
   await refreshAudio();
-  toast("Voice profile saved.", "success");
+  toast(t("audio.toast.profile_saved"), "success");
 }
 
 async function replaceSceneAudio(sceneId) {
   const input = document.querySelector(`#audio-file-${CSS.escape(sceneId)}`);
   const file = input?.files?.[0];
-  if (!file) throw new ApiError("Choose an audio file first.");
+  if (!file) throw new ApiError(t("audio.error.choose_file"));
   await uploadAudio(state.topicId, sceneId, file);
   await refreshAudio();
-  toast("Manual audio imported as a new draft revision.", "success");
+  toast(t("audio.toast.imported"), "success");
 }
 
 async function approveSceneAudio(sceneId) {
@@ -1201,7 +1201,7 @@ async function approveSceneAudio(sceneId) {
     body: { approved_by: "workspace" },
   });
   await refreshAudio();
-  toast("Scene audio approved.", "success");
+  toast(t("audio.toast.approved"), "success");
 }
 
 function pronunciationRows() {
@@ -1227,7 +1227,7 @@ async function savePronunciation() {
     body: { entries },
   });
   await refreshAudio();
-  toast("Pronunciation dictionary saved.", "success");
+  toast(t("audio.toast.dictionary_saved"), "success");
 }
 
 function addPronunciation() {
@@ -1265,7 +1265,7 @@ async function buildAudioManifest() {
     body: {},
   });
   await refreshAudio();
-  toast("Final audio manifest built.", "success");
+  toast(t("audio.toast.manifest"), "success");
 }
 
 async function refreshVisuals() {
@@ -1288,14 +1288,14 @@ async function generateVisualPrompts() {
     body: { scene_ids: sceneIds.length ? sceneIds : null },
   });
   await refreshVisuals();
-  toast("Visual prompt revisions generated.", "success");
+  toast(t("visuals.toast.prompts"), "success");
 }
 
 function visualPromptPayload(sceneId) {
   const article = document.querySelector(
     `[data-visual-scene-id="${CSS.escape(sceneId)}"]`,
   );
-  if (!article) throw new ApiError("Visual scene editor is unavailable.");
+  if (!article) throw new ApiError(t("visuals.error.editor_unavailable"));
   const field = (name) => article.querySelector(
     `[data-visual-prompt-field="${name}"]`,
   )?.value ?? "";
@@ -1314,7 +1314,7 @@ function visualPromptPayload(sceneId) {
     channel_preset: field("channel_preset"),
     provider: field("provider"),
     model: field("model"),
-    seed: seed ? integerValue(seed, "Visual seed") : null,
+    seed: seed ? integerValue(seed, t("visuals.prompt.seed")) : null,
   };
 }
 
@@ -1348,13 +1348,13 @@ async function saveVisualPrompt(sceneId) {
     },
   );
   await refreshVisuals();
-  toast("Visual prompt saved as a new revision.", "success");
+  toast(t("visuals.toast.prompt_saved"), "success");
 }
 
 async function generateVisuals(mode) {
   const sceneIds = mode === "missing" ? null : selectedVisualScenes();
   if (mode !== "missing" && !sceneIds.length) {
-    throw new ApiError("Select at least one scene.");
+    throw new ApiError(t("visuals.error.select_scene"));
   }
   await request(topicPath(state.topicId, "/visuals/generate"), {
     method: "POST",
@@ -1366,7 +1366,7 @@ async function generateVisuals(mode) {
     },
   });
   await refreshVisuals();
-  toast("Scene visuals generated. Review validation before approval.", "success");
+  toast(t("visuals.toast.generated"), "success");
 }
 
 function visualLicense(prefix) {
@@ -1382,7 +1382,7 @@ async function importSceneVisual(sceneId, slotKind) {
   const prefix = `${sceneId}-${slotKind}`;
   const input = document.querySelector(`#visual-file-${CSS.escape(prefix)}`);
   const file = input?.files?.[0];
-  if (!file) throw new ApiError("Choose an image or video file first.");
+  if (!file) throw new ApiError(t("visuals.error.choose_file"));
   await uploadVisual(
     state.topicId,
     sceneId,
@@ -1391,7 +1391,7 @@ async function importSceneVisual(sceneId, slotKind) {
     visualLicense(prefix),
   );
   await refreshVisuals();
-  toast("Visual imported as a new slot revision.", "success");
+  toast(t("visuals.toast.imported"), "success");
 }
 
 async function approveSceneVisual(sceneId, slotKind) {
@@ -1404,12 +1404,12 @@ async function approveSceneVisual(sceneId, slotKind) {
     { method: "POST", body: { approved_by: "workspace" } },
   );
   await refreshVisuals();
-  toast("Visual slot approved.", "success");
+  toast(t("visuals.toast.approved"), "success");
 }
 
 async function detachSceneVisual(sceneId, slotKind, approved) {
   const confirmApproved = approved && window.confirm(
-    "This is the approved visual. Remove it from the active slot while preserving history?",
+    t("visuals.confirm.remove_approved"),
   );
   if (approved && !confirmApproved) return;
   await request(
@@ -1421,7 +1421,7 @@ async function detachSceneVisual(sceneId, slotKind, approved) {
     { method: "POST", body: { confirm_approved: confirmApproved } },
   );
   await refreshVisuals();
-  toast("Visual removed from the active slot; revision history was preserved.", "success");
+  toast(t("visuals.toast.removed"), "success");
 }
 
 async function buildVisualManifest() {
@@ -1430,7 +1430,7 @@ async function buildVisualManifest() {
     body: {},
   });
   await refreshVisuals();
-  toast("Visual asset manifest built.", "success");
+  toast(t("visuals.toast.manifest"), "success");
 }
 
 function thumbnailSafeArea() {
@@ -1461,18 +1461,18 @@ async function generateThumbnail() {
     },
   });
   await refreshVisuals();
-  toast("Local thumbnail revision generated.", "success");
+  toast(t("visuals.toast.thumbnail_generated"), "success");
 }
 
 async function importThumbnail() {
   const file = document.querySelector("#thumbnail-file")?.files?.[0];
-  if (!file) throw new ApiError("Choose a thumbnail image first.");
+  if (!file) throw new ApiError(t("visuals.error.choose_thumbnail"));
   await uploadThumbnail(state.topicId, file, {
     prompt: value("#thumbnail-prompt"),
     license: thumbnailLicense(),
   });
   await refreshVisuals();
-  toast("Thumbnail imported as a new revision.", "success");
+  toast(t("visuals.toast.thumbnail_imported"), "success");
 }
 
 async function approveThumbnail() {
@@ -1481,29 +1481,29 @@ async function approveThumbnail() {
     body: { approved_by: "workspace" },
   });
   await refreshVisuals();
-  toast("Thumbnail approved.", "success");
+  toast(t("visuals.toast.thumbnail_approved"), "success");
 }
 
 async function saveThumbnailPromiseReview() {
   const hypotheses = cache.visuals?.thumbnail_hypotheses;
   if (!hypotheses?.available) {
-    throw new ApiError("Approve a StoryPlan before packaging review.");
+    throw new ApiError(t("visuals.review.unavailable"));
   }
   const selected = document.querySelector(
     'input[name="thumbnail-hypothesis"]:checked',
   )?.value;
   const checks = [...document.querySelectorAll(".thumbnail-promise-check")];
-  if (!selected) throw new ApiError("Select one title and thumbnail hypothesis.");
+  if (!selected) throw new ApiError(t("visuals.error.select_hypothesis"));
   if (
     checks.length !== hypotheses.review_checklist.length
     || checks.some((item) => !item.checked)
   ) {
-    throw new ApiError("Acknowledge every promise-alignment check.");
+    throw new ApiError(t("visuals.error.acknowledge_checks"));
   }
   const operatorId = value("#thumbnail-review-operator");
   const notes = value("#thumbnail-review-notes");
   if (!operatorId || !notes) {
-    throw new ApiError("Enter an operator identifier and promise-review notes.");
+    throw new ApiError(t("visuals.error.review_identity"));
   }
   await request(
     topicPath(state.topicId, "/visuals/thumbnail/promise-review"),
@@ -1518,13 +1518,13 @@ async function saveThumbnailPromiseReview() {
         checklist: checks.map((item) => ({
           check_id: item.dataset.checkId,
           acknowledged: true,
-          note: `Reviewed against the current hypothesis set: ${notes}`,
+          note: t("visuals.review.note_template", { notes }),
         })),
       },
     },
   );
   await refreshVisuals();
-  toast("Thumbnail promise-alignment review recorded.", "success");
+  toast(t("visuals.toast.review_saved"), "success");
 }
 
 async function refreshRender() {
@@ -1626,19 +1626,19 @@ function projectTtsPayload() {
 }
 
 async function rebuildRegistry() {
-  if (!window.confirm("Rebuild the registry from valid data folders? A snapshot will be kept.")) return;
+  if (!window.confirm(t("recovery.rebuild.confirm"))) return;
   await request("/api/operator/recovery/action", {
     method: "POST",
     body: { action: "rebuild_registry" },
   });
   await loadProjects();
   await openGlobalView("doctor");
-  toast("Project registry rebuilt from valid folders.", "success");
+  toast(t("recovery.rebuild.done"), "success");
 }
 
 async function runMigration() {
   if (!window.confirm(
-    "Back up existing projects and migrate the local data schema?",
+    t("recovery.migrate.confirm"),
   )) return;
   const result = await request("/api/operator/migrate", {
     method: "POST",
@@ -1647,55 +1647,55 @@ async function runMigration() {
   await openGlobalView("doctor");
   toast(
     result.backup
-      ? `Migration completed after verified backup ${result.backup.backup_id}.`
-      : "Local data schema initialized.",
+      ? t("recovery.migrate.done_backup", { id: result.backup.backup_id })
+      : t("recovery.migrate.done"),
     "success",
     6500,
   );
 }
 
 async function repairIssue(issueId) {
-  if (!window.confirm("Apply this reversible repair?")) return;
+  if (!window.confirm(t("recovery.repair.confirm"))) return;
   await request("/api/operator/recovery/action", {
     method: "POST",
     body: { action: "repair", issue_id: issueId },
   });
   await loadProjects();
   await openGlobalView("doctor");
-  toast("Recovery repair completed.", "success");
+  toast(t("recovery.repair.done"), "success");
 }
 
 async function archiveIssue(issueId) {
-  if (!window.confirm("Archive only the state identified by this issue?")) return;
+  if (!window.confirm(t("recovery.archive.confirm"))) return;
   await request("/api/operator/recovery/action", {
     method: "POST",
     body: { action: "archive_issue", issue_id: issueId },
   });
   await loadProjects();
   await openGlobalView("doctor");
-  toast("Affected state archived; it can be restored below.", "success");
+  toast(t("recovery.archive.done"), "success");
 }
 
 async function detachProject(topicId) {
-  if (!window.confirm(`Detach ${topicId} from the registry? Data will not be deleted.`)) return;
+  if (!window.confirm(t("recovery.detach.confirm", { id: topicId }))) return;
   await request("/api/operator/recovery/action", {
     method: "POST",
     body: { action: "detach", topic_id: topicId },
   });
   await loadProjects();
   await openGlobalView("doctor");
-  toast("Registry entry detached; files were preserved.", "success");
+  toast(t("recovery.detach.done"), "success");
 }
 
 async function restoreRecoveryMove(moveId) {
-  if (!window.confirm("Restore the moved paths to their original locations?")) return;
+  if (!window.confirm(t("recovery.restore.confirm"))) return;
   await request(`/api/operator/recovery/moves/${encodeURIComponent(moveId)}/restore`, {
     method: "POST",
     body: {},
   });
   await loadProjects();
   await openGlobalView("doctor");
-  toast("Recovery move restored.", "success");
+  toast(t("recovery.restore.done"), "success");
 }
 
 async function createProjectBackup() {
@@ -1707,7 +1707,7 @@ async function createProjectBackup() {
   });
   cache.selectedBackup = backup;
   await renderCurrentView();
-  toast("Verified project backup created.", "success");
+  toast(t("backups.project_created"), "success");
 }
 
 async function createAllBackup() {
@@ -1718,7 +1718,7 @@ async function createAllBackup() {
   });
   cache.selectedBackup = backup;
   await renderCurrentView();
-  toast("Verified all-project backup created.", "success");
+  toast(t("backups.all_created"), "success");
 }
 
 async function inspectBackup(backupId) {
@@ -1729,14 +1729,14 @@ async function inspectBackup(backupId) {
 async function restoreBackup(backupId) {
   const sourceTopicId = value("#restore-source-topic");
   const targetTopicId = value("#restore-target-topic") || sourceTopicId;
-  if (!window.confirm(`Restore ${sourceTopicId} as ${targetTopicId}? Existing targets are never overwritten.`)) return;
+  if (!window.confirm(t("backups.restore_confirm", { source: sourceTopicId, target: targetTopicId }))) return;
   const restored = await request(`/api/operator/backups/${encodeURIComponent(backupId)}/restore`, {
     method: "POST",
     body: { source_topic_id: sourceTopicId, target_topic_id: targetTopicId },
   });
   await loadProjects();
   await openProject(restored.topic_id);
-  toast("Backup restored with verified checksums.", "success");
+  toast(t("backups.restored"), "success");
 }
 
 async function deleteProject(topicId) {
@@ -1755,7 +1755,7 @@ async function saveContext() {
   markSaved();
   elements.main.innerHTML = renderContext(cache.context);
   await refreshWorkspace(false);
-  if (!autosaving) toast("Context saved.", "success");
+  if (!autosaving) toast(t("toast.context_saved"), "success");
 }
 
 async function refreshSources() {
@@ -1778,19 +1778,19 @@ async function addPasteSource() {
     },
   });
   await refreshSources();
-  toast("Local source added.", "success");
+  toast(t("toast.source_added"), "success");
 }
 
 async function importSourceFile() {
   const file = document.querySelector("#source-import-file")?.files?.[0];
-  if (!file) throw new ApiError("Choose a .txt, .md, or .pdf source file.");
+  if (!file) throw new ApiError(t("error.choose_source_file"));
   await uploadSource(state.topicId, {
     file,
     title: value("#source-import-title"),
     trust: value("#source-import-trust"),
   });
   await refreshSources();
-  toast("Source file imported locally.", "success");
+  toast(t("toast.source_imported"), "success");
 }
 
 async function saveSource(sourceId) {
@@ -1811,7 +1811,7 @@ async function saveSource(sourceId) {
     },
   );
   await refreshSources();
-  toast("Source metadata saved.", "success");
+  toast(t("toast.source_saved"), "success");
 }
 
 async function loadPrompt() {
@@ -1872,7 +1872,7 @@ async function savePrompt() {
   markSaved();
   await loadPrompt();
   await refreshWorkspace(false);
-  toast("Prompt revision saved.", "success");
+  toast(t("toast.prompt_saved"), "success");
 }
 
 async function previewPrompt() {
@@ -1912,7 +1912,7 @@ async function comparePrompt(revisionId) {
 }
 
 async function restorePrompt(revisionId) {
-  if (!window.confirm("Restore this prompt revision as a new active revision?")) return;
+  if (!window.confirm(t("prompt.restore.confirm"))) return;
   await request(topicPath(state.topicId, `/prompts/${state.promptStage}/restore`), {
     method: "POST",
     body: {
@@ -1923,11 +1923,11 @@ async function restorePrompt(revisionId) {
   setDirty(false);
   cache.promptPreview = null;
   await loadPrompt();
-  toast("Prompt restored.", "success");
+  toast(t("prompt.restore.done"), "success");
 }
 
 async function resetPrompt() {
-  if (!window.confirm("Reset this topic prompt to its inherited default?")) return;
+  if (!window.confirm(t("prompt.reset.confirm"))) return;
   await request(topicPath(state.topicId, `/prompts/${state.promptStage}/reset`), {
     method: "POST",
     body: { expected_content_sha256: cache.prompt.active.content_sha256 },
@@ -1935,7 +1935,7 @@ async function resetPrompt() {
   setDirty(false);
   cache.promptPreview = null;
   await loadPrompt();
-  toast("Prompt reset.", "success");
+  toast(t("prompt.reset.done"), "success");
 }
 
 function changeOutlineMode(mode) {
@@ -1999,7 +1999,7 @@ function addOutlineSection() {
 function removeOutlineSection(index) {
   const content = readOutlineEditor();
   if (content.sections.length <= 1) {
-    throw new ApiError("The outline must keep at least one section.");
+    throw new ApiError(t("outline.error.one_section"));
   }
   content.sections.splice(index, 1);
   state.workspace.outline.outline = content;
@@ -2020,7 +2020,7 @@ async function saveOutline() {
   markSaved();
   await refreshWorkspace(false);
   await renderCurrentView();
-  if (!autosaving) toast("Outline draft saved.", "success");
+  if (!autosaving) toast(t("outline.toast.saved"), "success");
 }
 
 async function approveOutline() {
@@ -2032,7 +2032,7 @@ async function approveOutline() {
   markSaved();
   await refreshWorkspace(false);
   await renderCurrentView();
-  toast(`Outline approved: ${result.approved_revision_id}`, "success");
+  toast(t("outline.toast.approved", { id: result.approved_revision_id }), "success");
 }
 
 async function refreshScenes() {
@@ -2086,7 +2086,7 @@ function readSceneEditor() {
 
 async function addScene() {
   const section = state.workspace.outline.outline?.sections?.[0];
-  if (!section) throw new ApiError("Approve an outline before adding scenes.");
+  if (!section) throw new ApiError(t("scenes.error.approve_outline"));
   const scene = {
     section_id: section.id,
     title: "New scene",
@@ -2110,7 +2110,7 @@ async function addScene() {
   state.sceneId = created.scene_id;
   await refreshWorkspace(false);
   await refreshScenes();
-  toast("Scene added.", "success");
+  toast(t("scenes.toast.added"), "success");
 }
 
 async function saveScene() {
@@ -2124,7 +2124,7 @@ async function saveScene() {
   markSaved();
   await refreshWorkspace(false);
   await refreshScenes();
-  if (!autosaving) toast("Scene draft saved.", "success");
+  if (!autosaving) toast(t("scenes.toast.saved"), "success");
 }
 
 async function approveScene() {
@@ -2138,7 +2138,7 @@ async function approveScene() {
   markSaved();
   await refreshWorkspace(false);
   await refreshScenes();
-  toast("Scene approved.", "success");
+  toast(t("scenes.toast.approved"), "success");
 }
 
 async function approveAllScenes() {
@@ -2149,11 +2149,11 @@ async function approveAllScenes() {
   markSaved();
   await refreshWorkspace(false);
   await refreshScenes();
-  toast("All scenes approved.", "success");
+  toast(t("scenes.toast.all_approved"), "success");
 }
 
 async function deleteScene() {
-  if (!window.confirm(`Remove ${state.sceneId} from the active scene plan?`)) return;
+  if (!window.confirm(t("scenes.remove.confirm", { id: state.sceneId }))) return;
   const current = state.workspace.scenes.scenes.find(
     (scene) => scene.scene_id === state.sceneId,
   );
@@ -2170,7 +2170,7 @@ async function deleteScene() {
   setDirty(false);
   await refreshWorkspace(false);
   await refreshScenes();
-  toast("Scene removed from the active plan.", "success");
+  toast(t("scenes.remove.done"), "success");
 }
 
 async function moveScene(offset) {
@@ -2196,7 +2196,7 @@ async function moveScene(offset) {
 async function regenerateScene() {
   await submitGeneration(
     `/regenerate/scenes/${encodeURIComponent(state.sceneId)}`,
-    `${state.sceneId} regeneration queued.`,
+    t("scenes.toast.regeneration_queued", { id: state.sceneId }),
   );
 }
 
@@ -2233,7 +2233,7 @@ async function generateMissingScripts() {
     (script) => !script.summary.available,
   );
   if (!missing.length) {
-    toast("All active scene scripts are generated.");
+    toast(t("scripts.toast.all_generated"));
     return;
   }
   const options = await generationOptions();
@@ -2247,13 +2247,13 @@ async function generateMissingScripts() {
     );
   }
   await refreshJobs(false);
-  toast(`${missing.length} scene-script jobs queued.`, "success");
+  toast(t("scripts.toast.queued", { count: missing.length }), "success");
 }
 
 async function regenerateScript() {
   await submitGeneration(
     `/regenerate/scene-scripts/${encodeURIComponent(state.scriptSceneId)}`,
-    `${state.scriptSceneId} script generation queued.`,
+    t("scripts.toast.scene_queued", { id: state.scriptSceneId }),
   );
 }
 
@@ -2286,7 +2286,7 @@ async function saveScript() {
   markSaved();
   await refreshWorkspace(false);
   await refreshScripts();
-  if (!autosaving) toast("Scene script draft saved.", "success");
+  if (!autosaving) toast(t("scripts.toast.saved"), "success");
 }
 
 async function approveScript() {
@@ -2300,7 +2300,7 @@ async function approveScript() {
   markSaved();
   await refreshWorkspace(false);
   await refreshScripts();
-  toast("Scene script approved.", "success");
+  toast(t("scripts.toast.approved"), "success");
 }
 
 async function loadScriptHistory() {
@@ -2339,7 +2339,7 @@ async function assembleFinal() {
   }
   await refreshWorkspace(false);
   await refreshFinal();
-  toast("Final script assembled.", "success");
+  toast(t("final.toast.assembled"), "success");
 }
 
 function keepAssemblyDraft() {
@@ -2348,7 +2348,7 @@ function keepAssemblyDraft() {
   void runAction(async () => {
     await refreshWorkspace(false);
     await refreshFinal();
-    toast("Current draft kept. The generated revision is in History.", "success");
+    toast(t("final.toast.kept"), "success");
   });
 }
 
@@ -2358,7 +2358,7 @@ async function useGeneratedAssembly() {
 }
 
 async function replaceWithGeneratedAssembly() {
-  if (!window.confirm("Replace the current draft with the generated revision?")) return;
+  if (!window.confirm(t("final.replace.confirm"))) return;
   elements.assemblyDialog.close();
   await restorePendingAssembly();
 }
@@ -2373,7 +2373,7 @@ async function restorePendingAssembly() {
     pending.currentSha,
   );
   state.pendingAssembly = null;
-  toast("Generated revision is now the active draft.", "success");
+  toast(t("final.replace.done"), "success");
 }
 
 async function saveFinal() {
@@ -2385,7 +2385,7 @@ async function saveFinal() {
   markSaved();
   await refreshWorkspace(false);
   await refreshFinal();
-  if (!autosaving) toast("Final script draft saved.", "success");
+  if (!autosaving) toast(t("final.toast.saved"), "success");
 }
 
 async function approveFinal() {
@@ -2396,7 +2396,7 @@ async function approveFinal() {
   markSaved();
   await refreshWorkspace(false);
   await refreshFinal();
-  toast("Final script approved.", "success");
+  toast(t("final.toast.approved"), "success");
 }
 
 function searchFinal() {
@@ -2413,7 +2413,7 @@ function searchFinal() {
     index = editor.value.toLocaleLowerCase().indexOf(search.toLocaleLowerCase());
   }
   if (index < 0) {
-    toast("No match found.");
+    toast(t("final.search.empty"));
     return;
   }
   editor.focus();
@@ -2422,7 +2422,7 @@ function searchFinal() {
 
 async function submitQuality(operation) {
   const revisionId = state.workspace.final_script.summary.approved_revision_id;
-  if (!revisionId) throw new ApiError("Approve the final script first.");
+  if (!revisionId) throw new ApiError(t("quality.error.approve_first"));
   const job = await request(topicPath(state.topicId, `/${operation}`), {
     method: "POST",
     body: {
@@ -2432,7 +2432,14 @@ async function submitQuality(operation) {
     },
   });
   await refreshJobs(false);
-  toast(`${job.operation} queued.`, "success");
+  toast(t("quality.toast.queued", { operation: localizeJobOperationName(job.operation) }), "success");
+}
+
+function localizeJobOperationName(operation) {
+  const translated = t(`jobs.operation.${operation}`);
+  return translated.startsWith("⟦")
+    ? String(operation || "").replaceAll("_", " ")
+    : translated;
 }
 
 async function submitGeneration(suffix, message) {
@@ -2507,7 +2514,7 @@ async function compareHistory() {
   const [kind, artifactId] = target.split("|");
   const left = document.querySelector("#history-left").value;
   const right = document.querySelector("#history-right").value;
-  if (!left || !right) throw new ApiError("Select two revisions to compare.");
+  if (!left || !right) throw new ApiError(t("history.compare.error"));
   const query = new URLSearchParams({
     left_revision_id: left,
     right_revision_id: right,
@@ -2530,7 +2537,7 @@ async function restoreHistory() {
   const summary = state.workspace.artifact_summaries.find(
     (item) => item.artifact_kind === kind && item.artifact_id === artifactId,
   );
-  if (!window.confirm("Restore the selected revision as the current draft?")) return;
+  if (!window.confirm(t("history.restore.confirm"))) return;
   await restoreArtifact(kind, artifactId, revisionId, summary?.content_sha256);
 }
 
@@ -2632,7 +2639,7 @@ async function cancelJob(jobId) {
     body: {},
   });
   await refreshJobsView();
-  toast("Cancellation requested.", "success");
+  toast(t("jobs.cancel_requested"), "success");
 }
 
 async function refreshExport() {
@@ -2666,24 +2673,24 @@ async function importAsset() {
   const kind = document.querySelector("#asset-kind").value;
   const sceneId = document.querySelector("#asset-scene").value || null;
   const file = document.querySelector("#asset-file").files[0];
-  if (!file) throw new ApiError("Choose an asset file.");
+  if (!file) throw new ApiError(t("deliver.error.choose_asset"));
   if (["scene_image", "scene_audio"].includes(kind) && !sceneId) {
-    throw new ApiError("Choose a scene for this asset.");
+    throw new ApiError(t("deliver.error.choose_scene"));
   }
   await uploadAsset(state.topicId, { kind, sceneId, file });
   setDirty(false);
   await refreshExport();
-  toast("Asset imported.", "success");
+  toast(t("deliver.toast.asset_imported"), "success");
 }
 
 async function deleteAsset(assetId) {
-  if (!window.confirm("Delete this imported asset?")) return;
+  if (!window.confirm(t("deliver.confirm.delete_asset"))) return;
   await request(topicPath(state.topicId, `/assets/${assetId}`), {
     method: "DELETE",
     body: {},
   });
   await refreshExport();
-  toast("Asset deleted.", "success");
+  toast(t("deliver.toast.asset_deleted"), "success");
 }
 
 async function saveYoutubeMetadata() {
@@ -2697,7 +2704,7 @@ async function saveYoutubeMetadata() {
   });
   setDirty(false);
   await refreshExport();
-  toast("Metadata saved.", "success");
+  toast(t("deliver.toast.metadata_saved"), "success");
 }
 
 async function saveMusicMetadata() {
@@ -2711,7 +2718,7 @@ async function saveMusicMetadata() {
   });
   setDirty(false);
   await refreshExport();
-  toast("Music metadata saved.", "success");
+  toast(t("deliver.toast.music_saved"), "success");
 }
 
 async function createExport() {
@@ -2724,11 +2731,11 @@ async function createExport() {
     const operatorId = document.querySelector("#export-override-operator")?.value.trim();
     const reason = document.querySelector("#export-override-reason")?.value.trim();
     if (!operatorId || !reason) {
-      throw new ApiError("Enter an operator identifier and editorial approval reason.");
+      throw new ApiError(t("deliver.error.warning_identity"));
     }
     const revisionId = warningBlockers[0]?.revision_id;
     if (!revisionId) {
-      throw new ApiError("Warning approval is not bound to an approved revision.");
+      throw new ApiError(t("deliver.error.warning_revision"));
     }
     body.quality_override = {
       schema_version: 1,
@@ -2747,7 +2754,7 @@ async function createExport() {
   await refreshExport();
   cache.export.selectedExport = result;
   elements.main.innerHTML = renderExport(cache.export, state.workspace.scenes);
-  toast("Production package created.", "success");
+  toast(t("deliver.toast.package_created"), "success");
 }
 
 async function showExport(exportId) {
@@ -2768,17 +2775,17 @@ async function refreshWorkspace(render = true) {
 async function saveEditorialReview() {
   const summary = state.workspace.content_quality_summary;
   if (!summary?.available || summary.stale) {
-    throw new ApiError("Run content-quality analysis for the approved revision first.");
+    throw new ApiError(t("quality.review.error.analysis"));
   }
   const dimensions = summary.editorial_rubric?.dimensions || [];
   const checks = [...document.querySelectorAll(".editorial-check")];
   if (checks.length !== dimensions.length || checks.some((item) => !item.checked)) {
-    throw new ApiError("Acknowledge every editorial rubric dimension.");
+    throw new ApiError(t("quality.review.error.checks"));
   }
   const operatorId = document.querySelector("#editorial-review-operator").value.trim();
   const notes = document.querySelector("#editorial-review-notes").value.trim();
   if (!operatorId || !notes) {
-    throw new ApiError("Enter an operator identifier and editorial review notes.");
+    throw new ApiError(t("quality.review.error.identity"));
   }
   await request(topicPath(state.topicId, "/editorial-review"), {
     method: "POST",
@@ -2791,13 +2798,13 @@ async function saveEditorialReview() {
       checklist: checks.map((item) => ({
         dimension_id: item.dataset.dimensionId,
         acknowledged: true,
-        note: `Reviewed against the current revision: ${notes}`,
+        note: t("quality.review.note_template", { notes }),
       })),
     },
   });
   await refreshWorkspace(false);
   elements.main.innerHTML = renderQuality(state.workspace);
-  toast("Editorial review recorded.", "success");
+  toast(t("quality.review.saved"), "success");
 }
 
 async function refreshJobs(render = true) {
@@ -2836,8 +2843,8 @@ async function pollJobs() {
       const failed = newTerminal.filter((job) => job.status === "FAILED");
       toast(
         failed.length
-          ? `${failed.length} job${failed.length === 1 ? "" : "s"} failed.`
-          : "Generation completed.",
+          ? t("jobs.failed_count", { count: failed.length })
+          : t("jobs.generation_completed"),
         failed.length ? "error" : "success",
       );
     }
@@ -2905,10 +2912,10 @@ function readPromptVariables(schema) {
 }
 
 function coerceVariable(value, type) {
-  if (type === "integer") return integerValue(value, "Prompt variable");
+  if (type === "integer") return integerValue(value, t("error.prompt_variable"));
   if (type === "number") {
     const number = Number(value);
-    if (!Number.isFinite(number)) throw new ApiError("Prompt variable must be a number.");
+    if (!Number.isFinite(number)) throw new ApiError(t("error.prompt_number"));
     return number;
   }
   if (type === "boolean") return ["true", "1", "yes"].includes(value.toLowerCase());
@@ -2916,7 +2923,7 @@ function coerceVariable(value, type) {
     try {
       return JSON.parse(value);
     } catch {
-      throw new ApiError("Structured prompt variables must be valid JSON.");
+      throw new ApiError(t("error.prompt_json"));
     }
   }
   return value;
@@ -2930,14 +2937,14 @@ function parseJsonInput(selector, label) {
     }
     return value;
   } catch (error) {
-    throw new ApiError(`${label} must be valid JSON object: ${error.message}`);
+    throw new ApiError(t("error.valid_json_object", { label, error: error.message }));
   }
 }
 
 function integerValue(value, label) {
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < 0) {
-    throw new ApiError(`${label} must be a non-negative integer.`);
+    throw new ApiError(t("error.non_negative_integer", { label }));
   }
   return parsed;
 }
@@ -3009,28 +3016,28 @@ async function runAutosave() {
   const handler = autosaveHandler();
   if (!handler || !state.dirty || autosaving) return;
   autosaving = true;
-  setSaveStatus("Saving...", "saving");
+  setSaveStatus(t("save.saving"), "saving");
   try {
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       try {
         await handler();
-        setSaveStatus("Saved", "saved");
+        setSaveStatus(t("common.saved"), "saved");
         return;
       } catch (error) {
         const transient = error instanceof ApiError
           && (error.code === "NETWORK_ERROR" || error.status >= 500);
         if (!transient || attempt === 3) throw error;
-        setSaveStatus(`Retry ${attempt}/2`, "retrying");
+        setSaveStatus(t("save.retry", { attempt, total: 2 }), "retrying");
         await new Promise((resolve) => window.setTimeout(resolve, attempt * 500));
       }
     }
   } catch (error) {
-    setSaveStatus("Unsaved", "unsaved");
+    setSaveStatus(t("save.unsaved"), "unsaved");
     if (error instanceof ApiError && error.status === 409) {
       await refreshConflictBase();
       showRecoveryConflict(error.message);
     } else {
-      toast(`Autosave failed: ${errorMessage(error)}`, "error", 6500);
+      toast(t("save.failed", { error: errorMessage(error) }), "error", 6500);
     }
   } finally {
     autosaving = false;
@@ -3039,7 +3046,7 @@ async function runAutosave() {
 
 function applyProductionSnapshot(snapshot) {
   if (!snapshot?.workspace || !snapshot?.workflow || !Array.isArray(snapshot.jobs)) {
-    throw new ApiError("The production workflow snapshot is incomplete.", {
+    throw new ApiError(t("error.snapshot_incomplete"), {
       code: "MALFORMED_RESPONSE",
     });
   }
@@ -3126,7 +3133,7 @@ function markSaved() {
   setDirty(false);
   cancelAutosave();
   clearRecoveryBuffer();
-  setSaveStatus("Saved", "saved");
+  setSaveStatus(t("common.saved"), "saved");
 }
 
 function setSaveStatus(text, status) {
@@ -3225,14 +3232,14 @@ function restoreRecoveryBuffer() {
   }
   if (buffer.base_content_sha256 !== currentBaseHash()) {
     pendingRecoveryBuffer = buffer;
-    showRecoveryConflict("The server copy changed after this local buffer was captured.");
+    showRecoveryConflict(t("recovery_buffer.server_changed"));
     return;
   }
   if (applyRecoveryBuffer(buffer)) {
     setDirty(true);
-    setSaveStatus("Recovered", "recovered");
+    setSaveStatus(t("save.recovered"), "recovered");
     scheduleAutosave();
-    toast("Recovered unsaved local changes after reload.", "success", 6500);
+    toast(t("recovery_buffer.recovered"), "success", 6500);
   }
 }
 
@@ -3251,7 +3258,7 @@ function applyRecoveryBuffer(buffer) {
 
 function showRecoveryConflict(message) {
   pendingRecoveryBuffer = pendingRecoveryBuffer || readRecoveryBuffer();
-  elements.recoveryMessage.textContent = `${message} Choose which copy to keep; approval remains explicit.`;
+  elements.recoveryMessage.textContent = `${message} ${t("recovery_buffer.choose")}`;
   if (!elements.recoveryDialog.open) elements.recoveryDialog.showModal();
 }
 
@@ -3280,13 +3287,13 @@ async function refreshConflictBase() {
 
 function restorePendingRecoveryBuffer() {
   if (!pendingRecoveryBuffer || !applyRecoveryBuffer(pendingRecoveryBuffer)) {
-    toast("The local buffer no longer matches this editor.", "error");
+    toast(t("recovery_buffer.mismatch"), "error");
     return;
   }
   pendingRecoveryBuffer.base_content_sha256 = currentBaseHash();
   setDirty(true);
   persistRecoveryBuffer();
-  setSaveStatus("Unsaved", "unsaved");
+  setSaveStatus(t("save.unsaved"), "unsaved");
   elements.recoveryDialog.close();
   scheduleAutosave();
 }
@@ -3295,7 +3302,7 @@ async function discardPendingRecoveryBuffer() {
   clearRecoveryBuffer();
   elements.recoveryDialog.close();
   setDirty(false);
-  setSaveStatus("Saved", "saved");
+  setSaveStatus(t("common.saved"), "saved");
   await renderCurrentView();
 }
 

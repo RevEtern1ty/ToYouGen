@@ -1075,18 +1075,18 @@ function renderHistoryCleanupPreview(preview) {
 export function renderJobs(jobs, log = null) {
   return `
     <section class="view wide">
-      ${viewHeader("Jobs", `${jobs.length} persisted job${jobs.length === 1 ? "" : "s"}`, `
-        <button type="button" data-action="refresh-jobs">Refresh</button>
+      ${viewHeader(t("jobs.title"), t("jobs.count", { count: jobs.length }), `
+        <button type="button" data-action="refresh-jobs">${escapeHtml(t("jobs.refresh"))}</button>
       `)}
       <div class="job-list">
-        ${jobs.length ? jobs.map((job) => renderJob(job)).join("") : '<div class="panel empty-state">No jobs</div>'}
+        ${jobs.length ? jobs.map((job) => renderJob(job)).join("") : `<div class="panel empty-state">${escapeHtml(t("jobs.empty"))}</div>`}
       </div>
       ${log ? `
         <div class="editor-panel" style="margin-top: 16px">
           <div class="editor-heading">
             <h2>${escapeHtml(log.job_id)}</h2>
           </div>
-          <pre>${escapeHtml(log.log || "No log entries")}</pre>
+          <pre>${escapeHtml(log.log || t("jobs.log.empty"))}</pre>
         </div>` : ""}
     </section>`;
 }
@@ -1102,27 +1102,27 @@ function renderJob(job) {
   return `
     <article class="job-item">
       <div>
-        <strong>${escapeHtml(job.operation)}</strong>
+        <strong>${escapeHtml(localizeJobOperation(job.operation))}</strong>
         <div class="mono">${escapeHtml(job.job_id)}</div>
-        <div class="timestamp">Target ${escapeHtml(targetLabel)}</div>
+        <div class="timestamp">${escapeHtml(t("jobs.target"))} ${escapeHtml(targetLabel)}</div>
         ${error ? `<div class="error-banner">${escapeHtml(error)}</div>` : ""}
       </div>
       <div>
-        <div>${escapeHtml(job.current_stage)}</div>
+        <div>${escapeHtml(localizeJobStage(job.current_stage))}</div>
         <div class="progress-track"><span style="width: ${Number(job.progress) || 0}%"></span></div>
-        <div class="timestamp">${Number(job.progress) || 0}% / started ${formatDate(job.started_at || job.requested_at)}</div>
+        <div class="timestamp">${Number(job.progress) || 0}% / ${escapeHtml(t("jobs.started"))} ${formatLocalizedDate(job.started_at || job.requested_at)}</div>
       </div>
       <div>
-        ${badge(job.status)}
+        ${badge(translateStatus(job.status), statusClass(job.status))}
         <div class="timestamp">${formatDuration(jobDuration(job))}</div>
-        <div class="timestamp">Retries ${Number(job.retry_count) || 0}</div>
+        <div class="timestamp">${escapeHtml(t("jobs.retries"))} ${Number(job.retry_count) || 0}</div>
       </div>
       <div class="job-result">
-        <div class="timestamp">${resultRevisions.length ? `${resultRevisions.length} result revision${resultRevisions.length === 1 ? "" : "s"}` : "No result revision"}</div>
+        <div class="timestamp">${escapeHtml(resultRevisions.length ? t("jobs.results", { count: resultRevisions.length }) : t("jobs.results.empty"))}</div>
         ${resultRevisions.length ? `<div class="mono">${escapeHtml(resultRevisions.join(", "))}</div>` : ""}
         <div class="inline-actions">
-          <button type="button" data-action="show-job-log" data-job-id="${escapeHtml(job.job_id)}">Log</button>
-          <button type="button" data-action="cancel-job" data-job-id="${escapeHtml(job.job_id)}" ${cancellable ? "" : "disabled"}>Cancel</button>
+          <button type="button" data-action="show-job-log" data-job-id="${escapeHtml(job.job_id)}">${escapeHtml(t("jobs.log"))}</button>
+          <button type="button" data-action="cancel-job" data-job-id="${escapeHtml(job.job_id)}" ${cancellable ? "" : "disabled"}>${escapeHtml(t("common.cancel"))}</button>
         </div>
       </div>
     </article>`;
@@ -1265,6 +1265,16 @@ export function renderExport(data, sceneList) {
     </section>`;
 }
 
+function localizeJobOperation(value) {
+  const translated = t(`jobs.operation.${value}`);
+  return translated.startsWith("⟦") ? String(value || "—").replaceAll("_", " ") : translated;
+}
+
+function localizeJobStage(value) {
+  const translated = t(`jobs.stage.${value}`);
+  return translated.startsWith("⟦") ? String(value || "—").replaceAll("_", " ") : translated;
+}
+
 function renderNoFinalVideo(rendering) {
   const readiness = rendering.readiness || {};
   const reason = !readiness.plan_ready
@@ -1316,105 +1326,105 @@ export function renderSettings(settings) {
   const tts = settings.tts || {};
   return `
     <section class="view">
-      ${viewHeader("Project Settings", "Validated configuration for this project", `
-        <button class="primary" type="button" data-action="save-project-settings">Save settings</button>
+      ${viewHeader(t("project_settings.title"), t("project_settings.subtitle"), `
+        <button class="primary" type="button" data-action="save-project-settings">${escapeHtml(t("project_settings.save"))}</button>
       `)}
-      ${settings.privacy_migration_required ? '<div class="error-banner"><strong>Legacy remote endpoint is blocked.</strong> Change Text provider to remote_http, review the hostname, check consent, and save before generation.</div>' : ""}
+      ${settings.privacy_migration_required ? `<div class="error-banner"><strong>${escapeHtml(t("project_settings.privacy_blocked"))}</strong> ${escapeHtml(t("project_settings.privacy_remedy"))}</div>` : ""}
       <div class="settings-section field-grid three">
-        <label>Language
+        <label>${escapeHtml(t("project_settings.language"))}
           <input id="project-setting-language" data-dirty="true" value="${escapeHtml(settings.language)}">
         </label>
-        <label>Channel style
+        <label>${escapeHtml(t("project_settings.channel_style"))}
           <input id="project-setting-style" data-dirty="true" value="${escapeHtml(settings.style)}">
         </label>
-        <label>Tone
+        <label>${escapeHtml(t("project_settings.tone"))}
           <input id="project-setting-tone" data-dirty="true" value="${escapeHtml(settings.tone)}">
         </label>
-        <label>Target duration (minutes)
+        <label>${escapeHtml(t("project_settings.duration"))}
           <input id="project-setting-duration" data-dirty="true" type="number" min="1" max="360" value="${escapeHtml(Math.round(settings.target_duration_sec / 60))}">
         </label>
-        <label>Text provider
+        <label>${escapeHtml(t("project_settings.text_provider"))}
           <select id="project-setting-provider" data-dirty="true">
             ${["mock", "local_http", "remote_http", "openai"].map((value) => `<option value="${value}" ${settings.provider === value ? "selected" : ""}>${value}</option>`).join("")}
           </select>
         </label>
-        <label>Model
+        <label>${escapeHtml(t("project_settings.model"))}
           <input id="project-setting-model" data-dirty="true" value="${escapeHtml(settings.model)}">
         </label>
-        <label class="full-span">Endpoint
+        <label class="full-span">${escapeHtml(t("project_settings.endpoint"))}
           <input id="project-setting-endpoint" data-dirty="true" value="${escapeHtml(settings.endpoint)}">
         </label>
-        <label class="full-span"><input id="project-setting-remote-consent" data-dirty="true" type="checkbox" ${settings.remote_consent ? "checked" : ""} ${["remote_http", "openai"].includes(settings.provider) ? "" : "disabled"}> I understand that prompts and source context will be sent to remote host <strong id="project-remote-host-preview">${escapeHtml(settings.remote_consent_host || "shown in Endpoint")}</strong>.</label>
-        <label>Timeout (seconds)
+        <label class="full-span"><input id="project-setting-remote-consent" data-dirty="true" type="checkbox" ${settings.remote_consent ? "checked" : ""} ${["remote_http", "openai"].includes(settings.provider) ? "" : "disabled"}> ${escapeHtml(t("project_settings.remote_consent"))} <strong id="project-remote-host-preview">${escapeHtml(settings.remote_consent_host || t("project_settings.host_in_endpoint"))}</strong>.</label>
+        <label>${escapeHtml(t("project_settings.timeout"))}
           <input id="project-setting-timeout" data-dirty="true" type="number" min="1" max="3600" value="${escapeHtml(settings.timeout_sec)}">
         </label>
-        <label>Retry count
+        <label>${escapeHtml(t("project_settings.retries"))}
           <input id="project-setting-retries" data-dirty="true" type="number" min="0" max="10" value="${escapeHtml(settings.retry_count)}">
         </label>
-        <label>Temperature
+        <label>${escapeHtml(t("project_settings.temperature"))}
           <input id="project-setting-temperature" data-dirty="true" type="number" min="0" max="2" step="0.1" value="${escapeHtml(settings.temperature)}">
         </label>
-        <label>Scene mode
+        <label>${escapeHtml(t("project_settings.scene_mode"))}
           <select id="project-setting-scene-mode" data-dirty="true">
-            ${["auto", "fixed"].map((value) => `<option value="${value}" ${settings.scene_mode === value ? "selected" : ""}>${value}</option>`).join("")}
+            ${["auto", "fixed"].map((value) => `<option value="${value}" ${settings.scene_mode === value ? "selected" : ""}>${escapeHtml(t(`project_settings.scene_mode.${value}`))}</option>`).join("")}
           </select>
         </label>
-        <label>Fixed scene count
+        <label>${escapeHtml(t("project_settings.fixed_scenes"))}
           <input id="project-setting-fixed-scenes" data-dirty="true" type="number" min="1" max="500" value="${escapeHtml(settings.fixed_scene_count || 1)}" ${settings.scene_mode === "fixed" ? "" : "disabled"}>
         </label>
-        <label>Maximum scenes
+        <label>${escapeHtml(t("project_settings.max_scenes"))}
           <input id="project-setting-max-scenes" data-dirty="true" type="number" min="1" max="500" value="${escapeHtml(settings.max_scenes)}">
         </label>
       </div>
       <div class="settings-section">
-        <h2>Text-to-speech defaults</h2>
+        <h2>${escapeHtml(t("project_settings.tts.title"))}</h2>
         <div class="field-grid three">
-          <label>Provider<select id="project-tts-provider" data-dirty="true">
+          <label>${escapeHtml(t("project_settings.provider"))}<select id="project-tts-provider" data-dirty="true">
             ${["mock", "manual", "elevenlabs"].map((value) => `<option value="${value}" ${tts.provider === value ? "selected" : ""}>${value}</option>`).join("")}
           </select></label>
-          <label>Model<input id="project-tts-model" data-dirty="true" value="${escapeHtml(tts.model)}"></label>
-          <label>Voice ID<input id="project-tts-voice" data-dirty="true" value="${escapeHtml(tts.voice)}"></label>
-          <label>Voice name<input id="project-tts-voice-name" data-dirty="true" value="${escapeHtml(tts.voice_name)}"></label>
-          <label>Language<input id="project-tts-language" data-dirty="true" value="${escapeHtml(tts.language)}"></label>
-          <label>Provider output<input id="project-tts-output-format" data-dirty="true" value="${escapeHtml(tts.output_format)}"></label>
-          <label>Sample rate<input id="project-tts-sample-rate" data-dirty="true" type="number" min="8000" max="192000" value="${escapeHtml(tts.sample_rate_hz)}"></label>
-          <label>Channels<select id="project-tts-channels" data-dirty="true"><option value="1" ${tts.channels === 1 ? "selected" : ""}>Mono</option><option value="2" ${tts.channels === 2 ? "selected" : ""}>Stereo</option></select></label>
-          <label>Final format<select id="project-tts-final-format" data-dirty="true"><option value="aac" ${tts.final_format === "aac" ? "selected" : ""}>AAC</option><option value="wav" ${tts.final_format === "wav" ? "selected" : ""}>WAV</option></select></label>
-          <label>AAC bitrate (kbps)<input id="project-tts-bitrate" data-dirty="true" type="number" min="64" max="512" value="${escapeHtml(tts.bitrate_kbps)}"></label>
+          <label>${escapeHtml(t("project_settings.model"))}<input id="project-tts-model" data-dirty="true" value="${escapeHtml(tts.model)}"></label>
+          <label>${escapeHtml(t("project_settings.tts.voice_id"))}<input id="project-tts-voice" data-dirty="true" value="${escapeHtml(tts.voice)}"></label>
+          <label>${escapeHtml(t("project_settings.tts.voice_name"))}<input id="project-tts-voice-name" data-dirty="true" value="${escapeHtml(tts.voice_name)}"></label>
+          <label>${escapeHtml(t("project_settings.language"))}<input id="project-tts-language" data-dirty="true" value="${escapeHtml(tts.language)}"></label>
+          <label>${escapeHtml(t("project_settings.tts.provider_output"))}<input id="project-tts-output-format" data-dirty="true" value="${escapeHtml(tts.output_format)}"></label>
+          <label>${escapeHtml(t("project_settings.tts.sample_rate"))}<input id="project-tts-sample-rate" data-dirty="true" type="number" min="8000" max="192000" value="${escapeHtml(tts.sample_rate_hz)}"></label>
+          <label>${escapeHtml(t("project_settings.tts.channels"))}<select id="project-tts-channels" data-dirty="true"><option value="1" ${tts.channels === 1 ? "selected" : ""}>${escapeHtml(t("audio.mono"))}</option><option value="2" ${tts.channels === 2 ? "selected" : ""}>${escapeHtml(t("audio.stereo"))}</option></select></label>
+          <label>${escapeHtml(t("project_settings.tts.final_format"))}<select id="project-tts-final-format" data-dirty="true"><option value="aac" ${tts.final_format === "aac" ? "selected" : ""}>AAC</option><option value="wav" ${tts.final_format === "wav" ? "selected" : ""}>WAV</option></select></label>
+          <label>${escapeHtml(t("project_settings.tts.bitrate"))}<input id="project-tts-bitrate" data-dirty="true" type="number" min="64" max="512" value="${escapeHtml(tts.bitrate_kbps)}"></label>
         </div>
       </div>
       <div class="settings-section">
-        <h2>Content quality policy</h2>
+        <h2>${escapeHtml(t("project_settings.quality.title"))}</h2>
         <div class="field-grid three">
-          <label>Target audience<input id="quality-target-audience" data-dirty="true" value="${escapeHtml(quality.target_audience)}"></label>
-          <label>Style preset
+          <label>${escapeHtml(t("project_settings.quality.audience"))}<input id="quality-target-audience" data-dirty="true" value="${escapeHtml(quality.target_audience)}"></label>
+          <label>${escapeHtml(t("project_settings.quality.style"))}
             <select id="quality-style-preset" data-dirty="true">
-              ${["science_documentary", "noir_narrative", "educational_explainer", "custom"].map((value) => `<option value="${value}" ${quality.style_preset === value ? "selected" : ""}>${value.replaceAll("_", " ")}</option>`).join("")}
+              ${["science_documentary", "noir_narrative", "educational_explainer", "custom"].map((value) => `<option value="${value}" ${quality.style_preset === value ? "selected" : ""}>${escapeHtml(t(`project_settings.quality.style.${value}`))}</option>`).join("")}
             </select>
           </label>
-          <label>Pacing
+          <label>${escapeHtml(t("project_settings.quality.pacing"))}
             <select id="quality-pacing" data-dirty="true">
-              ${["slow", "balanced", "fast"].map((value) => `<option value="${value}" ${quality.pacing === value ? "selected" : ""}>${value}</option>`).join("")}
+              ${["slow", "balanced", "fast"].map((value) => `<option value="${value}" ${quality.pacing === value ? "selected" : ""}>${escapeHtml(t(`project_settings.quality.pacing.${value}`))}</option>`).join("")}
             </select>
           </label>
-          <label>Words per minute<input id="quality-wpm" data-dirty="true" type="number" min="1" value="${escapeHtml(quality.words_per_minute)}"></label>
-          <label>Minimum scene words<input id="quality-min-scene-words" data-dirty="true" type="number" min="1" value="${escapeHtml(quality.min_scene_words)}"></label>
-          <label>Maximum scene words<input id="quality-max-scene-words" data-dirty="true" type="number" min="1" value="${escapeHtml(quality.max_scene_words)}"></label>
-          <label>Duration tolerance (0-1)<input id="quality-duration-tolerance" data-dirty="true" type="number" min="0" max="1" step="0.05" value="${escapeHtml(quality.duration_tolerance_ratio)}"></label>
-          <label>Repeated sentence limit<input id="quality-repeated-sentences" data-dirty="true" type="number" min="1" value="${escapeHtml(quality.max_repeated_sentence_occurrences)}"></label>
-          <label>N-gram size<input id="quality-ngram-size" data-dirty="true" type="number" min="1" value="${escapeHtml(quality.repeated_ngram_size)}"></label>
-          <label>Repeated n-gram limit<input id="quality-ngram-occurrences" data-dirty="true" type="number" min="1" value="${escapeHtml(quality.max_repeated_ngram_occurrences)}"></label>
-          <label>Minimum factual claims / 100 words<input id="quality-factual-density" data-dirty="true" type="number" min="0" step="0.1" value="${escapeHtml(quality.min_factual_claims_per_100_words)}"></label>
-          <label><input id="quality-require-hook" data-dirty="true" type="checkbox" ${quality.require_hook ? "checked" : ""}> Require hook</label>
-          <label><input id="quality-require-transitions" data-dirty="true" type="checkbox" ${quality.require_transitions ? "checked" : ""}> Require transitions</label>
-          <label><input id="quality-require-conclusion" data-dirty="true" type="checkbox" ${quality.require_conclusion ? "checked" : ""}> Require conclusion</label>
-          <label><input id="quality-require-cta" data-dirty="true" type="checkbox" ${quality.require_cta ? "checked" : ""}> Require call to action</label>
-          <label class="full-span">Prohibited filler (one phrase per line)
+          <label>${escapeHtml(t("project_settings.quality.wpm"))}<input id="quality-wpm" data-dirty="true" type="number" min="1" value="${escapeHtml(quality.words_per_minute)}"></label>
+          <label>${escapeHtml(t("project_settings.quality.min_scene_words"))}<input id="quality-min-scene-words" data-dirty="true" type="number" min="1" value="${escapeHtml(quality.min_scene_words)}"></label>
+          <label>${escapeHtml(t("project_settings.quality.max_scene_words"))}<input id="quality-max-scene-words" data-dirty="true" type="number" min="1" value="${escapeHtml(quality.max_scene_words)}"></label>
+          <label>${escapeHtml(t("project_settings.quality.duration_tolerance"))}<input id="quality-duration-tolerance" data-dirty="true" type="number" min="0" max="1" step="0.05" value="${escapeHtml(quality.duration_tolerance_ratio)}"></label>
+          <label>${escapeHtml(t("project_settings.quality.sentence_limit"))}<input id="quality-repeated-sentences" data-dirty="true" type="number" min="1" value="${escapeHtml(quality.max_repeated_sentence_occurrences)}"></label>
+          <label>${escapeHtml(t("project_settings.quality.ngram_size"))}<input id="quality-ngram-size" data-dirty="true" type="number" min="1" value="${escapeHtml(quality.repeated_ngram_size)}"></label>
+          <label>${escapeHtml(t("project_settings.quality.ngram_limit"))}<input id="quality-ngram-occurrences" data-dirty="true" type="number" min="1" value="${escapeHtml(quality.max_repeated_ngram_occurrences)}"></label>
+          <label>${escapeHtml(t("project_settings.quality.factual_density"))}<input id="quality-factual-density" data-dirty="true" type="number" min="0" step="0.1" value="${escapeHtml(quality.min_factual_claims_per_100_words)}"></label>
+          <label><input id="quality-require-hook" data-dirty="true" type="checkbox" ${quality.require_hook ? "checked" : ""}> ${escapeHtml(t("project_settings.quality.require_hook"))}</label>
+          <label><input id="quality-require-transitions" data-dirty="true" type="checkbox" ${quality.require_transitions ? "checked" : ""}> ${escapeHtml(t("project_settings.quality.require_transitions"))}</label>
+          <label><input id="quality-require-conclusion" data-dirty="true" type="checkbox" ${quality.require_conclusion ? "checked" : ""}> ${escapeHtml(t("project_settings.quality.require_conclusion"))}</label>
+          <label><input id="quality-require-cta" data-dirty="true" type="checkbox" ${quality.require_cta ? "checked" : ""}> ${escapeHtml(t("project_settings.quality.require_cta"))}</label>
+          <label class="full-span">${escapeHtml(t("project_settings.quality.prohibited_filler"))}
             <textarea id="quality-prohibited-filler" data-dirty="true" rows="5">${escapeHtml((quality.prohibited_filler || []).join("\n"))}</textarea>
           </label>
         </div>
       </div>
-      <div class="info-banner">Secrets are stored separately and are never returned by this page. Scene mode: ${escapeHtml(settings.scene_mode)}. Maximum scenes: ${escapeHtml(settings.max_scenes)}.</div>
+      <div class="info-banner">${escapeHtml(t("project_settings.secrets"))} ${escapeHtml(t("project_settings.summary", { mode: t(`project_settings.scene_mode.${settings.scene_mode}`), count: settings.max_scenes }))}</div>
     </section>`;
 }
 
@@ -1426,73 +1436,73 @@ export function renderAudio(audio, preview = null) {
   const selectedCount = scenes.filter((scene) => scene.selection?.draft_revision_id).length;
   return `
     <section class="view wide">
-      ${viewHeader("Audio", `${selectedCount} scene draft${selectedCount === 1 ? "" : "s"}`, `
-        <button type="button" data-action="generate-missing-audio">Generate missing</button>
-        <button type="button" data-action="generate-selected-audio">Generate selected</button>
-        <button type="button" data-action="regenerate-selected-audio">Regenerate selected</button>
-        <button class="primary" type="button" data-action="build-audio-manifest">Build manifest</button>
+      ${viewHeader(t("audio.title"), t("audio.draft_count", { count: selectedCount }), `
+        <button type="button" data-action="generate-missing-audio">${escapeHtml(t("audio.generate_missing"))}</button>
+        <button type="button" data-action="generate-selected-audio">${escapeHtml(t("audio.generate_selected"))}</button>
+        <button type="button" data-action="regenerate-selected-audio">${escapeHtml(t("audio.regenerate_selected"))}</button>
+        <button class="primary" type="button" data-action="build-audio-manifest">${escapeHtml(t("audio.build_manifest"))}</button>
       `)}
-      ${audio.final_script_approved ? "" : '<div class="warning-banner">Approve the final script before generating narration.</div>'}
+      ${audio.final_script_approved ? "" : `<div class="warning-banner">${escapeHtml(t("audio.approve_script_first"))}</div>`}
       <div class="settings-section">
-        <div class="panel-heading"><h2>Voice profile</h2><button type="button" data-action="save-audio-profile">Save profile</button></div>
+        <div class="panel-heading"><h2>${escapeHtml(t("audio.profile.title"))}</h2><button type="button" data-action="save-audio-profile">${escapeHtml(t("audio.profile.save"))}</button></div>
         <div class="field-grid three">
-          <label>Provider<select id="audio-provider">
+          <label>${escapeHtml(t("audio.provider"))}<select id="audio-provider">
             ${["mock", "manual", "elevenlabs"].map((value) => `<option value="${value}" ${profile.provider === value ? "selected" : ""}>${value}</option>`).join("")}
           </select></label>
-          <label>Model<input id="audio-model" value="${escapeHtml(profile.model || "")}"></label>
-          <label>Voice ID<input id="audio-voice" value="${escapeHtml(profile.voice_id || "")}"></label>
-          <label>Voice name<input id="audio-voice-name" value="${escapeHtml(profile.voice_name || "")}"></label>
-          <label>Language<input id="audio-language" value="${escapeHtml(profile.language || "")}"></label>
-          <label>Provider output format<input id="audio-output-format" value="${escapeHtml(profile.output_format || "")}"></label>
-          <label>Sample rate<input id="audio-sample-rate" type="number" value="${escapeHtml(profile.sample_rate_hz)}"></label>
-          <label>Channels<select id="audio-channels"><option value="1" ${profile.channels === 1 ? "selected" : ""}>Mono</option><option value="2" ${profile.channels === 2 ? "selected" : ""}>Stereo</option></select></label>
-          <label>Speed<input id="audio-speed" type="number" min="0.5" max="2" step="0.05" value="${escapeHtml(profile.speed)}"></label>
-          <label>Stability<input id="audio-stability" type="number" min="0" max="1" step="0.05" value="${escapeHtml(profile.stability)}"></label>
-          <label>Similarity<input id="audio-similarity" type="number" min="0" max="1" step="0.05" value="${escapeHtml(profile.similarity_boost)}"></label>
-          <label>Style<input id="audio-style" type="number" min="0" max="1" step="0.05" value="${escapeHtml(profile.style)}"></label>
-          <label>Target loudness (LUFS)<input id="audio-loudness" type="number" min="-30" max="-8" step="0.5" value="${escapeHtml(profile.loudness_target_lufs)}"></label>
-          <label>True peak (dBFS)<input id="audio-true-peak" type="number" min="-6" max="-0.1" step="0.1" value="${escapeHtml(profile.true_peak_dbfs)}"></label>
-          <label><input id="audio-speaker-boost" type="checkbox" ${profile.speaker_boost ? "checked" : ""}> Speaker boost</label>
-          <label><input id="audio-normalize" type="checkbox" ${profile.normalize_loudness ? "checked" : ""}> Normalize loudness</label>
-          <label><input id="audio-trim" type="checkbox" ${profile.trim_silence ? "checked" : ""}> Conservative silence trim</label>
+          <label>${escapeHtml(t("audio.model"))}<input id="audio-model" value="${escapeHtml(profile.model || "")}"></label>
+          <label>${escapeHtml(t("audio.voice_id"))}<input id="audio-voice" value="${escapeHtml(profile.voice_id || "")}"></label>
+          <label>${escapeHtml(t("audio.voice_name"))}<input id="audio-voice-name" value="${escapeHtml(profile.voice_name || "")}"></label>
+          <label>${escapeHtml(t("audio.language"))}<input id="audio-language" value="${escapeHtml(profile.language || "")}"></label>
+          <label>${escapeHtml(t("audio.output_format"))}<input id="audio-output-format" value="${escapeHtml(profile.output_format || "")}"></label>
+          <label>${escapeHtml(t("audio.sample_rate"))}<input id="audio-sample-rate" type="number" value="${escapeHtml(profile.sample_rate_hz)}"></label>
+          <label>${escapeHtml(t("audio.channels"))}<select id="audio-channels"><option value="1" ${profile.channels === 1 ? "selected" : ""}>${escapeHtml(t("audio.mono"))}</option><option value="2" ${profile.channels === 2 ? "selected" : ""}>${escapeHtml(t("audio.stereo"))}</option></select></label>
+          <label>${escapeHtml(t("audio.speed"))}<input id="audio-speed" type="number" min="0.5" max="2" step="0.05" value="${escapeHtml(profile.speed)}"></label>
+          <label>${escapeHtml(t("audio.stability"))}<input id="audio-stability" type="number" min="0" max="1" step="0.05" value="${escapeHtml(profile.stability)}"></label>
+          <label>${escapeHtml(t("audio.similarity"))}<input id="audio-similarity" type="number" min="0" max="1" step="0.05" value="${escapeHtml(profile.similarity_boost)}"></label>
+          <label>${escapeHtml(t("audio.style"))}<input id="audio-style" type="number" min="0" max="1" step="0.05" value="${escapeHtml(profile.style)}"></label>
+          <label>${escapeHtml(t("audio.loudness"))}<input id="audio-loudness" type="number" min="-30" max="-8" step="0.5" value="${escapeHtml(profile.loudness_target_lufs)}"></label>
+          <label>${escapeHtml(t("audio.true_peak"))}<input id="audio-true-peak" type="number" min="-6" max="-0.1" step="0.1" value="${escapeHtml(profile.true_peak_dbfs)}"></label>
+          <label><input id="audio-speaker-boost" type="checkbox" ${profile.speaker_boost ? "checked" : ""}> ${escapeHtml(t("audio.speaker_boost"))}</label>
+          <label><input id="audio-normalize" type="checkbox" ${profile.normalize_loudness ? "checked" : ""}> ${escapeHtml(t("audio.normalize"))}</label>
+          <label><input id="audio-trim" type="checkbox" ${profile.trim_silence ? "checked" : ""}> ${escapeHtml(t("audio.trim"))}</label>
         </div>
         <div class="${diagnostics.ready ? "info-banner" : "warning-banner"}">
-          Provider: ${escapeHtml(diagnostics.provider)} / model: ${escapeHtml(diagnostics.model)} / voice: ${escapeHtml(diagnostics.voice)}.<br>
-          ${diagnostics.ready ? "Provider is ready." : "Provider is not ready; configure its API key or use manual import."}
-          ${diagnostics.endpoint ? `<br>Fixed endpoint: ${escapeHtml(diagnostics.endpoint)}` : ""}
+          ${escapeHtml(t("audio.diagnostics", { provider: diagnostics.provider, model: diagnostics.model, voice: diagnostics.voice }))}<br>
+          ${escapeHtml(t(diagnostics.ready ? "audio.provider_ready" : "audio.provider_not_ready"))}
+          ${diagnostics.endpoint ? `<br>${escapeHtml(t("audio.fixed_endpoint"))}: ${escapeHtml(diagnostics.endpoint)}` : ""}
         </div>
       </div>
       <div class="settings-section">
-        <div class="panel-heading"><h2>Pronunciation dictionary</h2><div class="toolbar"><button type="button" data-action="add-pronunciation">Add term</button><button type="button" data-action="save-pronunciation">Save dictionary</button></div></div>
+        <div class="panel-heading"><h2>${escapeHtml(t("audio.pronunciation.title"))}</h2><div class="toolbar"><button type="button" data-action="add-pronunciation">${escapeHtml(t("audio.pronunciation.add"))}</button><button type="button" data-action="save-pronunciation">${escapeHtml(t("audio.pronunciation.save"))}</button></div></div>
         <div class="audio-pronunciation-list">
           ${entries.length ? entries.map((entry, index) => `
             <div class="audio-pronunciation-row" data-pronunciation-index="${index}">
-              <input data-pron-field="entry_id" aria-label="Entry ID" value="${escapeHtml(entry.entry_id)}">
-              <input data-pron-field="term" aria-label="Term" value="${escapeHtml(entry.term)}">
-              <input data-pron-field="replacement" aria-label="Replacement" value="${escapeHtml(entry.replacement)}">
-              <input data-pron-field="provider_alias" aria-label="Provider alias" value="${escapeHtml(entry.provider_alias || "")}">
-              <input data-pron-field="language" aria-label="Language" value="${escapeHtml(entry.language)}">
-              <input data-pron-field="notes" aria-label="Notes" value="${escapeHtml(entry.notes || "")}">
-              <label><input data-pron-field="enabled" type="checkbox" ${entry.enabled ? "checked" : ""}> On</label>
-              <button class="icon-button compact" type="button" data-action="remove-pronunciation" data-index="${index}" aria-label="Remove pronunciation rule">&times;</button>
-            </div>`).join("") : '<div class="muted">No pronunciation entries.</div>'}
+              <input data-pron-field="entry_id" aria-label="${escapeHtml(t("audio.pronunciation.id"))}" value="${escapeHtml(entry.entry_id)}">
+              <input data-pron-field="term" aria-label="${escapeHtml(t("audio.pronunciation.term"))}" value="${escapeHtml(entry.term)}">
+              <input data-pron-field="replacement" aria-label="${escapeHtml(t("audio.pronunciation.replacement"))}" value="${escapeHtml(entry.replacement)}">
+              <input data-pron-field="provider_alias" aria-label="${escapeHtml(t("audio.pronunciation.alias"))}" value="${escapeHtml(entry.provider_alias || "")}">
+              <input data-pron-field="language" aria-label="${escapeHtml(t("audio.language"))}" value="${escapeHtml(entry.language)}">
+              <input data-pron-field="notes" aria-label="${escapeHtml(t("audio.pronunciation.notes"))}" value="${escapeHtml(entry.notes || "")}">
+              <label><input data-pron-field="enabled" type="checkbox" ${entry.enabled ? "checked" : ""}> ${escapeHtml(t("audio.pronunciation.on"))}</label>
+              <button class="icon-button compact" type="button" data-action="remove-pronunciation" data-index="${index}" aria-label="${escapeHtml(t("audio.pronunciation.remove"))}">&times;</button>
+            </div>`).join("") : `<div class="muted">${escapeHtml(t("audio.pronunciation.empty"))}</div>`}
         </div>
         <div class="field-grid" style="margin-top: 12px">
-          <label>Preview fragment<input id="pronunciation-preview-text" value="${escapeHtml(preview?.text || "")}"></label>
-          <label>Effective text<input readonly value="${escapeHtml(preview?.effective_text || "")}"></label>
+          <label>${escapeHtml(t("audio.pronunciation.preview_fragment"))}<input id="pronunciation-preview-text" value="${escapeHtml(preview?.text || "")}"></label>
+          <label>${escapeHtml(t("audio.pronunciation.effective"))}<input readonly value="${escapeHtml(preview?.effective_text || "")}"></label>
         </div>
-        <button type="button" data-action="preview-pronunciation">Preview replacements</button>
+        <button type="button" data-action="preview-pronunciation">${escapeHtml(t("audio.pronunciation.preview"))}</button>
       </div>
       <div class="settings-section">
-        <h2>Scene narration</h2>
+        <h2>${escapeHtml(t("audio.scenes.title"))}</h2>
         <div class="audio-scene-list">
-          ${scenes.length ? scenes.map(audioSceneCard).join("") : '<div class="empty-state">No active scenes.</div>'}
+          ${scenes.length ? scenes.map(audioSceneCard).join("") : `<div class="empty-state">${escapeHtml(t("audio.scenes.empty"))}</div>`}
         </div>
       </div>
       ${audio.manifest ? `
         <div class="settings-section">
-          <div class="panel-heading"><h2>Audio manifest</h2>${badge(audio.manifest.output_format)}</div>
-          <div class="metrics">${metric("Segments", audio.manifest.segments.length)}${metric("Duration", formatDuration(audio.manifest.total_duration_sec))}${metric("Sample rate", audio.manifest.sample_rate_hz)}${metric("Channels", audio.manifest.channels)}</div>
+          <div class="panel-heading"><h2>${escapeHtml(t("audio.manifest.title"))}</h2>${badge(audio.manifest.output_format)}</div>
+          <div class="metrics">${metric(t("audio.manifest.segments"), audio.manifest.segments.length)}${metric(t("deliver.metric.duration"), formatDuration(audio.manifest.total_duration_sec))}${metric(t("audio.sample_rate"), audio.manifest.sample_rate_hz)}${metric(t("audio.channels"), audio.manifest.channels)}</div>
           <audio controls preload="metadata" src="/api/topics/${encodeURIComponent(audio.topic)}/audio/final/content"></audio>
         </div>` : ""}
     </section>`;
@@ -1507,18 +1517,18 @@ function audioSceneCard(scene) {
     <article class="audio-scene-card">
       <div class="panel-heading">
         <div><label><input class="audio-scene-select" type="checkbox" value="${escapeHtml(scene.scene_id)}"> <strong>${escapeHtml(scene.title)}</strong></label><div class="timestamp mono">${escapeHtml(scene.scene_id)}</div></div>
-        <div class="status-row">${badge(approved ? "APPROVED" : (revision?.state || "NOT_GENERATED"))}${scene.stale ? badge("STALE") : ""}${validation ? badge(validation.status) : ""}</div>
+        <div class="status-row">${badge(translateStatus(approved ? "APPROVED" : (revision?.state || "NOT_GENERATED")), statusClass(approved ? "APPROVED" : (revision?.state || "NOT_GENERATED")))}${scene.stale ? badge(translateStatus("STALE"), "stale") : ""}${validation ? badge(translateStatus(validation.status), statusClass(validation.status)) : ""}</div>
       </div>
-      <p>${escapeHtml(scene.text || "No approved narration")}</p>
+      <p>${escapeHtml(scene.text || t("audio.scene.no_narration"))}</p>
       ${revision ? `
         <audio controls preload="metadata" src="/api/topics/${encodeURIComponent(revision.topic)}/audio/revisions/${encodeURIComponent(revision.audio_revision_id)}/content"></audio>
-        <div class="metrics">${metric("Duration", formatDuration(revision.duration_sec))}${metric("Format", revision.audio_format)}${metric("Sample rate", revision.sample_rate_hz)}${metric("Characters", revision.cost_metadata?.character_cost)}${metric("Estimated cost", revision.cost_metadata?.estimated_cost_usd == null ? "-" : `$${revision.cost_metadata.estimated_cost_usd}`)}</div>
+        <div class="metrics">${metric(t("deliver.metric.duration"), formatDuration(revision.duration_sec))}${metric(t("audio.format"), revision.audio_format)}${metric(t("audio.sample_rate"), revision.sample_rate_hz)}${metric(t("audio.characters"), revision.cost_metadata?.character_cost)}${metric(t("audio.estimated_cost"), revision.cost_metadata?.estimated_cost_usd == null ? "-" : `$${revision.cost_metadata.estimated_cost_usd}`)}</div>
         ${validation?.warnings?.length ? `<div class="warning-banner">${validation.warnings.map(escapeHtml).join("<br>")}</div>` : ""}
-        ${validation?.errors?.length ? `<div class="error-banner">${validation.errors.map(escapeHtml).join("<br>")}</div>` : ""}` : '<div class="muted">No audio revision.</div>'}
+        ${validation?.errors?.length ? `<div class="error-banner">${validation.errors.map(escapeHtml).join("<br>")}</div>` : ""}` : `<div class="muted">${escapeHtml(t("audio.scene.no_revision"))}</div>`}
       <div class="inline-actions">
         <input id="audio-file-${escapeHtml(scene.scene_id)}" type="file" accept="audio/*,.wav,.mp3,.aac,.m4a,.flac,.opus">
-        <button type="button" data-action="replace-scene-audio" data-scene-id="${escapeHtml(scene.scene_id)}">Import replacement</button>
-        <button class="primary" type="button" data-action="approve-scene-audio" data-scene-id="${escapeHtml(scene.scene_id)}" ${revision && validation?.valid ? "" : "disabled"}>Approve draft</button>
+        <button type="button" data-action="replace-scene-audio" data-scene-id="${escapeHtml(scene.scene_id)}">${escapeHtml(t("audio.scene.import"))}</button>
+        <button class="primary" type="button" data-action="approve-scene-audio" data-scene-id="${escapeHtml(scene.scene_id)}" ${revision && validation?.valid ? "" : "disabled"}>${escapeHtml(t("audio.scene.approve"))}</button>
       </div>
     </article>`;
 }
@@ -1530,49 +1540,49 @@ export function renderVisuals(visuals, promptPreviews = {}) {
   const thumbnail = visuals.thumbnail || {};
   return `
     <section class="view wide">
-      ${viewHeader("Visuals", `${coverage.covered_scene_count || 0} of ${coverage.active_scene_count || scenes.length} scenes covered`, `
-        <button type="button" data-action="generate-visual-prompts">Generate prompts</button>
-        <button type="button" data-action="generate-missing-visuals">Generate missing</button>
-        <button type="button" data-action="generate-selected-visuals">Generate selected</button>
-        <button class="primary" type="button" data-action="build-visual-manifest">Build manifest</button>
+      ${viewHeader(t("visuals.title"), t("visuals.coverage_count", { covered: coverage.covered_scene_count || 0, total: coverage.active_scene_count || scenes.length }), `
+        <button type="button" data-action="generate-visual-prompts">${escapeHtml(t("visuals.generate_prompts"))}</button>
+        <button type="button" data-action="generate-missing-visuals">${escapeHtml(t("visuals.generate_missing"))}</button>
+        <button type="button" data-action="generate-selected-visuals">${escapeHtml(t("visuals.generate_selected"))}</button>
+        <button class="primary" type="button" data-action="build-visual-manifest">${escapeHtml(t("visuals.build_manifest"))}</button>
       `)}
-      ${visuals.final_script_approved ? "" : '<div class="warning-banner">Approve the final script and scene scripts before producing visuals.</div>'}
+      ${visuals.final_script_approved ? "" : `<div class="warning-banner">${escapeHtml(t("visuals.approve_first"))}</div>`}
       <div class="settings-section">
-        <div class="panel-heading"><h2>Coverage and provider</h2>${badge(coverage.ready ? "READY" : "INCOMPLETE")}</div>
+        <div class="panel-heading"><h2>${escapeHtml(t("visuals.coverage.title"))}</h2>${badge(translateStatus(coverage.ready ? "READY" : "INCOMPLETE"), statusClass(coverage.ready ? "READY" : "INCOMPLETE"))}</div>
         <div class="metrics">
-          ${metric("Active scenes", coverage.active_scene_count || 0)}
-          ${metric("Covered scenes", coverage.covered_scene_count || 0)}
-          ${metric("Provider", diagnostics.provider || "mock")}
-          ${metric("Model", diagnostics.model || "-")}
+          ${metric(t("visuals.active_scenes"), coverage.active_scene_count || 0)}
+          ${metric(t("visuals.covered_scenes"), coverage.covered_scene_count || 0)}
+          ${metric(t("visuals.provider"), diagnostics.provider || "mock")}
+          ${metric(t("visuals.model"), diagnostics.model || "-")}
         </div>
-        <label>Generation provider
+        <label>${escapeHtml(t("visuals.generation_provider"))}
           <select id="visual-provider">
             ${(diagnostics.available_providers || ["mock", "manual"]).map((provider) => `<option value="${escapeHtml(provider)}">${escapeHtml(provider)}</option>`).join("")}
           </select>
         </label>
         <div class="${diagnostics.ready ? "info-banner" : "warning-banner"}">
-          ${diagnostics.ready ? "Local visual generation is ready." : "Visual generation is not configured."}
-          Manual image and video import remains available.
-          ${diagnostics.local_http_configured ? " Local HTTP generation is configured." : " Set TOYOUGEN_VISUAL_ENDPOINT to enable the loopback local HTTP adapter."}
+          ${escapeHtml(t(diagnostics.ready ? "visuals.provider_ready" : "visuals.provider_missing"))}
+          ${escapeHtml(t("visuals.manual_available"))}
+          ${escapeHtml(t(diagnostics.local_http_configured ? "visuals.local_http_ready" : "visuals.local_http_help"))}
         </div>
         <div class="visual-check-list">
           ${(visuals.consistency || []).map((check) => `
             <div class="check-item">
-              ${badge(check.status)}
-              <strong>${escapeHtml(check.key.replaceAll("_", " "))}</strong>
-              <span>${escapeHtml(check.warning || check.note || "No issue detected.")}</span>
+              ${badge(translateStatus(check.status), statusClass(check.status))}
+              <strong>${escapeHtml(localizeVisualCheck(check.key))}</strong>
+              <span>${escapeHtml(check.status === "PASS" ? t("visuals.no_issue") : t(`visuals.check.warning.${check.key}`))}</span>
             </div>`).join("")}
         </div>
       </div>
       ${visualEventPlanSection(visuals.visual_event_plan || {})}
       <div class="settings-section">
-        <h2>Scene visual browser</h2>
+        <h2>${escapeHtml(t("visuals.scenes.title"))}</h2>
         <div class="visual-scene-list">
           ${scenes.length ? scenes.map((scene) => visualSceneCard(
             visuals.topic,
             scene,
             promptPreviews[scene.scene_id],
-          )).join("") : '<div class="empty-state">No active scenes.</div>'}
+          )).join("") : `<div class="empty-state">${escapeHtml(t("visuals.scenes.empty"))}</div>`}
         </div>
       </div>
       ${thumbnailSection(
@@ -1582,11 +1592,11 @@ export function renderVisuals(visuals, promptPreviews = {}) {
       )}
       ${visuals.manifest ? `
         <div class="settings-section">
-          <div class="panel-heading"><h2>Visual asset manifest</h2>${badge(visuals.manifest.coverage_ready ? "READY" : "INCOMPLETE")}</div>
+          <div class="panel-heading"><h2>${escapeHtml(t("visuals.manifest.title"))}</h2>${badge(translateStatus(visuals.manifest.coverage_ready ? "READY" : "INCOMPLETE"), statusClass(visuals.manifest.coverage_ready ? "READY" : "INCOMPLETE"))}</div>
           <div class="metrics">
-            ${metric("Slots", visuals.manifest.slots?.length || 0)}
-            ${metric("Approved assets", visuals.manifest.assets?.length || 0)}
-            ${metric("Thumbnail", visuals.manifest.thumbnail_revision_id ? "approved" : "missing")}
+            ${metric(t("visuals.slots"), visuals.manifest.slots?.length || 0)}
+            ${metric(t("visuals.approved_assets"), visuals.manifest.assets?.length || 0)}
+            ${metric(t("visuals.thumbnail"), t(visuals.manifest.thumbnail_revision_id ? "status.approved" : "status.missing"))}
           </div>
         </div>` : ""}
     </section>`;
@@ -1596,39 +1606,39 @@ function visualEventPlanSection(plan) {
   if (!plan.available) {
     return `
       <div class="settings-section">
-        <div class="panel-heading"><h2>Beat-level visual event plan</h2>${badge("UNAVAILABLE")}</div>
-        <div class="warning-banner">${escapeHtml(plan.reason || "Approve a beat-level scene plan first.")}</div>
+        <div class="panel-heading"><h2>${escapeHtml(t("visuals.plan.title"))}</h2>${badge(translateStatus("NOT_STARTED"), "not_started")}</div>
+        <div class="warning-banner">${escapeHtml(t("visuals.plan.unavailable"))}</div>
       </div>`;
   }
   const metrics = plan.metrics || {};
   const events = plan.events || [];
   const visibleEvents = events.slice(0, 80);
-  const measured = (value) => value == null ? "not measured" : value;
+  const measured = (value) => value == null ? t("visuals.not_measured") : value;
   return `
     <div class="settings-section">
       <div class="panel-heading">
-        <h2>Beat-level visual event plan</h2>${badge(plan.automated_summary || "REVIEW_REQUIRED")}
+        <h2>${escapeHtml(t("visuals.plan.title"))}</h2>${badge(translateStatus(plan.automated_summary || "REVIEW_REQUIRED"), statusClass(plan.automated_summary || "REVIEW_REQUIRED"))}
       </div>
       <div class="info-banner">
-        Cadence and diversity are structural indicators only. They do not certify artistic quality; a human editor must review every event and composed frame.
+        ${escapeHtml(t("visuals.plan.help"))}
       </div>
       <div class="metrics">
-        ${metric("Events", metrics.event_count || 0)}
-        ${metric("Average cadence", `${measured(metrics.average_visual_event_cadence_sec)} s`)}
-        ${metric("Maximum static hold", `${measured(metrics.maximum_static_duration_sec)} s`)}
-        ${metric("Beat coverage", metrics.planned_beat_coverage_rate)}
-        ${metric("Asset coverage", metrics.asset_beat_coverage_rate)}
-        ${metric("Diversity score", metrics.diversity_score)}
-        ${metric("Perceptual duplicates", measured(metrics.perceptual_duplicate_rate))}
-        ${metric("Subtitle conflicts", measured(metrics.subtitle_safe_area_conflict_rate))}
-        ${metric("Crop compatibility", measured(metrics.crop_compatibility_rate))}
+        ${metric(t("visuals.plan.events"), metrics.event_count || 0)}
+        ${metric(t("visuals.plan.cadence"), `${measured(metrics.average_visual_event_cadence_sec)} ${t("visuals.seconds_short")}`)}
+        ${metric(t("visuals.plan.static_hold"), `${measured(metrics.maximum_static_duration_sec)} ${t("visuals.seconds_short")}`)}
+        ${metric(t("visuals.plan.beat_coverage"), metrics.planned_beat_coverage_rate)}
+        ${metric(t("visuals.plan.asset_coverage"), metrics.asset_beat_coverage_rate)}
+        ${metric(t("visuals.plan.diversity"), metrics.diversity_score)}
+        ${metric(t("visuals.plan.duplicates"), measured(metrics.perceptual_duplicate_rate))}
+        ${metric(t("visuals.plan.subtitle_conflicts"), measured(metrics.subtitle_safe_area_conflict_rate))}
+        ${metric(t("visuals.plan.crop"), measured(metrics.crop_compatibility_rate))}
       </div>
       ${(plan.blockers || []).length ? `<div class="error-banner">${plan.blockers.map(escapeHtml).join("<br>")}</div>` : ""}
       ${(plan.warnings || []).length ? `<div class="warning-banner">${plan.warnings.map(escapeHtml).join("<br>")}</div>` : ""}
       <details>
-        <summary>Transparent diversity components and formula</summary>
+        <summary>${escapeHtml(t("visuals.plan.formula"))}</summary>
         <code class="mono">${escapeHtml(JSON.stringify(metrics.diversity_components || {}))}</code>
-        <p class="muted">${escapeHtml(metrics.diversity_formula || "No formula recorded.")}</p>
+        <p class="muted">${escapeHtml(metrics.diversity_formula || t("visuals.plan.no_formula"))}</p>
       </details>
       <div class="check-list">
         ${visibleEvents.map((event) => `
@@ -1637,12 +1647,12 @@ function visualEventPlanSection(plan) {
               <strong>${escapeHtml(event.event_id)}</strong>
               ${badge(event.intent)}${badge(event.visual_type)}
             </div>
-            <span>${escapeHtml(event.start_sec)}-${escapeHtml(event.end_sec)} s / ${escapeHtml(event.beat_id)}</span>
+            <span>${escapeHtml(event.start_sec)}–${escapeHtml(event.end_sec)} ${escapeHtml(t("visuals.seconds_short"))} / ${escapeHtml(event.beat_id)}</span>
             <span>${escapeHtml(event.description)}</span>
-            <span class="muted">${escapeHtml(event.event_purpose)} Asset, subtitle-safe area, and crop compatibility remain subject to review.</span>
+            <span class="muted">${escapeHtml(event.event_purpose)} ${escapeHtml(t("visuals.plan.review_note"))}</span>
           </div>`).join("")}
       </div>
-      ${events.length > visibleEvents.length ? `<div class="info-banner">Showing the first ${visibleEvents.length} of ${events.length} planned events.</div>` : ""}
+      ${events.length > visibleEvents.length ? `<div class="info-banner">${escapeHtml(t("visuals.plan.showing", { shown: visibleEvents.length, total: events.length }))}</div>` : ""}
     </div>`;
 }
 
@@ -1655,31 +1665,31 @@ function visualSceneCard(topic, scene, preview) {
           <label><input class="visual-scene-select" type="checkbox" value="${escapeHtml(scene.scene_id)}"> <strong>${escapeHtml(scene.title)}</strong></label>
           <div class="timestamp mono">${escapeHtml(scene.scene_id)}</div>
         </div>
-        <div class="status-row">${badge(scene.slots.primary.coverage_ready ? "COVERED" : "MISSING")}${scene.prompt_stale ? badge("STALE PROMPT") : ""}</div>
+        <div class="status-row">${badge(t(scene.slots.primary.coverage_ready ? "visuals.covered" : "status.missing"), scene.slots.primary.coverage_ready ? "ready" : "missing")}${scene.prompt_stale ? badge(t("visuals.prompt_stale"), "stale") : ""}</div>
       </div>
       <details class="visual-prompt-editor" ${prompt.prompt_revision_id ? "" : "open"}>
-        <summary>Visual prompt ${prompt.prompt_revision_id ? `&mdash; ${escapeHtml(prompt.prompt_revision_id)}` : "&mdash; not generated"}</summary>
+        <summary>${escapeHtml(t("visuals.prompt.title"))} ${prompt.prompt_revision_id ? `&mdash; ${escapeHtml(prompt.prompt_revision_id)}` : `&mdash; ${escapeHtml(t("visuals.prompt.not_generated"))}`}</summary>
         <div class="field-grid three">
-          ${visualPromptField("description", "Scene description", prompt.description, true)}
-          ${visualPromptField("subject", "Subject", prompt.subject)}
-          ${visualPromptField("environment", "Environment", prompt.environment)}
-          ${visualPromptField("composition", "Composition", prompt.composition)}
-          ${visualPromptField("camera", "Camera", prompt.camera)}
-          ${visualPromptField("lighting", "Lighting", prompt.lighting)}
-          ${visualPromptField("style", "Style", prompt.style)}
-          ${visualPromptField("aspect_ratio", "Aspect ratio", prompt.aspect_ratio || "16:9")}
-          ${visualPromptField("channel_preset", "Channel preset", prompt.channel_preset)}
-          ${visualPromptField("negative_prompt", "Negative prompt", prompt.negative_prompt, true)}
-          ${visualPromptField("consistency_notes", "Consistency notes", prompt.consistency_notes, true)}
-          ${visualPromptField("provider", "Provider", prompt.provider || "mock")}
-          ${visualPromptField("model", "Model", prompt.model || "mock-visual-v1")}
-          <label>Seed<input data-visual-prompt-field="seed" type="number" min="0" value="${escapeHtml(prompt.seed ?? "")}"></label>
+          ${visualPromptField("description", t("visuals.prompt.description"), prompt.description, true)}
+          ${visualPromptField("subject", t("visuals.prompt.subject"), prompt.subject)}
+          ${visualPromptField("environment", t("visuals.prompt.environment"), prompt.environment)}
+          ${visualPromptField("composition", t("visuals.prompt.composition"), prompt.composition)}
+          ${visualPromptField("camera", t("visuals.prompt.camera"), prompt.camera)}
+          ${visualPromptField("lighting", t("visuals.prompt.lighting"), prompt.lighting)}
+          ${visualPromptField("style", t("visuals.prompt.style"), prompt.style)}
+          ${visualPromptField("aspect_ratio", t("visuals.prompt.aspect"), prompt.aspect_ratio || "16:9")}
+          ${visualPromptField("channel_preset", t("visuals.prompt.preset"), prompt.channel_preset)}
+          ${visualPromptField("negative_prompt", t("visuals.prompt.negative"), prompt.negative_prompt, true)}
+          ${visualPromptField("consistency_notes", t("visuals.prompt.consistency"), prompt.consistency_notes, true)}
+          ${visualPromptField("provider", t("visuals.provider"), prompt.provider || "mock")}
+          ${visualPromptField("model", t("visuals.model"), prompt.model || "mock-visual-v1")}
+          <label>${escapeHtml(t("visuals.prompt.seed"))}<input data-visual-prompt-field="seed" type="number" min="0" value="${escapeHtml(prompt.seed ?? "")}"></label>
         </div>
         <div class="inline-actions">
-          <button type="button" data-action="preview-visual-prompt" data-scene-id="${escapeHtml(scene.scene_id)}">Preview prompt</button>
-          <button type="button" data-action="save-visual-prompt" data-scene-id="${escapeHtml(scene.scene_id)}">Save new revision</button>
+          <button type="button" data-action="preview-visual-prompt" data-scene-id="${escapeHtml(scene.scene_id)}">${escapeHtml(t("visuals.prompt.preview"))}</button>
+          <button type="button" data-action="save-visual-prompt" data-scene-id="${escapeHtml(scene.scene_id)}">${escapeHtml(t("visuals.prompt.save"))}</button>
         </div>
-        <div class="info-banner">${escapeHtml(preview?.rendered_prompt || scene.prompt_preview || "Generate or preview a prompt to inspect the effective request.")}</div>
+        <div class="info-banner">${escapeHtml(preview?.rendered_prompt || scene.prompt_preview || t("visuals.prompt.preview_help"))}</div>
       </details>
       <div class="visual-slot-grid">
         ${["primary", "secondary", "detail", "transition"].map((kind) => visualSlotCard(topic, scene, kind)).join("")}
@@ -1689,7 +1699,7 @@ function visualSceneCard(topic, scene, preview) {
 
 function visualPromptField(name, label, value, multiline = false) {
   const content = escapeHtml(value || "");
-  return `<label class="${multiline ? "full-span" : ""}">${label}${multiline
+  return `<label class="${multiline ? "full-span" : ""}">${escapeHtml(label)}${multiline
     ? `<textarea data-visual-prompt-field="${name}" rows="3">${content}</textarea>`
     : `<input data-visual-prompt-field="${name}" value="${content}">`}</label>`;
 }
@@ -1704,31 +1714,31 @@ function visualSlotCard(topic, scene, slotKind) {
   return `
     <section class="visual-slot-card">
       <div class="panel-heading">
-        <strong>${escapeHtml(slotKind)}${slot.required ? " *" : ""}</strong>
-        <div class="status-row">${badge(approved ? "APPROVED" : (revision ? "DRAFT" : "EMPTY"))}${validation ? badge(validation.status) : ""}${slot.stale ? badge("STALE") : ""}</div>
+        <strong>${escapeHtml(t(`visuals.slot.${slotKind}`))}${slot.required ? " *" : ""}</strong>
+        <div class="status-row">${badge(translateStatus(approved ? "APPROVED" : (revision ? "DRAFT" : "NOT_STARTED")), statusClass(approved ? "APPROVED" : (revision ? "DRAFT" : "NOT_STARTED")))}${validation ? badge(translateStatus(validation.status), statusClass(validation.status)) : ""}${slot.stale ? badge(translateStatus("STALE"), "stale") : ""}</div>
       </div>
       ${revision ? `
-        <img class="visual-preview" src="/api/topics/${encodeURIComponent(topic)}/visuals/revisions/${encodeURIComponent(revision.asset_revision_id)}/preview" alt="${escapeHtml(scene.title)} ${escapeHtml(slotKind)} preview">
+        <img class="visual-preview" src="/api/topics/${encodeURIComponent(topic)}/visuals/revisions/${encodeURIComponent(revision.asset_revision_id)}/preview" alt="${escapeHtml(t("visuals.slot.preview_alt", { scene: scene.title, slot: t(`visuals.slot.${slotKind}`) }))}">
         <div class="metrics compact-metrics">
-          ${metric("Type", revision.media_type)}
-          ${metric("Dimensions", `${revision.width}x${revision.height}`)}
-          ${metric("Ratio", revision.aspect_ratio)}
-          ${metric("Source", revision.source_type)}
+          ${metric(t("visuals.type"), revision.media_type)}
+          ${metric(t("visuals.dimensions"), `${revision.width} × ${revision.height}`)}
+          ${metric(t("visuals.ratio"), revision.aspect_ratio)}
+          ${metric(t("visuals.source"), revision.source_type)}
         </div>
-        <div class="timestamp">License: ${escapeHtml(license.license_name || "not documented")}${license.author ? ` / ${escapeHtml(license.author)}` : ""}</div>
+        <div class="timestamp">${escapeHtml(t("visuals.license"))}: ${escapeHtml(license.license_name || t("visuals.license_missing"))}${license.author ? ` / ${escapeHtml(license.author)}` : ""}</div>
         ${validation?.warnings?.length ? `<div class="warning-banner">${validation.warnings.map(escapeHtml).join("<br>")}</div>` : ""}
-        ${validation?.errors?.length ? `<div class="error-banner">${validation.errors.map(escapeHtml).join("<br>")}</div>` : ""}` : '<div class="visual-placeholder">No active asset</div>'}
+        ${validation?.errors?.length ? `<div class="error-banner">${validation.errors.map(escapeHtml).join("<br>")}</div>` : ""}` : `<div class="visual-placeholder">${escapeHtml(t("visuals.slot.empty"))}</div>`}
       <div class="visual-import-fields">
-        <label>Image or video<input id="visual-file-${escapeHtml(prefix)}" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm"></label>
-        <label>License<input id="visual-license-${escapeHtml(prefix)}" placeholder="Owned / CC BY / custom" value="${escapeHtml(license.license_name || "")}"></label>
-        <label>Author<input id="visual-author-${escapeHtml(prefix)}" value="${escapeHtml(license.author || "")}"></label>
-        <label>Source URL<input id="visual-url-${escapeHtml(prefix)}" value="${escapeHtml(license.source_url || "")}"></label>
-        <label class="full-span">Usage notes<input id="visual-notes-${escapeHtml(prefix)}" value="${escapeHtml(license.usage_notes || "")}"></label>
+        <label>${escapeHtml(t("visuals.file"))}<input id="visual-file-${escapeHtml(prefix)}" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm"></label>
+        <label>${escapeHtml(t("visuals.license"))}<input id="visual-license-${escapeHtml(prefix)}" placeholder="${escapeHtml(t("visuals.license_placeholder"))}" value="${escapeHtml(license.license_name || "")}"></label>
+        <label>${escapeHtml(t("visuals.author"))}<input id="visual-author-${escapeHtml(prefix)}" value="${escapeHtml(license.author || "")}"></label>
+        <label>${escapeHtml(t("visuals.source_url"))}<input id="visual-url-${escapeHtml(prefix)}" value="${escapeHtml(license.source_url || "")}"></label>
+        <label class="full-span">${escapeHtml(t("visuals.usage_notes"))}<input id="visual-notes-${escapeHtml(prefix)}" value="${escapeHtml(license.usage_notes || "")}"></label>
       </div>
       <div class="inline-actions">
-        <button type="button" data-action="import-scene-visual" data-scene-id="${escapeHtml(scene.scene_id)}" data-slot-kind="${escapeHtml(slotKind)}">Import / replace</button>
-        <button class="primary" type="button" data-action="approve-scene-visual" data-scene-id="${escapeHtml(scene.scene_id)}" data-slot-kind="${escapeHtml(slotKind)}" ${revision && validation?.valid && !slot.stale ? "" : "disabled"}>Approve</button>
-        <button class="danger" type="button" data-action="detach-scene-visual" data-scene-id="${escapeHtml(scene.scene_id)}" data-slot-kind="${escapeHtml(slotKind)}" data-approved="${approved ? "true" : "false"}" ${revision ? "" : "disabled"}>Remove from slot</button>
+        <button type="button" data-action="import-scene-visual" data-scene-id="${escapeHtml(scene.scene_id)}" data-slot-kind="${escapeHtml(slotKind)}">${escapeHtml(t("visuals.import_replace"))}</button>
+        <button class="primary" type="button" data-action="approve-scene-visual" data-scene-id="${escapeHtml(scene.scene_id)}" data-slot-kind="${escapeHtml(slotKind)}" ${revision && validation?.valid && !slot.stale ? "" : "disabled"}>${escapeHtml(t("common.approve"))}</button>
+        <button class="danger" type="button" data-action="detach-scene-visual" data-scene-id="${escapeHtml(scene.scene_id)}" data-slot-kind="${escapeHtml(slotKind)}" data-approved="${approved ? "true" : "false"}" ${revision ? "" : "disabled"}>${escapeHtml(t("visuals.remove_slot"))}</button>
       </div>
     </section>`;
 }
@@ -1745,28 +1755,28 @@ function thumbnailSection(topic, thumbnail, hypotheses) {
   };
   return `
     <div class="settings-section">
-      <div class="panel-heading"><h2>Thumbnail</h2>${badge(thumbnail.approval_state || "DRAFT")}</div>
+      <div class="panel-heading"><h2>${escapeHtml(t("visuals.thumbnail"))}</h2>${badge(translateStatus(thumbnail.approval_state || "DRAFT"), statusClass(thumbnail.approval_state || "DRAFT"))}</div>
       <div class="thumbnail-layout">
         <div>
-          ${revision ? `<img class="thumbnail-preview" src="/api/topics/${encodeURIComponent(topic)}/visuals/thumbnail/${encodeURIComponent(revision.thumbnail_revision_id)}/preview" alt="Thumbnail preview">` : '<div class="visual-placeholder thumbnail-placeholder">No thumbnail revision</div>'}
-          ${revision ? `<div class="metrics">${metric("Dimensions", `${revision.width}x${revision.height}`)}${metric("Ratio", revision.aspect_ratio)}${metric("Size", formatBytes(revision.size_bytes))}</div>` : ""}
+          ${revision ? `<img class="thumbnail-preview" src="/api/topics/${encodeURIComponent(topic)}/visuals/thumbnail/${encodeURIComponent(revision.thumbnail_revision_id)}/preview" alt="${escapeHtml(t("visuals.thumbnail.preview"))}">` : `<div class="visual-placeholder thumbnail-placeholder">${escapeHtml(t("visuals.thumbnail.empty"))}</div>`}
+          ${revision ? `<div class="metrics">${metric(t("visuals.dimensions"), `${revision.width} × ${revision.height}`)}${metric(t("visuals.ratio"), revision.aspect_ratio)}${metric(t("deliver.metric.size"), formatBytes(revision.size_bytes))}</div>` : ""}
           ${validation?.warnings?.length ? `<div class="warning-banner">${validation.warnings.map(escapeHtml).join("<br>")}</div>` : ""}
         </div>
         <div class="field-grid">
-          <label class="full-span">Thumbnail prompt<textarea id="thumbnail-prompt" rows="4">${escapeHtml(revision?.prompt || "")}</textarea></label>
-          <label>Safe left<input id="thumbnail-safe-left" type="number" min="0" max="1" step="0.01" value="${escapeHtml(safe.left)}"></label>
-          <label>Safe top<input id="thumbnail-safe-top" type="number" min="0" max="1" step="0.01" value="${escapeHtml(safe.top)}"></label>
-          <label>Safe right<input id="thumbnail-safe-right" type="number" min="0" max="1" step="0.01" value="${escapeHtml(safe.right)}"></label>
-          <label>Safe bottom<input id="thumbnail-safe-bottom" type="number" min="0" max="1" step="0.01" value="${escapeHtml(safe.bottom)}"></label>
-          <label>Thumbnail file<input id="thumbnail-file" type="file" accept="image/png,image/jpeg,image/webp"></label>
-          <label>License<input id="thumbnail-license" value="${escapeHtml(license.license_name || "")}"></label>
-          <label>Author<input id="thumbnail-author" value="${escapeHtml(license.author || "")}"></label>
-          <label>Source URL<input id="thumbnail-url" value="${escapeHtml(license.source_url || "")}"></label>
-          <label class="full-span">Usage notes<input id="thumbnail-notes" value="${escapeHtml(license.usage_notes || "")}"></label>
+          <label class="full-span">${escapeHtml(t("visuals.thumbnail.prompt"))}<textarea id="thumbnail-prompt" rows="4">${escapeHtml(revision?.prompt || "")}</textarea></label>
+          <label>${escapeHtml(t("visuals.safe.left"))}<input id="thumbnail-safe-left" type="number" min="0" max="1" step="0.01" value="${escapeHtml(safe.left)}"></label>
+          <label>${escapeHtml(t("visuals.safe.top"))}<input id="thumbnail-safe-top" type="number" min="0" max="1" step="0.01" value="${escapeHtml(safe.top)}"></label>
+          <label>${escapeHtml(t("visuals.safe.right"))}<input id="thumbnail-safe-right" type="number" min="0" max="1" step="0.01" value="${escapeHtml(safe.right)}"></label>
+          <label>${escapeHtml(t("visuals.safe.bottom"))}<input id="thumbnail-safe-bottom" type="number" min="0" max="1" step="0.01" value="${escapeHtml(safe.bottom)}"></label>
+          <label>${escapeHtml(t("visuals.thumbnail.file"))}<input id="thumbnail-file" type="file" accept="image/png,image/jpeg,image/webp"></label>
+          <label>${escapeHtml(t("visuals.license"))}<input id="thumbnail-license" value="${escapeHtml(license.license_name || "")}"></label>
+          <label>${escapeHtml(t("visuals.author"))}<input id="thumbnail-author" value="${escapeHtml(license.author || "")}"></label>
+          <label>${escapeHtml(t("visuals.source_url"))}<input id="thumbnail-url" value="${escapeHtml(license.source_url || "")}"></label>
+          <label class="full-span">${escapeHtml(t("visuals.usage_notes"))}<input id="thumbnail-notes" value="${escapeHtml(license.usage_notes || "")}"></label>
           <div class="inline-actions full-span">
-            <button type="button" data-action="generate-thumbnail">Generate local</button>
-            <button type="button" data-action="import-thumbnail">Import</button>
-            <button class="primary" type="button" data-action="approve-thumbnail" ${revision && validation?.valid ? "" : "disabled"}>Approve</button>
+            <button type="button" data-action="generate-thumbnail">${escapeHtml(t("visuals.thumbnail.generate"))}</button>
+            <button type="button" data-action="import-thumbnail">${escapeHtml(t("visuals.thumbnail.import"))}</button>
+            <button class="primary" type="button" data-action="approve-thumbnail" ${revision && validation?.valid ? "" : "disabled"}>${escapeHtml(t("common.approve"))}</button>
           </div>
         </div>
       </div>
@@ -1776,16 +1786,16 @@ function thumbnailSection(topic, thumbnail, hypotheses) {
 
 function thumbnailHypothesesReview(value) {
   if (!value.available) {
-    return `<div class="warning-banner">${escapeHtml(value.reason || "Approve a StoryPlan before title and thumbnail review.")}</div>`;
+    return `<div class="warning-banner">${escapeHtml(t("visuals.review.unavailable"))}</div>`;
   }
   const hypotheses = value.hypotheses || [];
   const saved = value.promise_review?.review || null;
   return `
     <div class="panel-heading" style="margin-top: 18px">
-      <h3>Title and thumbnail hypotheses</h3>${badge(value.automated_summary || "REVIEW_REQUIRED")}
+      <h3>${escapeHtml(t("visuals.review.title"))}</h3>${badge(translateStatus(value.automated_summary || "REVIEW_REQUIRED"), statusClass(value.automated_summary || "REVIEW_REQUIRED"))}
     </div>
     <div class="info-banner">
-      Lexical signals do not certify honesty or audience fit. Select one hypothesis only after a human promise-alignment review.
+      ${escapeHtml(t("visuals.review.help"))}
     </div>
     ${(value.warnings || []).length ? `<div class="warning-banner">${value.warnings.map(escapeHtml).join("<br>")}</div>` : ""}
     <div class="check-list">
@@ -1797,37 +1807,47 @@ function thumbnailHypothesesReview(value) {
                    ${saved?.selected_hypothesis_id === hypothesis.hypothesis_id || (!saved && index === 0) ? "checked" : ""}>
             <strong>${escapeHtml(hypothesis.title)}</strong>${badge(hypothesis.angle)}
           </div>
-          <span>Thumbnail text: ${escapeHtml(hypothesis.thumbnail_text)}</span>
+          <span>${escapeHtml(t("visuals.review.thumbnail_text"))}: ${escapeHtml(hypothesis.thumbnail_text)}</span>
           <span>${escapeHtml(hypothesis.thumbnail_concept)}</span>
           <span class="muted">${escapeHtml(hypothesis.promise_alignment_basis)}</span>
-          <span class="muted">Boundary: ${escapeHtml(hypothesis.evidence_boundary)}</span>
-          <span class="muted">Risk: ${escapeHtml(hypothesis.misleading_risk)}</span>
+          <span class="muted">${escapeHtml(t("visuals.review.boundary"))}: ${escapeHtml(hypothesis.evidence_boundary)}</span>
+          <span class="muted">${escapeHtml(t("visuals.review.risk"))}: ${escapeHtml(hypothesis.misleading_risk)}</span>
         </label>`).join("")}
     </div>
-    ${saved ? `<div class="info-banner">Latest decision: <strong>${escapeHtml(saved.decision)}</strong> for ${escapeHtml(saved.selected_hypothesis_id)} by ${escapeHtml(saved.operator_id)}.${value.promise_review?.stale ? " This review is stale." : ""}</div>` : ""}
+    ${saved ? `<div class="info-banner">${escapeHtml(t("visuals.review.latest"))}: <strong>${escapeHtml(t(`visuals.review.decision.${String(saved.decision).toLowerCase()}`))}</strong> / ${escapeHtml(saved.selected_hypothesis_id)} / ${escapeHtml(saved.operator_id)}.${value.promise_review?.stale ? ` ${escapeHtml(t("visuals.review.stale"))}` : ""}</div>` : ""}
     <div class="check-list">
       ${(value.review_checklist || []).map((checkId) => `
         <label class="check-item">
           <input type="checkbox" class="thumbnail-promise-check"
                  data-check-id="${escapeHtml(checkId)}">
-          <span>I reviewed ${escapeHtml(checkId.replaceAll("_", " "))}</span>
+          <span>${escapeHtml(t("visuals.review.checked", { item: localizePromiseCheck(checkId) }))}</span>
         </label>`).join("")}
     </div>
     <div class="field-grid" style="margin-top: 12px">
-      <label>Operator identifier
+      <label>${escapeHtml(t("visuals.review.operator"))}
         <input id="thumbnail-review-operator" autocomplete="username">
       </label>
-      <label>Decision
+      <label>${escapeHtml(t("visuals.review.decision"))}
         <select id="thumbnail-review-decision">
-          <option value="REVISIONS_REQUIRED">Revisions required</option>
-          <option value="APPROVED">Promise aligned</option>
+          <option value="REVISIONS_REQUIRED">${escapeHtml(t("visuals.review.decision.revisions_required"))}</option>
+          <option value="APPROVED">${escapeHtml(t("visuals.review.decision.approved"))}</option>
         </select>
       </label>
-      <label class="full-span">Review notes
-        <textarea id="thumbnail-review-notes" rows="3" placeholder="Record promise alignment, evidence boundary, and misleading risk."></textarea>
+      <label class="full-span">${escapeHtml(t("visuals.review.notes"))}
+        <textarea id="thumbnail-review-notes" rows="3" placeholder="${escapeHtml(t("visuals.review.notes_placeholder"))}"></textarea>
       </label>
-      <button type="button" data-action="save-thumbnail-promise-review">Record promise review</button>
+      <button type="button" data-action="save-thumbnail-promise-review">${escapeHtml(t("visuals.review.save"))}</button>
     </div>`;
+}
+
+function localizeVisualCheck(key) {
+  const translated = t(`visuals.check.${key}`);
+  return translated.startsWith("⟦") ? String(key || "—").replaceAll("_", " ") : translated;
+}
+
+function localizePromiseCheck(key) {
+  const translated = t(`visuals.review.check.${key}`);
+  return translated.startsWith("⟦") ? String(key || "—").replaceAll("_", " ") : translated;
 }
 
 export function renderRender(rendering, selectedLog = null, planPreview = null) {
@@ -2003,22 +2023,22 @@ function contentQualityDetails(summary) {
       ${metric(t("quality.metric.sources"), sourceAnchors.length)}
     </div>
     ${summary.stale ? `<div class="warning-banner">${escapeHtml(t("quality.stale_report"))}</div>` : ""}
-    ${(summary.blockers || []).length ? `<div class="error-banner"><strong>Blockers</strong><br>${summary.blockers.map(escapeHtml).join("<br>")}</div>` : ""}
-    ${(summary.warnings || []).length ? `<div class="warning-banner"><strong>Warnings</strong><br>${summary.warnings.map(escapeHtml).join("<br>")}</div>` : ""}
-    ${(summary.recommendations || []).length ? `<div class="info-banner"><strong>Recommendations</strong><br>${summary.recommendations.map(escapeHtml).join("<br>")}</div>` : ""}
+    ${(summary.blockers || []).length ? `<div class="error-banner"><strong>${escapeHtml(t("quality.blockers"))}</strong><br>${summary.blockers.map(escapeHtml).join("<br>")}</div>` : ""}
+    ${(summary.warnings || []).length ? `<div class="warning-banner"><strong>${escapeHtml(t("quality.warnings"))}</strong><br>${summary.warnings.map(escapeHtml).join("<br>")}</div>` : ""}
+    ${(summary.recommendations || []).length ? `<div class="info-banner"><strong>${escapeHtml(t("quality.recommendations"))}</strong><br>${summary.recommendations.map(escapeHtml).join("<br>")}</div>` : ""}
     ${rubricDimensions.length ? `
       <div class="panel-heading" style="margin-top: 18px">
-        <h3>Editorial rubric</h3>${badge(rubric.automated_summary || "REVIEW_REQUIRED")}
+        <h3>${escapeHtml(t("quality.rubric.title"))}</h3>${badge(translateStatus(rubric.automated_summary || "REVIEW_REQUIRED"), statusClass(rubric.automated_summary || "REVIEW_REQUIRED"))}
       </div>
       <div class="info-banner">
-        Automated indicators do not certify artistic quality. Human editorial review is required for every dimension.
+        ${escapeHtml(t("quality.rubric.help"))}
       </div>
       <div class="check-list">
         ${rubricDimensions.map((dimension) => `
           <div class="check-item">
             <div class="status-row">
-              <strong>${escapeHtml(dimension.dimension_id.replaceAll("_", " "))}</strong>
-              ${badge(dimension.status)}
+              <strong>${escapeHtml(localizeQualityDimension(dimension.dimension_id))}</strong>
+              ${badge(translateStatus(dimension.status), statusClass(dimension.status))}
             </div>
             <span>${escapeHtml(dimension.explanation)}</span>
             <span class="muted">${escapeHtml(dimension.remediation)}</span>
@@ -2028,41 +2048,41 @@ function contentQualityDetails(summary) {
       ${(rubric.limitations || []).length ? `<div class="warning-banner">${rubric.limitations.map(escapeHtml).join("<br>")}</div>` : ""}
       ${savedReview ? `
         <div class="info-banner">
-          Latest human decision: <strong>${escapeHtml(savedReview.decision)}</strong>
-          by ${escapeHtml(savedReview.operator_id)} on ${formatDate(savedReview.created_at)}.
-          ${editorialReview.stale ? "This review belongs to an older script revision." : ""}
+          ${escapeHtml(t("quality.review.latest"))}: <strong>${escapeHtml(t(`quality.review.decision.${String(savedReview.decision).toLowerCase()}`))}</strong>
+          / ${escapeHtml(savedReview.operator_id)} / ${formatLocalizedDate(savedReview.created_at)}.
+          ${editorialReview.stale ? escapeHtml(t("quality.review.stale")) : ""}
         </div>` : ""}
       ${!summary.stale ? `
         <div class="settings-section">
-          <h3>Human editorial checklist</h3>
-          <p class="muted">A decision records human judgment; it does not change automated evidence or blockers.</p>
+          <h3>${escapeHtml(t("quality.review.title"))}</h3>
+          <p class="muted">${escapeHtml(t("quality.review.help"))}</p>
           <div class="check-list">
             ${rubricDimensions.map((dimension) => `
               <label class="check-item">
                 <input type="checkbox" class="editorial-check"
                        data-dimension-id="${escapeHtml(dimension.dimension_id)}">
-                <span>I reviewed ${escapeHtml(dimension.dimension_id.replaceAll("_", " "))}</span>
+                <span>${escapeHtml(t("quality.review.checked", { item: localizeQualityDimension(dimension.dimension_id) }))}</span>
               </label>`).join("")}
           </div>
           <div class="field-grid" style="margin-top: 12px">
-            <label>Operator identifier
+            <label>${escapeHtml(t("quality.review.operator"))}
               <input id="editorial-review-operator" autocomplete="username">
             </label>
-            <label>Decision
+            <label>${escapeHtml(t("quality.review.decision"))}
               <select id="editorial-review-decision">
-                <option value="REVISIONS_REQUIRED">Revisions required</option>
-                <option value="APPROVED">Editorially approved</option>
+                <option value="REVISIONS_REQUIRED">${escapeHtml(t("quality.review.decision.revisions_required"))}</option>
+                <option value="APPROVED">${escapeHtml(t("quality.review.decision.approved"))}</option>
               </select>
             </label>
-            <label class="full-span">Review notes
+            <label class="full-span">${escapeHtml(t("quality.review.notes"))}
               <textarea id="editorial-review-notes" rows="3"
-                        placeholder="Record the editorial reasoning and remaining limitations."></textarea>
+                        placeholder="${escapeHtml(t("quality.review.notes_placeholder"))}"></textarea>
             </label>
           </div>
-          <button type="button" data-action="save-editorial-review">Record editorial review</button>
+          <button type="button" data-action="save-editorial-review">${escapeHtml(t("quality.review.save"))}</button>
         </div>` : ""}` : ""}
     ${(summary.unresolved_claims || []).length ? `
-      <div class="panel-heading" style="margin-top: 18px"><h3>Unresolved claims</h3></div>
+      <div class="panel-heading" style="margin-top: 18px"><h3>${escapeHtml(t("quality.claims.unresolved"))}</h3></div>
       <div class="check-list">
         ${summary.unresolved_claims.map((claim) => `
           <div class="check-item">
@@ -2072,18 +2092,23 @@ function contentQualityDetails(summary) {
           </div>`).join("")}
       </div>` : ""}
     ${evidence.length ? `
-      <div class="panel-heading" style="margin-top: 18px"><h3>Claim evidence</h3></div>
+      <div class="panel-heading" style="margin-top: 18px"><h3>${escapeHtml(t("quality.claims.evidence"))}</h3></div>
       <div class="evidence-list">
         ${evidence.map((result) => `
           <article class="evidence-item">
             <div class="status-row"><strong>${escapeHtml(result.claim)}</strong>${badge(result.support_type)}</div>
-            <div class="timestamp">Confidence ${escapeHtml(Math.round((result.confidence || 0) * 100))}% / contradiction ${escapeHtml(result.contradiction_state)}</div>
+            <div class="timestamp">${escapeHtml(t("quality.claims.confidence"))} ${escapeHtml(Math.round((result.confidence || 0) * 100))}% / ${escapeHtml(t("quality.claims.contradiction"))} ${escapeHtml(result.contradiction_state)}</div>
             ${(result.evidence || []).map((item) => `
               <p><span class="mono">${escapeHtml(item.source_id)}</span> ${escapeHtml(item.source_excerpt || item.snippet)} (${escapeHtml(item.trust)})</p>
-            `).join("") || '<p class="muted">No local evidence excerpt.</p>'}
+            `).join("") || `<p class="muted">${escapeHtml(t("quality.claims.no_excerpt"))}</p>`}
           </article>`).join("")}
       </div>` : ""}
-    <div class="timestamp">Revision ${escapeHtml(summary.revision_id || "-")} / ${formatDate(summary.created_at)}</div>`;
+    <div class="timestamp">${escapeHtml(t("metric.revision"))} ${escapeHtml(summary.revision_id || "-")} / ${formatLocalizedDate(summary.created_at)}</div>`;
+}
+
+function localizeQualityDimension(key) {
+  const translated = t(`quality.dimension.${key}`);
+  return translated.startsWith("⟦") ? String(key || "—").replaceAll("_", " ") : translated;
 }
 
 export function renderDoctor(diagnostics, recovery, logs = null) {
@@ -2421,41 +2446,41 @@ function providerLabel(provider) {
 export function renderBackups(backups, projects, selected = null) {
   return `
     <section class="view wide">
-      ${viewHeader("Backups", "Checksum-verified local project archives", `
-        <button type="button" data-action="create-all-backup">Backup all</button>
+      ${viewHeader(t("backups.title"), t("backups.subtitle"), `
+        <button type="button" data-action="create-all-backup">${escapeHtml(t("backups.all"))}</button>
       `)}
       <div class="settings-section field-grid three">
-        <label>Project
+        <label>${escapeHtml(t("backups.project"))}
           <select id="backup-topic-id">
             ${projects.filter((project) => !project.error).map((project) => `<option value="${escapeHtml(project.topic_id)}">${escapeHtml(project.title)} / ${escapeHtml(project.topic_id)}</option>`).join("")}
           </select>
         </label>
-        <label><input id="backup-include-exports" type="checkbox"> Include exports</label>
-        <div><button class="primary" type="button" data-action="create-project-backup" ${projects.length ? "" : "disabled"}>Backup project</button></div>
+        <label><input id="backup-include-exports" type="checkbox"> ${escapeHtml(t("backups.include_exports"))}</label>
+        <div><button class="primary" type="button" data-action="create-project-backup" ${projects.length ? "" : "disabled"}>${escapeHtml(t("backups.project_action"))}</button></div>
       </div>
       <div class="backup-list">
         ${backups.length ? backups.map((backup) => `
           <article class="backup-item">
-            <div class="status-row"><strong>${escapeHtml(backup.backup_id)}</strong>${badge(backup.valid === false ? "CORRUPT" : "VERIFIED")}</div>
+            <div class="status-row"><strong>${escapeHtml(backup.backup_id)}</strong>${badge(t(backup.valid === false ? "backups.corrupt" : "backups.verified"), backup.valid === false ? "failed" : "ready")}</div>
             <p>${backup.valid === false
               ? escapeHtml(backup.error)
-              : `${escapeHtml(backup.backup_type)} / ${backup.project_count || backup.projects?.length || 0} project(s) / ${escapeHtml(backup.file_count)} files`}</p>
-            ${backup.valid === false ? "" : `<button type="button" data-action="inspect-backup" data-backup-id="${escapeHtml(backup.backup_id)}">Inspect</button>`}
-          </article>`).join("") : '<div class="panel empty-state">No backups yet.</div>'}
+              : `${escapeHtml(t("backups.summary", { type: backup.backup_type, projects: backup.project_count || backup.projects?.length || 0, files: backup.file_count }))}`}</p>
+            ${backup.valid === false ? "" : `<button type="button" data-action="inspect-backup" data-backup-id="${escapeHtml(backup.backup_id)}">${escapeHtml(t("backups.inspect"))}</button>`}
+          </article>`).join("") : `<div class="panel empty-state">${escapeHtml(t("backups.empty"))}</div>`}
       </div>
       ${selected ? `
         <div class="settings-section">
-          <h2>Verified backup</h2>
-          <p><strong>${escapeHtml(selected.backup_id)}</strong> / ${selected.file_count} files / checksums verified</p>
-          <label>Source project
+          <h2>${escapeHtml(t("backups.selected.title"))}</h2>
+          <p><strong>${escapeHtml(selected.backup_id)}</strong> / ${escapeHtml(t("backups.selected.summary", { count: selected.file_count }))}</p>
+          <label>${escapeHtml(t("backups.source_project"))}
             <select id="restore-source-topic">
               ${selected.projects.map((project) => `<option value="${escapeHtml(project.topic_id)}">${escapeHtml(project.topic_id)}</option>`).join("")}
             </select>
           </label>
-          <label>Restore as topic ID
-            <input id="restore-target-topic" placeholder="Use a new ID when a project already exists">
+          <label>${escapeHtml(t("backups.restore_as"))}
+            <input id="restore-target-topic" placeholder="${escapeHtml(t("backups.restore_placeholder"))}">
           </label>
-          <button class="primary" type="button" data-action="restore-backup" data-backup-id="${escapeHtml(selected.backup_id)}">Restore verified backup</button>
+          <button class="primary" type="button" data-action="restore-backup" data-backup-id="${escapeHtml(selected.backup_id)}">${escapeHtml(t("backups.restore"))}</button>
         </div>` : ""}
     </section>`;
 }
