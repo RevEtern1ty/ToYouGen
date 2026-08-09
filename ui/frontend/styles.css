@@ -1019,6 +1019,32 @@ dialog {
   margin: 3px 0 0;
 }
 
+.prompt-instruction-summary {
+  display: grid;
+  gap: 12px;
+  padding: clamp(20px, 3vw, 30px);
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line));
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 100% 0, color-mix(in srgb, var(--accent) 13%, transparent), transparent 46%),
+    var(--panel-soft);
+}
+
+.prompt-instruction-summary > p:first-child {
+  max-width: 58ch;
+  margin: 0;
+  color: var(--text);
+  font-size: clamp(18px, 2vw, 24px);
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.prompt-instruction-summary > p:last-child {
+  max-width: 68ch;
+  margin: 0;
+  line-height: 1.55;
+}
+
 .story-instructions {
   min-height: 300px;
   line-height: 1.6;

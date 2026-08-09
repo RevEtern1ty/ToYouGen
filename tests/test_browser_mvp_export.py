@@ -914,6 +914,7 @@ def test_complete_browser_backend_first_video_workflow(
     assert settings["language"] == "Russian"
     assert settings["style"] == "Umbra Scientia"
     assert settings["target_duration_sec"] == 480
+    assert settings["quality"]["target_audience"] == "curious adults"
 
     status, workspace = _http_json(
         base_url,
@@ -1607,6 +1608,7 @@ def _create_project(base_url: str) -> tuple[int, dict]:
             "topic_id": TOPIC_ID,
             "title": "Browser Demo",
             "niche": "education",
+            "target_audience": "curious adults",
             "language": "Russian",
             "style": "Umbra Scientia",
             "target_duration_sec": 480,

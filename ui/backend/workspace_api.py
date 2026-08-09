@@ -1242,6 +1242,7 @@ class WorkspaceApi:
                     "title",
                     "context",
                     "niche",
+                    "target_audience",
                     "language",
                     "style",
                     "target_duration_sec",
@@ -1249,6 +1250,7 @@ class WorkspaceApi:
                 "project create request",
             )
             defaults = self.operator_settings.get_settings()["settings"]
+            target_audience = _optional_string(data, "target_audience")
             project = self.projects.create_project(
                 topic_id=_optional_string(data, "topic_id"),
                 title=_required_string(data, "title"),
@@ -1304,6 +1306,11 @@ class WorkspaceApi:
                 retry_count=defaults["retry_count"],
                 remote_consent=bool(
                     defaults.get("text_remote_consent_host")
+                ),
+                quality=(
+                    {"target_audience": target_audience}
+                    if target_audience is not None
+                    else None
                 ),
             )
             return project, 201

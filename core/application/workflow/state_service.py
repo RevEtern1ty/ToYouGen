@@ -286,6 +286,8 @@ def derive_workflow_snapshot(
         deliver_state = WorkflowState.READY
     elif render_state is not WorkflowState.READY:
         deliver_state = WorkflowState.BLOCKED
+    elif validated_video:
+        deliver_state = WorkflowState.IN_PROGRESS
     else:
         deliver_state = WorkflowState.NOT_STARTED
     deliver = WorkflowStage(
@@ -306,6 +308,7 @@ def derive_workflow_snapshot(
         ),
         evidence={
             "export_count": len(export_items),
+            "validated_video": validated_video,
             "readiness_status": readiness_status,
             "quality_gate_state": export_readiness.get("quality_gate_state"),
         },

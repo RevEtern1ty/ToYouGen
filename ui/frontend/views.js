@@ -463,9 +463,11 @@ export function renderPrompts(prompt, preview = null, mode = "simple", projectSp
   return `
     <section class="view wide">
       ${viewHeader(t("prompt.title"), t("prompt.subtitle"), `
-        ${advanced ? `<button class="secondary" type="button" data-action="reset-prompt">${escapeHtml(t("prompt.reset"))}</button>` : ""}
-        <button class="secondary" type="button" data-action="preview-prompt">${escapeHtml(t("prompt.preview.action"))}</button>
-        <button class="primary" type="button" data-action="save-prompt">${escapeHtml(t("prompt.save"))}</button>
+        ${advanced ? `
+          <button class="secondary" type="button" data-action="reset-prompt">${escapeHtml(t("prompt.reset"))}</button>
+          <button class="secondary" type="button" data-action="preview-prompt">${escapeHtml(t("prompt.preview.action"))}</button>
+          <button class="primary" type="button" data-action="save-prompt">${escapeHtml(t("prompt.save"))}</button>
+        ` : `<button class="primary" type="button" data-action="navigate" data-view="settings">${escapeHtml(t("prompt.profile.edit"))}</button>`}
       `)}
       <div class="prompt-mode-row">
         <div class="segmented" aria-label="${escapeHtml(t("prompt.mode.label"))}">
@@ -483,12 +485,11 @@ export function renderPrompts(prompt, preview = null, mode = "simple", projectSp
       </div>
       ${advanced
         ? renderAdvancedPromptEditor(prompt, preview, variables)
-        : renderSimplePromptEditor(prompt, preview, variables, projectSpec)}
+        : renderSimplePromptEditor(prompt, preview, projectSpec)}
     </section>`;
 }
 
-function renderSimplePromptEditor(prompt, preview, variables, projectSpec) {
-  const active = prompt.active;
+function renderSimplePromptEditor(prompt, preview, projectSpec) {
   const script = projectSpec?.config?.script || {};
   const quality = script.quality || {};
   const generation = script.generation || {};
@@ -506,31 +507,39 @@ function renderSimplePromptEditor(prompt, preview, variables, projectSpec) {
           ${badge(prompt.validation.valid ? t("status.ready") : t("status.failed"), prompt.validation.valid ? "ready" : "failed")}
         </div>
         <p class="muted">${escapeHtml(t("prompt.story_instructions.help"))}</p>
-        <label>${escapeHtml(t("prompt.description"))}
-          <input id="prompt-description" data-dirty="true" value="${escapeHtml(active.description)}">
-        </label>
-        <label>${escapeHtml(t("prompt.story_instructions"))}
-          <textarea id="prompt-user" class="story-instructions" data-dirty="true">${escapeHtml(active.user_template)}</textarea>
-        </label>
-        <div hidden>
-          <input id="prompt-name" value="${escapeHtml(active.name)}">
-          <textarea id="prompt-system">${escapeHtml(active.system_template)}</textarea>
-          <textarea id="prompt-schema">${escapeHtml(JSON.stringify(active.variable_schema || {}, null, 2))}</textarea>
-          ${variables.map(([name, definition]) => `<input class="prompt-variable" data-variable="${escapeHtml(name)}" value="${escapeHtml(promptVariableDefault(definition))}">`).join("")}
+        <div class="prompt-instruction-summary">
+          <p>${escapeHtml(t(`prompt.simple.${prompt.stage}.summary`))}</p>
+          <p class="muted">${escapeHtml(t("prompt.simple.template_hidden"))}</p>
         </div>
       </section>
       <aside class="prompt-profile-card panel">
         <div class="panel-heading"><h2>${escapeHtml(t("prompt.profile.title"))}</h2><button type="button" data-action="navigate" data-view="settings">${escapeHtml(t("prompt.profile.edit"))}</button></div>
         <dl class="prompt-profile-grid">
-          <div><dt>${escapeHtml(t("prompt.tone"))}</dt><dd>${escapeHtml(script.tone || t("prompt.value.default"))}</dd></div>
+          <div><dt>${escapeHtml(t("prompt.tone"))}</dt><dd>${escapeHtml(translatePromptProfileValue("tone", script.tone))}</dd></div>
           <div><dt>${escapeHtml(t("prompt.audience"))}</dt><dd>${escapeHtml(quality.target_audience || t("prompt.value.default"))}</dd></div>
-          <div><dt>${escapeHtml(t("prompt.style"))}</dt><dd>${escapeHtml(script.style || t("prompt.value.default"))}</dd></div>
+          <div><dt>${escapeHtml(t("prompt.style"))}</dt><dd>${escapeHtml(translatePromptProfileValue("style", script.style))}</dd></div>
           <div><dt>${escapeHtml(t("prompt.facts"))}</dt><dd>${escapeHtml(t("prompt.facts.value", { count: quality.min_factual_claims_per_100_words ?? 0 }))}</dd></div>
           <div><dt>${escapeHtml(t("prompt.creativity"))}</dt><dd>${escapeHtml(creativityLabel)}</dd></div>
         </dl>
       </aside>
       ${renderPromptPreview(preview)}
     </div>`;
+}
+
+function translatePromptProfileValue(kind, value) {
+  if (!value) return t("prompt.value.default");
+  const knownValues = {
+    "tone:serious, narrative": "tone.serious_narrative",
+    "style:documentary": "style.documentary",
+    "style:cinematic_documentary": "style.cinematic_documentary",
+    "style:educational": "style.educational",
+    "style:historical": "style.historical",
+    "style:science": "style.science",
+    "style:mystery": "style.mystery",
+    "style:true_crime": "style.true_crime",
+  };
+  const key = knownValues[`${kind}:${value}`];
+  return key ? t(key) : value;
 }
 
 function renderAdvancedPromptEditor(prompt, preview, variables) {

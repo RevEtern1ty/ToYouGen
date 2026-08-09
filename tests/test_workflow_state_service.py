@@ -132,6 +132,22 @@ def test_stale_artifact_overrides_prior_ready_approval() -> None:
     assert write["evidence"]["stale_artifact_count"] == 1
 
 
+def test_validated_video_marks_delivery_in_progress_before_export() -> None:
+    stages = _derive(
+        _workspace(),
+        render={
+            "jobs": [],
+            "current_video_revision": {"video_revision_id": "video_1"},
+            "validation": {"valid": True},
+            "readiness": {"tools_ready": True, "blockers": []},
+        },
+    )
+
+    assert stages["render"]["state"] == "READY"
+    assert stages["deliver"]["state"] == "IN_PROGRESS"
+    assert stages["deliver"]["evidence"]["validated_video"] is True
+
+
 def test_complete_persisted_evidence_makes_all_stages_ready() -> None:
     workspace = _workspace()
     outline = _summary("outline", available=True, approved=True)

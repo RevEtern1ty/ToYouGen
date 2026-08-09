@@ -390,6 +390,7 @@ function renderChrome() {
 
 async function renderCurrentView() {
   renderChrome();
+  elements.main.scrollTop = 0;
   if (state.view === "projects") {
     renderProjectPage();
     return;
@@ -867,6 +868,7 @@ function changeSettingsTab(tab) {
     state.settingsTab,
     cache.diagnostics,
   );
+  elements.main.scrollTop = 0;
 }
 
 async function openKnownFolder(folder) {
@@ -919,7 +921,7 @@ async function createProject() {
     method: "POST",
     body: {
       title: form.get("title"),
-      niche: form.get("audience") || null,
+      target_audience: form.get("audience") || null,
       language: form.get("language"),
       style: form.get("style"),
       target_duration_sec: integerValue(
@@ -1128,6 +1130,7 @@ async function saveProjectSettings() {
       tts: projectTtsPayload(),
     },
   });
+  await refreshWorkspace(false);
   setDirty(false);
   clearRecoveryBuffer();
   setSaveStatus(t("common.saved"), "saved");

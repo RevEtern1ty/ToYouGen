@@ -161,3 +161,40 @@ def test_central_field_help_registry_covers_required_settings() -> None:
     assert 'restartRequired' in source
     assert 'privacyImpact' in source
     assert '"/frontend/field-help.js"' in routes
+
+
+def test_simple_prompt_mode_hides_raw_provider_templates() -> None:
+    source = (FRONTEND / "views.js").read_text(encoding="utf-8")
+    simple = source.split("function renderSimplePromptEditor", 1)[1].split(
+        "function renderAdvancedPromptEditor", 1
+    )[0]
+
+    assert "active.user_template" not in simple
+    assert "active.system_template" not in simple
+    assert "prompt.simple.template_hidden" in simple
+    assert "prompt.simple.${prompt.stage}.summary" in simple
+
+
+def test_project_settings_refresh_effective_spec_after_save() -> None:
+    source = (FRONTEND / "app.js").read_text(encoding="utf-8")
+    save_settings = source.split("async function saveProjectSettings", 1)[1].split(
+        "async function refreshAudio", 1
+    )[0]
+
+    assert "await refreshWorkspace(false);" in save_settings
+    assert save_settings.index("await refreshWorkspace(false);") < save_settings.index(
+        "renderSettings(cache.settings)"
+    )
+
+
+def test_primary_navigation_resets_main_scroll_position() -> None:
+    source = (FRONTEND / "app.js").read_text(encoding="utf-8")
+    render_current = source.split("async function renderCurrentView", 1)[1].split(
+        "async function handleAction", 1
+    )[0]
+    settings_tabs = source.split("function changeSettingsTab", 1)[1].split(
+        "async function openKnownFolder", 1
+    )[0]
+
+    assert "elements.main.scrollTop = 0;" in render_current
+    assert "elements.main.scrollTop = 0;" in settings_tabs
