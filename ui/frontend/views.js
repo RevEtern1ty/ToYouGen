@@ -972,52 +972,98 @@ export function renderHistory(workspace, history) {
   const targets = workspace.artifact_summaries;
   const activeKey = history?.targetKey || artifactKey(targets[0]);
   const revisions = history?.revisions || [];
+  const selectedRevision = history?.right || revisions.at(-1)?.revision_id;
+  const preview = history?.cleanupPreview;
   return `
-    <section class="view wide">
-      ${viewHeader("History", "Immutable artifact revisions", `
-        <button type="button" data-action="load-history">Refresh</button>
+    <section class="view wide history-view">
+      ${viewHeader(t("history.title"), t("history.subtitle"), `
+        <button type="button" data-action="preview-history-cleanup">${escapeHtml(t("history.cleanup.action"))}</button>
+        <button type="button" data-action="load-history">${escapeHtml(t("prompt.history.refresh"))}</button>
       `)}
+      <div class="info-banner">${escapeHtml(t("history.safety.intro"))}</div>
+      ${preview ? renderHistoryCleanupPreview(preview) : ""}
       <div class="field-grid three">
-        <label>Artifact
+        <label>${escapeHtml(t("history.artifact"))}
           <select id="history-target">
-            ${targets.map((summary) => `
+            ${targets.map((summary, index) => `
               <option value="${escapeHtml(artifactKey(summary))}" ${artifactKey(summary) === activeKey ? "selected" : ""}>
-                ${escapeHtml(summary.artifact_kind)} / ${escapeHtml(summary.artifact_id)}
+                ${escapeHtml(artifactFriendlyName(summary, targets, index))}
               </option>`).join("")}
           </select>
         </label>
-        <label>Left revision
+        <label>${escapeHtml(t("history.left_revision"))}
           <select id="history-left">
             ${revisionOptions(revisions, history?.left)}
           </select>
         </label>
-        <label>Right revision
+        <label>${escapeHtml(t("history.right_revision"))}
           <select id="history-right">
-            ${revisionOptions(revisions, history?.right || revisions.at(-1)?.revision_id)}
+            ${revisionOptions(revisions, selectedRevision)}
           </select>
         </label>
       </div>
       <div class="toolbar" style="margin: 14px 0">
-        <button type="button" data-action="compare-history">Compare</button>
-        <button type="button" data-action="restore-history">Restore selected</button>
-        <button type="button" data-action="show-history-revision">View content</button>
+        <button type="button" data-action="compare-history">${escapeHtml(t("history.compare"))}</button>
+        <button type="button" data-action="restore-history">${escapeHtml(t("history.restore"))}</button>
+        <button type="button" data-action="show-history-revision">${escapeHtml(t("history.view_content"))}</button>
       </div>
       <div class="split-layout">
         <div class="panel">
           <div class="revision-list">
-            ${revisions.length ? revisions.slice().reverse().map((revision) => `
-              <button class="revision-item" type="button" data-action="select-history-revision"
-                      data-revision-id="${escapeHtml(revision.revision_id)}">
-                <strong>${escapeHtml(revision.source)} / ${escapeHtml(revision.status)}</strong>
-                <span class="mono">${escapeHtml(revision.revision_id)}</span>
-                <span class="timestamp">${formatDate(revision.created_at)}</span>
-              </button>`).join("") : '<div class="empty-state">No revisions</div>'}
+            ${revisions.length ? revisions.slice().reverse().map((revision) => renderHistoryRevision(revision, revisions, selectedRevision)).join("") : `<div class="empty-state">${escapeHtml(t("history.empty"))}</div>`}
           </div>
         </div>
-        <div>
-          ${history?.diff ? `<pre class="diff-view">${escapeHtml(history.diff)}</pre>` : ""}
-          ${history?.content !== undefined ? `<pre>${escapeHtml(typeof history.content === "string" ? history.content : JSON.stringify(history.content, null, 2))}</pre>` : ""}
+        <div class="history-content-panel">
+          ${history?.diff ? `<div class="panel-heading"><h2>${escapeHtml(t("history.diff"))}</h2></div><pre class="diff-view">${escapeHtml(history.diff)}</pre>` : ""}
+          ${history?.content !== undefined ? `<div class="panel-heading"><h2>${escapeHtml(t("history.content"))}</h2></div><pre>${escapeHtml(typeof history.content === "string" ? history.content : JSON.stringify(history.content, null, 2))}</pre>` : ""}
+          ${!history?.diff && history?.content === undefined ? `<div class="empty-state">${escapeHtml(t("history.select_help"))}</div>` : ""}
         </div>
+      </div>
+    </section>`;
+}
+
+function renderHistoryRevision(revision, revisions, selectedRevision) {
+  const number = revisions.findIndex((item) => item.revision_id === revision.revision_id) + 1;
+  const safety = revision.deletion_safety || { state: "UNKNOWN", dependencies: [] };
+  const selected = revision.revision_id === selectedRevision;
+  return `
+    <article class="revision-item history-revision ${selected ? "selected" : ""} ${safety.hidden ? "is-hidden" : ""}">
+      <button class="revision-select" type="button" data-action="select-history-revision" data-revision-id="${escapeHtml(revision.revision_id)}">
+        <span><strong>${escapeHtml(t("prompt.history.revision", { number }))}</strong><span class="timestamp">${escapeHtml(formatLocalizedDate(revision.created_at))}</span></span>
+        ${badge(t(`history.state.${safety.state}`), historySafetyClass(safety.state))}
+      </button>
+      <p>${escapeHtml(t(`history.state.${safety.state}.help`))}</p>
+      ${(safety.dependencies || []).length ? `
+        <div class="dependency-list"><strong>${escapeHtml(t("history.used_by"))}</strong><ul>${safety.dependencies.slice(0, 4).map((dependency) => `<li>${escapeHtml(t(`history.dependency.${dependency.kind}`))}</li>`).join("")}</ul></div>` : ""}
+      <div class="inline-actions">
+        ${safety.state === "SAFE_TO_DELETE" ? `<button class="danger" type="button" data-action="delete-history-revision" data-revision-id="${escapeHtml(revision.revision_id)}">${escapeHtml(t("history.delete.action"))}</button>` : `<button type="button" data-action="set-history-visibility" data-revision-id="${escapeHtml(revision.revision_id)}" data-hidden="${safety.hidden ? "false" : "true"}">${escapeHtml(t(safety.hidden ? "history.show" : "history.hide"))}</button>`}
+        <span class="timestamp">${escapeHtml(formatBytes(Number(safety.estimated_bytes) || 0))}</span>
+      </div>
+      <details class="technical-details"><summary>${escapeHtml(t("overview.technical_details"))}</summary>
+        <dl class="detail-list">
+          <div><dt>${escapeHtml(t("prompt.history.raw_id"))}</dt><dd class="mono">${escapeHtml(revision.revision_id)}</dd></div>
+          <div><dt>${escapeHtml(t("history.source"))}</dt><dd>${escapeHtml(localizeRevisionSource(revision.source))}</dd></div>
+          <div><dt>${escapeHtml(t("common.status"))}</dt><dd>${escapeHtml(translateStatus(revision.status))}</dd></div>
+          ${(safety.dependencies || []).map((dependency) => `<div><dt>${escapeHtml(t(`history.dependency.${dependency.kind}`))}</dt><dd>${escapeHtml(dependency.path || dependency.label)}</dd></div>`).join("")}
+        </dl>
+      </details>
+    </article>`;
+}
+
+function renderHistoryCleanupPreview(preview) {
+  return `
+    <section class="panel cleanup-preview" aria-labelledby="history-cleanup-title">
+      <div class="panel-heading"><div><span class="eyebrow">${escapeHtml(t("history.cleanup.preview"))}</span><h2 id="history-cleanup-title">${escapeHtml(t("history.cleanup.title"))}</h2></div></div>
+      <div class="metrics">
+        ${metric(t("history.cleanup.found"), preview.found_count)}
+        ${metric(t("history.cleanup.protected"), preview.protected_count)}
+        ${metric(t("history.cleanup.unused"), preview.unused_count)}
+        ${metric(t("history.cleanup.reclaimed"), formatBytes(preview.estimated_reclaimed_bytes))}
+      </div>
+      <p>${escapeHtml(t(preview.unused_count ? "history.cleanup.confirm" : "history.cleanup.none"))}</p>
+      <div class="toolbar">
+        <button type="button" data-action="cancel-history-cleanup">${escapeHtml(t("common.cancel"))}</button>
+        <button class="danger" type="button" data-action="execute-history-cleanup" ${preview.unused_count ? "" : "disabled"}>${escapeHtml(t("history.cleanup.delete", { count: preview.unused_count }))}</button>
       </div>
     </section>`;
 }
@@ -2373,11 +2419,31 @@ function localizeRevisionSource(source) {
 
 function revisionOptions(revisions, selected) {
   return revisions
-    .map((revision) => `
+    .map((revision, index) => `
       <option value="${escapeHtml(revision.revision_id)}" ${revision.revision_id === selected ? "selected" : ""}>
-        ${escapeHtml(revision.source)} / ${formatDate(revision.created_at)}
+        ${escapeHtml(t("prompt.history.revision", { number: index + 1 }))} / ${escapeHtml(formatLocalizedDate(revision.created_at))}
       </option>`)
     .join("");
+}
+
+function artifactFriendlyName(summary, targets, index) {
+  const kind = String(summary?.artifact_kind || "artifact");
+  const sameKind = targets.filter((item) => item.artifact_kind === kind);
+  const kindIndex = sameKind.findIndex((item) => artifactKey(item) === artifactKey(summary));
+  const label = t(`history.artifact.${kind}`);
+  if (["scene", "scene_script"].includes(kind)) {
+    return `${label} ${kindIndex + 1}`;
+  }
+  return label || `${t("history.artifact")} ${index + 1}`;
+}
+
+function historySafetyClass(state) {
+  return {
+    SAFE_TO_DELETE: "ready",
+    IN_USE: "warning",
+    PROTECTED: "blocked",
+    UNKNOWN: "warning",
+  }[state] || "warning";
 }
 
 function artifactKey(summary) {

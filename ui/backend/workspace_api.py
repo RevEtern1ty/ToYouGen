@@ -10,6 +10,7 @@ from typing import Any, Callable, Mapping
 from urllib.parse import parse_qs, unquote, urlparse
 
 from core.application.assets import ManualAssetService, StagedUpload, stage_upload
+from core.application.artifacts import ArtifactHistoryService
 from core.application.audio import AudioWorkflowService
 from core.application.export import FirstVideoExportService
 from core.domain.export_readiness import ExportReadinessError
@@ -547,6 +548,16 @@ ROUTES = (
     ),
     _route(
         "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/history/cleanup/preview",
+        "history_cleanup_preview",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/history/cleanup",
+        "history_cleanup",
+    ),
+    _route(
+        "GET",
         r"/api/topics/(?P<topic_id>[^/]+)/artifacts/"
         r"(?P<kind>[^/]+)/(?P<artifact_id>[^/]+)/revisions",
         "artifact_revisions",
@@ -557,6 +568,20 @@ ROUTES = (
         r"(?P<kind>[^/]+)/(?P<artifact_id>[^/]+)/revisions/"
         r"(?P<revision_id>[^/]+)",
         "artifact_revision",
+    ),
+    _route(
+        "DELETE",
+        r"/api/topics/(?P<topic_id>[^/]+)/artifacts/"
+        r"(?P<kind>[^/]+)/(?P<artifact_id>[^/]+)/revisions/"
+        r"(?P<revision_id>[^/]+)",
+        "artifact_revision_delete",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/artifacts/"
+        r"(?P<kind>[^/]+)/(?P<artifact_id>[^/]+)/revisions/"
+        r"(?P<revision_id>[^/]+)/visibility",
+        "artifact_revision_visibility",
     ),
     _route(
         "POST",
@@ -722,6 +747,15 @@ class WorkspaceApi:
         self.workspace = workspace_service or TopicWorkspaceService(
             data_dir=configured_data_dir,
             output_dir=configured_output_dir,
+        )
+        self.history_cleanup = ArtifactHistoryService(
+            self.workspace.editor.revision_store,
+            self.workspace.editor.draft_store,
+            self.workspace.editor.draft_service,
+            reference_roots=(
+                configured_exports_dir,
+                self.workspace.output_dir / ".jobs",
+            ),
         )
         self.outlines = self.workspace.outline_editor
         self.scenes = self.workspace.scene_editor
@@ -2071,18 +2105,47 @@ class WorkspaceApi:
                 ),
                 201,
             )
+        if action == "history_cleanup_preview":
+            return self.history_cleanup.cleanup_preview(topic_id), 200
+        if action == "history_cleanup":
+            data = body_loader()
+            _reject_unknown_fields(
+                data,
+                {"expected_fingerprint", "confirmation"},
+                "history cleanup request",
+            )
+            return self.history_cleanup.clean_unused_history(
+                topic_id,
+                expected_fingerprint=_required_string(
+                    data,
+                    "expected_fingerprint",
+                ),
+                confirmation=_required_string(data, "confirmation"),
+            ), 200
         if action in {
             "artifact_revisions",
             "artifact_revision",
             "artifact_restore",
+            "artifact_revision_delete",
+            "artifact_revision_visibility",
         }:
             artifact_ref = artifact_ref_from_api(
                 params["kind"],
                 params["artifact_id"],
             )
             if action == "artifact_revisions":
+                safety = {
+                    item.revision_id: item.to_dict()
+                    for item in self.history_cleanup.analyze_revisions(
+                        topic_id,
+                        artifact_ref,
+                    )
+                }
                 revisions = [
-                    revision.to_dict()
+                    {
+                        **revision.to_dict(),
+                        "deletion_safety": safety.get(revision.revision_id),
+                    }
                     for revision in self.workspace.editor.list_revisions(
                         topic_id,
                         artifact_ref,
@@ -2107,6 +2170,32 @@ class WorkspaceApi:
                     )
                 )
                 return revision.to_dict(), 200
+            if action == "artifact_revision_delete":
+                data = body_loader()
+                _reject_unknown_fields(
+                    data,
+                    {"confirmation"},
+                    "revision deletion request",
+                )
+                return self.history_cleanup.delete_revision(
+                    topic_id,
+                    artifact_ref,
+                    params["revision_id"],
+                    confirmation=_required_string(data, "confirmation"),
+                ), 200
+            if action == "artifact_revision_visibility":
+                data = body_loader()
+                _reject_unknown_fields(
+                    data,
+                    {"hidden"},
+                    "revision visibility request",
+                )
+                return self.history_cleanup.set_hidden(
+                    topic_id,
+                    artifact_ref,
+                    params["revision_id"],
+                    hidden=_required_bool(data, "hidden"),
+                ), 200
             data = body_loader()
             _reject_unknown_fields(
                 data,

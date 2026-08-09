@@ -651,6 +651,14 @@ async function handleAction(action, button) {
     "restore-history": restoreHistory,
     "show-history-revision": showHistoryRevision,
     "select-history-revision": () => selectHistoryRevision(button.dataset.revisionId),
+    "delete-history-revision": () => deleteHistoryRevision(button.dataset.revisionId),
+    "set-history-visibility": () => setHistoryVisibility(
+      button.dataset.revisionId,
+      button.dataset.hidden === "true",
+    ),
+    "preview-history-cleanup": previewHistoryCleanup,
+    "cancel-history-cleanup": cancelHistoryCleanup,
+    "execute-history-cleanup": executeHistoryCleanup,
     "refresh-jobs": refreshJobsView,
     "show-job-log": () => showJobLog(button.dataset.jobId),
     "cancel-job": () => cancelJob(button.dataset.jobId),
@@ -2468,6 +2476,67 @@ async function showHistoryRevision() {
 function selectHistoryRevision(revisionId) {
   cache.history.right = revisionId;
   elements.main.innerHTML = renderHistory(state.workspace, cache.history);
+}
+
+async function deleteHistoryRevision(revisionId) {
+  if (!window.confirm(t("history.delete.confirm"))) return;
+  const target = cache.history.targetKey;
+  const [kind, artifactId] = target.split("|");
+  await request(
+    artifactPath(kind, artifactId, `/revisions/${encodeURIComponent(revisionId)}`),
+    {
+      method: "DELETE",
+      body: { confirmation: revisionId },
+    },
+  );
+  await refreshWorkspace(false);
+  await loadHistory(target);
+  toast(t("history.delete.done"), "success");
+}
+
+async function setHistoryVisibility(revisionId, hidden) {
+  const target = cache.history.targetKey;
+  const [kind, artifactId] = target.split("|");
+  await request(
+    artifactPath(
+      kind,
+      artifactId,
+      `/revisions/${encodeURIComponent(revisionId)}/visibility`,
+    ),
+    {
+      method: "POST",
+      body: { hidden },
+    },
+  );
+  await loadHistory(target);
+  toast(t(hidden ? "history.hide.done" : "history.show.done"), "success");
+}
+
+async function previewHistoryCleanup() {
+  const preview = await request(topicPath(state.topicId, "/history/cleanup/preview"));
+  cache.history = { ...cache.history, cleanupPreview: preview };
+  elements.main.innerHTML = renderHistory(state.workspace, cache.history);
+}
+
+function cancelHistoryCleanup() {
+  cache.history = { ...cache.history, cleanupPreview: null };
+  elements.main.innerHTML = renderHistory(state.workspace, cache.history);
+}
+
+async function executeHistoryCleanup() {
+  const preview = cache.history?.cleanupPreview;
+  if (!preview?.unused_count || !window.confirm(t("history.cleanup.dialog"))) return;
+  const target = cache.history.targetKey;
+  const result = await request(topicPath(state.topicId, "/history/cleanup"), {
+    method: "POST",
+    body: {
+      expected_fingerprint: preview.fingerprint,
+      confirmation: "DELETE_UNUSED_REVISIONS",
+    },
+  });
+  await refreshWorkspace(false);
+  await loadHistory(target);
+  toast(t("history.cleanup.done", { count: result.deleted_count }), "success");
 }
 
 async function refreshJobsView() {

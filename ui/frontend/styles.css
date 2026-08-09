@@ -252,6 +252,98 @@ dialog {
   border-radius: 22px;
 }
 
+.history-view .split-layout {
+  align-items: start;
+}
+
+.history-revision {
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+}
+
+.history-revision.selected {
+  border-color: #72aaa6;
+  box-shadow: 0 0 0 3px rgb(24 139 132 / 10%);
+}
+
+.history-revision.is-hidden {
+  opacity: 0.7;
+  background: var(--surface);
+}
+
+.revision-select {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.revision-select > span:first-child {
+  display: grid;
+  gap: 3px;
+}
+
+.revision-select:hover {
+  border: 0;
+  background: transparent;
+}
+
+.history-revision p,
+.cleanup-preview p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.dependency-list {
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--amber-soft);
+  color: #684b17;
+  font-size: 12px;
+}
+
+.dependency-list ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.history-content-panel {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+
+.history-content-panel .panel-heading,
+.history-content-panel .empty-state {
+  padding: 14px;
+}
+
+.history-content-panel pre {
+  max-height: 620px;
+  margin: 0;
+  overflow: auto;
+  border: 0;
+  border-radius: 0;
+}
+
+.cleanup-preview {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 16px;
+  border-color: #72aaa6;
+  background: linear-gradient(180deg, #f4fbfa, var(--paper));
+}
+
 .dialog-form {
   padding: 28px;
 }
