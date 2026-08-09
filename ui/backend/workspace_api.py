@@ -1177,7 +1177,7 @@ class WorkspaceApi:
             )
             defaults = self.operator_settings.get_settings()["settings"]
             project = self.projects.create_project(
-                topic_id=_required_string(data, "topic_id"),
+                topic_id=_optional_string(data, "topic_id"),
                 title=_required_string(data, "title"),
                 context=_optional_string(
                     data,
@@ -1250,7 +1250,7 @@ class WorkspaceApi:
             )
             return self.projects.duplicate_project(
                 params["topic_id"],
-                new_topic_id=_required_string(data, "new_topic_id"),
+                new_topic_id=_optional_string(data, "new_topic_id"),
                 title=_required_string(data, "title"),
             ), 201
         if action == "project_archive":

@@ -18,6 +18,7 @@ from core.application.projects.project_summary_cache import (
     latest_modified,
     scan_tree,
 )
+from core.application.projects.project_ids import ProjectIdAllocator
 from core.domain.config.generation_config import GenerationConfig
 from core.domain.config.url_validation import (
     endpoint_hostname,
@@ -81,6 +82,10 @@ class ProjectService:
         self.job_store = GenerationJobStore(self.output_dir)
         self.summary_cache = ProjectSummaryCache(
             self.output_dir / ".toyougen" / "project_summaries"
+        )
+        self.id_allocator = ProjectIdAllocator(
+            data_dir=self.data_dir,
+            topics_file=self.topics_file,
         )
 
     def list_projects(self) -> list[dict[str, Any]]:
@@ -164,7 +169,7 @@ class ProjectService:
     def create_project(
         self,
         *,
-        topic_id: str,
+        topic_id: str | None = None,
         title: str,
         context: str | None = None,
         niche: str | None = None,
@@ -173,6 +178,11 @@ class ProjectService:
         target_duration_sec: int | None = None,
     ) -> dict[str, Any]:
         title = _required_text(title, "title")
+        if topic_id is None:
+            topic_id = self.id_allocator.allocate()
+        else:
+            topic_id = validate_topic_id(topic_id)
+            self.id_allocator.reserve(topic_id)
         topic_dir = init_topic(
             topic_id,
             title=title,
@@ -485,11 +495,15 @@ class ProjectService:
         self,
         topic_id: str,
         *,
-        new_topic_id: str,
+        new_topic_id: str | None = None,
         title: str,
     ) -> dict[str, Any]:
         topic_id = validate_topic_id(topic_id)
-        new_topic_id = validate_topic_id(new_topic_id)
+        if new_topic_id is None:
+            new_topic_id = self.id_allocator.allocate()
+        else:
+            new_topic_id = validate_topic_id(new_topic_id)
+            self.id_allocator.reserve(new_topic_id)
         title = _required_text(title, "title")
         registry = load_registry(self.topics_file)
         if new_topic_id in registry:
