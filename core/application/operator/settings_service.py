@@ -48,6 +48,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "default_channel_style": "documentary",
     "default_target_duration_sec": 480,
     "ffmpeg_path": "ffmpeg",
+    "ffprobe_path": "ffprobe",
     "tts_provider": "not_configured",
     "tts_model": "eleven_multilingual_v2",
     "tts_voice": "default",
@@ -345,6 +346,9 @@ class OperatorSettingsService:
         )
         result["ffmpeg_path"] = _required_text(
             result.get("ffmpeg_path"), "ffmpeg_path"
+        )
+        result["ffprobe_path"] = _required_text(
+            result.get("ffprobe_path"), "ffprobe_path"
         )
         result["tts_provider"] = _required_text(
             result.get("tts_provider"), "tts_provider"

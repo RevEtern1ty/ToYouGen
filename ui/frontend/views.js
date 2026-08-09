@@ -2057,41 +2057,50 @@ function contentQualityDetails(summary) {
 export function renderDoctor(diagnostics, recovery, logs = null) {
   const issues = recovery?.issues || [];
   const migrationRequired = diagnostics.release?.status === "MIGRATION_REQUIRED";
+  const groups = doctorGroups(diagnostics.checks || []);
+  const ready = diagnostics.status === "READY";
   return `
-    <section class="view wide">
-      ${viewHeader("Doctor & Recovery", "First-run checks and reversible recovery", `
-        <button type="button" data-action="run-diagnostics">Run again</button>
-        <button type="button" data-action="export-support-bundle">Export support bundle</button>
-        <button type="button" data-action="open-global" data-view="app_settings">Open Settings</button>
+    <section class="view wide doctor-view">
+      ${viewHeader(t("doctor.title"), t("doctor.subtitle"), `
+        <button type="button" data-action="run-diagnostics">${escapeHtml(t("doctor.run_again"))}</button>
+        <button type="button" data-action="open-support-bundle">${escapeHtml(t("doctor.support.open"))}</button>
+        <button type="button" data-action="open-global" data-view="app_settings">${escapeHtml(t("doctor.open_settings"))}</button>
       `)}
       ${diagnostics.first_run || migrationRequired
         ? firstRunGuide(diagnostics, migrationRequired)
         : ""}
-      <div class="badge-row" style="margin-bottom: 12px">${badge(diagnostics.status)}</div>
-      <div class="diagnostic-list">
-        ${diagnostics.checks.map((check) => `
-          <article class="diagnostic-item">
-            <div class="status-row"><strong>${escapeHtml(check.label)}</strong>${badge(check.status)}</div>
-            <p>${escapeHtml(check.message)}</p>
-            ${check.status === "PASS" ? "" : `<p class="muted">Action: ${escapeHtml(check.action)}</p>`}
-          </article>`).join("")}
+      <section class="doctor-summary ${ready ? "is-ready" : "needs-action"}">
+        <div><span class="eyebrow">${escapeHtml(t("doctor.summary.label"))}</span><h2>${escapeHtml(t(ready ? "doctor.summary.ready" : "doctor.summary.action"))}</h2><p>${escapeHtml(t(ready ? "doctor.summary.ready_help" : "doctor.summary.action_help"))}</p></div>
+        ${badge(translateStatus(diagnostics.status), ready ? "ready" : "warning")}
+      </section>
+      <div class="doctor-group-grid">
+        ${groups.map((group) => renderDoctorGroup(group)).join("")}
       </div>
+      <details class="panel doctor-technical">
+        <summary>${escapeHtml(t("doctor.technical.show"))}</summary>
+        <p class="muted">${escapeHtml(t("doctor.technical.help"))}</p>
+        <div class="diagnostic-list">
+          ${(diagnostics.checks || []).map((check) => `
+            <article class="diagnostic-item">
+              <div class="status-row"><strong>${escapeHtml(t(`doctor.check.${check.key}`))}</strong>${badge(translateStatus(check.status), statusClass(check.status))}</div>
+              <p>${escapeHtml(check.message)}</p>
+              ${check.status === "PASS" ? "" : `<p class="muted">${escapeHtml(t("doctor.recommended"))}: ${escapeHtml(check.action)}</p>`}
+            </article>`).join("")}
+        </div>
+        <div class="panel-heading"><h3>${escapeHtml(t("doctor.logs.title"))}</h3><span class="muted">${escapeHtml(logs?.log_root || t("doctor.logs.no_root"))}</span></div>
+        <div class="diagnostic-list">
+          ${(logs?.entries || []).length ? logs.entries.map((entry) => `
+            <details class="diagnostic-item">
+              <summary>${escapeHtml(entry.source)} / ${escapeHtml(formatBytes(entry.size_bytes))}</summary>
+              <pre>${escapeHtml((entry.lines || []).slice(-40).join("\n") || t("doctor.logs.empty_lines"))}</pre>
+            </details>`).join("") : `<div class="empty-state">${escapeHtml(t("doctor.logs.empty"))}</div>`}
+        </div>
+      </details>
       <div class="panel-heading" style="margin-top: 22px">
-        <h2>Recent redacted logs</h2>
-        <span class="muted">${escapeHtml(logs?.log_root || "No log root")}</span>
-      </div>
-      <div class="diagnostic-list">
-        ${(logs?.entries || []).length ? logs.entries.map((entry) => `
-          <details class="diagnostic-item">
-            <summary>${escapeHtml(entry.source)} / ${escapeHtml(entry.size_bytes)} bytes</summary>
-            <pre>${escapeHtml((entry.lines || []).slice(-40).join("\n") || "No log lines")}</pre>
-          </details>`).join("") : '<div class="panel empty-state">No logs have been written yet.</div>'}
-      </div>
-      <div class="panel-heading" style="margin-top: 22px">
-        <h2>Project recovery</h2>
+        <h2>${escapeHtml(t("doctor.recovery.title"))}</h2>
         <div class="inline-actions">
-          <span>${escapeHtml(recovery.status)} / ${issues.length} issue${issues.length === 1 ? "" : "s"}</span>
-          <button type="button" data-action="rebuild-registry">Rebuild registry</button>
+          <span>${escapeHtml(translateStatus(recovery.status))} / ${escapeHtml(t("doctor.recovery.issue_count", { count: issues.length }))}</span>
+          <button type="button" data-action="rebuild-registry">${escapeHtml(t("doctor.recovery.rebuild"))}</button>
         </div>
       </div>
       <div class="recovery-list">
@@ -2100,25 +2109,82 @@ export function renderDoctor(diagnostics, recovery, logs = null) {
             <div class="status-row"><strong>${escapeHtml(issue.type.replaceAll("_", " "))}</strong>${badge(issue.severity)}</div>
             <p>${escapeHtml(issue.topic_id || "System")} — ${escapeHtml(issue.message)}</p>
             <div class="inline-actions">
-              ${issue.actions.includes("repair") ? `<button type="button" data-action="repair-issue" data-issue-id="${escapeHtml(issue.issue_id)}">Repair</button>` : ""}
-              ${issue.actions.includes("detach") ? `<button type="button" data-action="detach-project" data-topic-id="${escapeHtml(issue.topic_id)}">Detach</button>` : ""}
-              ${issue.actions.includes("archive") ? `<button type="button" data-action="archive-issue" data-issue-id="${escapeHtml(issue.issue_id)}">Archive affected state</button>` : ""}
-              ${issue.actions.includes("restore_backup") ? '<button type="button" data-action="open-global" data-view="backups">Restore backup</button>' : ""}
-              ${issue.actions.includes("delete_safely") ? `<button class="danger" type="button" data-action="safe-delete-project" data-topic-id="${escapeHtml(issue.topic_id)}">Move to recovery trash</button>` : ""}
+              ${issue.actions.includes("repair") ? `<button type="button" data-action="repair-issue" data-issue-id="${escapeHtml(issue.issue_id)}">${escapeHtml(t("doctor.recovery.repair"))}</button>` : ""}
+              ${issue.actions.includes("detach") ? `<button type="button" data-action="detach-project" data-topic-id="${escapeHtml(issue.topic_id)}">${escapeHtml(t("doctor.recovery.detach"))}</button>` : ""}
+              ${issue.actions.includes("archive") ? `<button type="button" data-action="archive-issue" data-issue-id="${escapeHtml(issue.issue_id)}">${escapeHtml(t("doctor.recovery.archive"))}</button>` : ""}
+              ${issue.actions.includes("restore_backup") ? `<button type="button" data-action="open-global" data-view="backups">${escapeHtml(t("doctor.recovery.restore_backup"))}</button>` : ""}
+              ${issue.actions.includes("delete_safely") ? `<button class="danger" type="button" data-action="safe-delete-project" data-topic-id="${escapeHtml(issue.topic_id)}">${escapeHtml(t("doctor.recovery.move_trash"))}</button>` : ""}
             </div>
-          </article>`).join("") : '<div class="panel empty-state">No recovery issues detected.</div>'}
+          </article>`).join("") : `<div class="panel empty-state">${escapeHtml(t("doctor.recovery.empty"))}</div>`}
       </div>
       ${(recovery.recovery_moves || []).length ? `
-        <div class="panel-heading" style="margin-top: 22px"><h2>Recoverable moves</h2></div>
+        <div class="panel-heading" style="margin-top: 22px"><h2>${escapeHtml(t("doctor.recovery.moves"))}</h2></div>
         <div class="recovery-list">
           ${recovery.recovery_moves.filter((move) => !move.restored_at).map((move) => `
             <article class="recovery-item">
               <strong>${escapeHtml(move.move_id)}</strong>
               <p>${escapeHtml(move.mode)} / ${escapeHtml(move.topic_id)}</p>
-              <button type="button" data-action="restore-recovery-move" data-move-id="${escapeHtml(move.move_id)}">Restore</button>
+              <button type="button" data-action="restore-recovery-move" data-move-id="${escapeHtml(move.move_id)}">${escapeHtml(t("prompt.history.restore"))}</button>
             </article>`).join("")}
         </div>` : ""}
+      ${renderSupportBundleDialog()}
     </section>`;
+}
+
+function doctorGroups(checks) {
+  const definitions = [
+    ["environment", ["release_compatibility", "python", "dependencies", "path_budget", "application_port"]],
+    ["storage", ["data_dir", "output_dir", "export_dir", "backup_dir"]],
+    ["text", ["text_provider"]],
+    ["narration", ["tts_provider"]],
+    ["video", ["ffmpeg"]],
+    ["projects", ["registry"]],
+  ];
+  return definitions.map(([key, keys]) => {
+    const items = checks.filter((check) => keys.includes(check.key));
+    const status = items.some((item) => item.status === "FAIL")
+      ? "FAIL"
+      : items.some((item) => item.status === "WARN")
+      ? "WARN"
+      : "PASS";
+    return { key, status, items };
+  });
+}
+
+function renderDoctorGroup(group) {
+  const ready = group.status === "PASS";
+  const ffmpeg = group.items.find((item) => item.key === "ffmpeg");
+  return `
+    <article class="doctor-group-card">
+      <div class="status-row"><span class="doctor-group-icon" aria-hidden="true">${doctorGroupIcon(group.key)}</span>${badge(translateStatus(group.status), ready ? "ready" : "warning")}</div>
+      <h2>${escapeHtml(t(`doctor.group.${group.key}.title`))}</h2>
+      <p>${escapeHtml(t(`doctor.group.${group.key}.${ready ? "ready" : "setup"}`))}</p>
+      ${group.key === "video" && !ready ? `<strong>${escapeHtml(ffmpeg?.status === "WARN" ? t("doctor.ffmpeg.not_found") : t("doctor.ffmpeg.problem"))}</strong><div class="inline-actions"><button type="button" data-action="detect-media-tools">${escapeHtml(t("doctor.ffmpeg.detect"))}</button><button type="button" data-action="browse-media-tools">${escapeHtml(t("doctor.ffmpeg.browse"))}</button><button type="button" data-action="open-ffmpeg-help">${escapeHtml(t("doctor.ffmpeg.help"))}</button></div>` : ""}
+      ${["storage", "text", "narration"].includes(group.key) && !ready ? `<button type="button" data-action="open-global" data-view="app_settings">${escapeHtml(t("doctor.configure"))}</button>` : ""}
+    </article>`;
+}
+
+function doctorGroupIcon(key) {
+  return { environment: "E", storage: "S", text: "AI", narration: "N", video: "V", projects: "P" }[key] || "i";
+}
+
+function renderSupportBundleDialog() {
+  const exclusions = ["api_keys", "project_sources", "scripts", "provider_responses", "media"];
+  return `
+    <dialog id="support-bundle-dialog" class="support-bundle-dialog">
+      <form class="dialog-form" method="dialog">
+        <div><span class="eyebrow">${escapeHtml(t("doctor.support.privacy"))}</span><h2>${escapeHtml(t("doctor.support.title"))}</h2><p>${escapeHtml(t("doctor.support.help"))}</p></div>
+        <fieldset><legend>${escapeHtml(t("doctor.support.include"))}</legend>
+          <label><input id="support-include-diagnostics" type="checkbox" checked> ${escapeHtml(t("doctor.support.diagnostics"))}</label>
+          <label><input id="support-include-logs" type="checkbox" checked> ${escapeHtml(t("doctor.support.logs"))}</label>
+        </fieldset>
+        <fieldset><legend>${escapeHtml(t("doctor.support.exclude"))}</legend>
+          ${exclusions.map((key) => `<label><input type="checkbox" checked disabled> ${escapeHtml(t(`doctor.support.exclude.${key}`))}</label>`).join("")}
+        </fieldset>
+        <label><input id="support-anonymize-paths" type="checkbox" checked> ${escapeHtml(t("doctor.support.anonymize"))}</label>
+        <div class="dialog-actions"><button type="button" data-action="close-support-bundle">${escapeHtml(t("common.cancel"))}</button><button class="primary" type="button" data-action="create-support-bundle">${escapeHtml(t("doctor.support.create"))}</button></div>
+      </form>
+    </dialog>`;
 }
 
 function firstRunGuide(diagnostics, migrationRequired) {
@@ -2126,40 +2192,40 @@ function firstRunGuide(diagnostics, migrationRequired) {
   return `
     <section class="setup-guide" aria-labelledby="setup-guide-title">
       <div>
-        <div class="eyebrow">Guided setup</div>
-        <h2 id="setup-guide-title">Prepare this local workspace</h2>
-        <p>Complete these reversible steps before normal production work.</p>
+        <div class="eyebrow">${escapeHtml(t("doctor.first_run.eyebrow"))}</div>
+        <h2 id="setup-guide-title">${escapeHtml(t("doctor.first_run.title"))}</h2>
+        <p>${escapeHtml(t("doctor.first_run.help"))}</p>
       </div>
       <ol class="setup-steps">
         <li class="setup-step">
           <div>${badge(schemaBlocked ? "BLOCKED" : (migrationRequired ? "ACTION REQUIRED" : "READY"))}</div>
           <div>
-            <strong>1. Confirm the data schema</strong>
+            <strong>${escapeHtml(t("doctor.first_run.schema.title"))}</strong>
             <p>${schemaBlocked
-              ? "Release compatibility could not be established. Follow the failed Doctor check before opening project data."
+              ? escapeHtml(t("doctor.first_run.schema.blocked"))
               : migrationRequired
               ? `Runtime schema ${escapeHtml(diagnostics.release?.runtime_schema_version || "not initialized")} must be migrated to ${escapeHtml(diagnostics.release?.data_schema_version || "current")}. Existing projects are backed up first.`
-              : "The runtime schema is compatible with this application release."}</p>
+              : escapeHtml(t("doctor.first_run.schema.ready"))}</p>
           </div>
           ${migrationRequired
-            ? '<button class="primary" type="button" data-action="run-migration">Back up and migrate</button>'
+            ? `<button class="primary" type="button" data-action="run-migration">${escapeHtml(t("doctor.first_run.migrate"))}</button>`
             : ""}
         </li>
         <li class="setup-step">
           <div>${badge(diagnostics.first_run ? "ACTION REQUIRED" : "READY")}</div>
           <div>
-            <strong>2. Review local settings</strong>
-            <p>Confirm storage folders, offline providers, FFmpeg, and media limits. Secrets stay redacted.</p>
+            <strong>${escapeHtml(t("doctor.first_run.settings.title"))}</strong>
+            <p>${escapeHtml(t("doctor.first_run.settings.help"))}</p>
           </div>
-          <button type="button" data-action="open-global" data-view="app_settings">Open Settings</button>
+          <button type="button" data-action="open-global" data-view="app_settings">${escapeHtml(t("doctor.open_settings"))}</button>
         </li>
         <li class="setup-step">
           <div>${badge("NEXT")}</div>
           <div>
-            <strong>3. Create or open a project</strong>
-            <p>Doctor will remain available for diagnostics, recovery, backups, and support logs.</p>
+            <strong>${escapeHtml(t("doctor.first_run.project.title"))}</strong>
+            <p>${escapeHtml(t("doctor.first_run.project.help"))}</p>
           </div>
-          <button type="button" data-action="show-projects">Open Projects</button>
+          <button type="button" data-action="show-projects">${escapeHtml(t("doctor.first_run.projects"))}</button>
         </li>
       </ol>
     </section>`;
@@ -2252,10 +2318,11 @@ export function renderAppSettings(
           <div class="field-grid three">
             <label>${escapeHtml(t("field_help.application_port.label"))}${renderFieldHelp("application_port", { detailed: true })}<input id="setting-application-port" type="number" min="1024" max="65535" value="${settings.application_port}"></label>
             <label>${escapeHtml(t("field_help.ffmpeg_path.label"))}${renderFieldHelp("ffmpeg_path", { detailed: true })}<input id="setting-ffmpeg-path" value="${escapeHtml(settings.ffmpeg_path)}"></label>
-            <label>${escapeHtml(t("field_help.ffprobe_path.label"))}${renderFieldHelp("ffprobe_path", { detailed: true })}<input value="${escapeHtml(t("settings.ffprobe.auto"))}" disabled></label>
+            <label>${escapeHtml(t("field_help.ffprobe_path.label"))}${renderFieldHelp("ffprobe_path", { detailed: true })}<input id="setting-ffprobe-path" value="${escapeHtml(settings.ffprobe_path)}"></label>
             <label>${escapeHtml(t("field_help.asset_size_limit.label"))}${renderFieldHelp("asset_size_limit", { detailed: true })}<input id="setting-max-asset-size" type="number" min="1" max="2048" value="${settings.max_asset_size_mb}"></label>
             <label>${escapeHtml(t("settings.scheduler"))}<input value="${escapeHtml(t("settings.scheduler.auto"))}" disabled></label>
           </div>
+          <div class="inline-actions settings-tool-actions"><button type="button" data-action="detect-media-tools">${escapeHtml(t("doctor.ffmpeg.detect"))}</button><button type="button" data-action="browse-media-tools">${escapeHtml(t("doctor.ffmpeg.browse"))}</button><button type="button" data-action="open-ffmpeg-help">${escapeHtml(t("doctor.ffmpeg.help"))}</button></div>
         </div>
         <div class="settings-section">
           <h2>${escapeHtml(t("settings.narration.advanced"))}</h2>

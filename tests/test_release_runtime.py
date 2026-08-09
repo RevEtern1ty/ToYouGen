@@ -160,3 +160,40 @@ def test_recent_logs_and_support_bundle_are_bounded_and_redacted(
     job_store = GenerationJobStore(tmp_path / "outputs")
     persisted = job_store.append_log("job-safe", "api_key=never-persist-this")
     assert "never-persist-this" not in persisted.read_text(encoding="utf-8")
+
+
+def test_support_bundle_options_exclude_project_material_and_anonymize_paths(
+    tmp_path: Path,
+) -> None:
+    settings = _settings(tmp_path)
+    service = OperatorLogService(settings)
+    private_path = str(Path.home() / "AppData" / "Local" / "ToYouGen")
+    bundle = service.export_support_bundle(
+        include_diagnostics=True,
+        include_logs=False,
+        anonymize_paths=True,
+        diagnostics={
+            "python": private_path,
+            "api_key": "must-never-appear",
+            "message": "Authorization: Bearer private-support-token",
+        },
+    )
+
+    with zipfile.ZipFile(bundle["path"], "r") as archive:
+        names = set(archive.namelist())
+        exported = "\n".join(
+            archive.read(name).decode("utf-8") for name in names
+        )
+
+    assert names == {"manifest.json", "diagnostics.json"}
+    assert "must-never-appear" not in exported
+    assert "private-support-token" not in exported
+    assert private_path not in exported
+    assert "%USERPROFILE%" in exported
+    assert bundle["excluded"] == {
+        "api_keys": True,
+        "project_source_content": True,
+        "generated_scripts": True,
+        "provider_raw_responses": True,
+        "audio_video_assets": True,
+    }

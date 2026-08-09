@@ -6,7 +6,7 @@ import socket
 import sys
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from core.application.operator.settings_service import OperatorSettingsService
 from core.application.operator.release_service import ReleaseService
@@ -110,6 +110,7 @@ class DiagnosticsService:
 
         media_tools = MediaToolResolver(
             explicit_ffmpeg=values["ffmpeg_path"],
+            explicit_ffprobe=values["ffprobe_path"],
         ).resolve()
         checks.append(
             _check(
@@ -193,7 +194,59 @@ class DiagnosticsService:
             "checks": checks,
             "secret_status": snapshot["secret_status"],
             "release": release if release_status != "FAIL" else None,
+            "media_tools": media_tools.to_dict(),
+            "active_port": _active_port(),
         }
+
+    def detect_media_tools(self) -> dict[str, Any]:
+        values = self.settings.get_settings()["settings"]
+        resolution = MediaToolResolver(
+            explicit_ffmpeg=values["ffmpeg_path"],
+            explicit_ffprobe=values["ffprobe_path"],
+        ).resolve()
+        if not resolution.ready:
+            discovery_environment = dict(os.environ)
+            discovery_environment.pop("TOYOUGEN_FFMPEG_PATH", None)
+            discovery_environment.pop("TOYOUGEN_FFPROBE_PATH", None)
+            resolution = MediaToolResolver(
+                environment=discovery_environment,
+            ).resolve()
+        saved = False
+        if resolution.ready:
+            self.settings.update_settings(
+                {
+                    "ffmpeg_path": resolution.ffmpeg_path,
+                    "ffprobe_path": resolution.ffprobe_path,
+                }
+            )
+            saved = True
+        return {**resolution.to_dict(), "saved": saved}
+
+    def browse_media_tools(
+        self,
+        selector: Callable[[], str | None] | None = None,
+    ) -> dict[str, Any]:
+        selected = (selector or _select_ffmpeg_executable)()
+        if not selected:
+            return {"status": "CANCELLED", "saved": False}
+        ffmpeg_path = Path(selected)
+        if ffmpeg_path.name.casefold() not in {"ffmpeg", "ffmpeg.exe"}:
+            raise ValidationError("select the FFmpeg executable")
+        ffprobe_name = "ffprobe.exe" if ffmpeg_path.suffix.casefold() == ".exe" else "ffprobe"
+        ffprobe_path = ffmpeg_path.with_name(ffprobe_name)
+        resolution = MediaToolResolver(
+            explicit_ffmpeg=str(ffmpeg_path),
+            explicit_ffprobe=str(ffprobe_path),
+        ).resolve()
+        if not resolution.ready:
+            raise ValidationError(resolution.error or "FFmpeg validation failed")
+        self.settings.update_settings(
+            {
+                "ffmpeg_path": resolution.ffmpeg_path,
+                "ffprobe_path": resolution.ffprobe_path,
+            }
+        )
+        return {**resolution.to_dict(), "saved": True}
 
     def _directory_check(
         self,
@@ -255,6 +308,33 @@ def _port_available(port: int) -> bool:
     except OSError:
         return False
     return True
+
+
+def _active_port() -> int | None:
+    value = os.environ.get("TOYOUGEN_ACTIVE_PORT")
+    try:
+        return int(value) if value else None
+    except ValueError:
+        return None
+
+
+def _select_ffmpeg_executable() -> str | None:
+    try:
+        import tkinter
+        from tkinter import filedialog
+    except ImportError as exc:
+        raise ValidationError("the native file picker is unavailable") from exc
+    root = tkinter.Tk()
+    root.withdraw()
+    try:
+        root.attributes("-topmost", True)
+        selected = filedialog.askopenfilename(
+            title="Select FFmpeg executable",
+            filetypes=(("FFmpeg executable", "ffmpeg.exe"), ("All files", "*.*")),
+        )
+        return selected or None
+    finally:
+        root.destroy()
 
 
 def _check(

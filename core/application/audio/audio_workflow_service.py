@@ -83,6 +83,7 @@ class AudioWorkflowService:
         else:
             media_tools = MediaToolResolver(
                 explicit_ffmpeg=settings["ffmpeg_path"],
+                explicit_ffprobe=settings.get("ffprobe_path", "ffprobe"),
             ).resolve()
             self.processor = AudioProcessor(
                 ffmpeg_path=(media_tools.ffmpeg_path or settings["ffmpeg_path"])

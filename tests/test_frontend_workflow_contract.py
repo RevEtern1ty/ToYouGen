@@ -69,11 +69,13 @@ def test_first_run_is_guided_without_terminal_commands() -> None:
     app = Path("ui/frontend/app.js").read_text(encoding="utf-8")
     views = Path("ui/frontend/views.js").read_text(encoding="utf-8")
     routes = Path("ui/backend/workspace_api.py").read_text(encoding="utf-8")
+    english = Path("ui/frontend/i18n/en.json").read_text(encoding="utf-8")
 
-    assert "Guided setup" in views
-    assert "Back up and migrate" in views
-    assert "Open Settings" in views
-    assert "Open Projects" in views
+    assert "doctor.first_run.eyebrow" in views
+    assert "Guided setup" in english
+    assert "Back up and migrate" in english
+    assert "Open Settings" in english
+    assert "Open Projects" in english
     assert 'body: { confirmation: "MIGRATE" }' in app
     assert 'r"/api/operator/migrate"' in routes
 

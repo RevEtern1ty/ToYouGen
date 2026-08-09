@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from core.application.operator import backup_service as backup_module
+from core.application.operator import diagnostics_service as diagnostics_module
 from core.application.operator import (
     BackupService,
     DiagnosticsService,
@@ -135,6 +136,65 @@ def test_first_run_diagnostics_are_actionable_and_secret_safe(
         "registry",
         "release_compatibility",
     } == {check["key"] for check in result["checks"]}
+
+
+def test_doctor_recognizes_its_own_active_port(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service = _settings(tmp_path)
+    save_registry({}, tmp_path / "topics.yaml")
+    service.update_settings({"application_port": 8873})
+    monkeypatch.setenv("TOYOUGEN_ACTIVE_PORT", "8873")
+
+    result = DiagnosticsService(service).run()
+    port = next(
+        check for check in result["checks"] if check["key"] == "application_port"
+    )
+
+    assert result["active_port"] == 8873
+    assert port["status"] == "PASS"
+    assert "this ToYouGen instance" in port["message"]
+
+
+def test_explicit_media_tool_browse_validates_and_saves_both_paths(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service = _settings(tmp_path)
+    ffmpeg = tmp_path / "tools" / "ffmpeg.exe"
+    ffprobe = tmp_path / "tools" / "ffprobe.exe"
+    ffmpeg.parent.mkdir(parents=True)
+    ffmpeg.write_bytes(b"fixture")
+    ffprobe.write_bytes(b"fixture")
+
+    class _Resolver:
+        def __init__(self, **kwargs) -> None:
+            self.kwargs = kwargs
+
+        def resolve(self):
+            return SimpleNamespace(
+                ready=True,
+                error=None,
+                ffmpeg_path=str(ffmpeg.resolve()),
+                ffprobe_path=str(ffprobe.resolve()),
+                to_dict=lambda: {
+                    "status": "READY",
+                    "ffmpeg_path": str(ffmpeg.resolve()),
+                    "ffprobe_path": str(ffprobe.resolve()),
+                },
+            )
+
+    monkeypatch.setattr(diagnostics_module, "MediaToolResolver", _Resolver)
+
+    result = DiagnosticsService(service).browse_media_tools(
+        selector=lambda: str(ffmpeg)
+    )
+    settings = service.get_settings()["settings"]
+
+    assert result["saved"] is True
+    assert settings["ffmpeg_path"] == str(ffmpeg.resolve())
+    assert settings["ffprobe_path"] == str(ffprobe.resolve())
 
 
 def test_backup_restore_checksums_conflicts_and_path_traversal(
@@ -510,6 +570,7 @@ def test_windows_launcher_and_frontend_recovery_contracts() -> None:
     index = Path("ui/frontend/index.html").read_text(encoding="utf-8")
     app = Path("ui/frontend/app.js").read_text(encoding="utf-8")
     views = Path("ui/frontend/views.js").read_text(encoding="utf-8")
+    english = Path("ui/frontend/i18n/en.json").read_text(encoding="utf-8")
 
     assert "-m venv" in setup
     assert "requirements.txt" in setup
@@ -530,7 +591,8 @@ def test_windows_launcher_and_frontend_recovery_contracts() -> None:
     assert '"archive-issue"' in app
     assert '"run-migration"' in app
     assert "renderDoctor" in views
-    assert "Guided setup" in views
+    assert 't("doctor.first_run.eyebrow")' in views
+    assert "Guided setup" in english
     assert "renderBackups" in views
     assert "renderAppSettings" in views
 

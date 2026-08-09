@@ -86,6 +86,8 @@ def _route(method: str, pattern: str, action: str) -> _Route:
 ROUTES = (
     _route("GET", r"/api/operator/health", "operator_health"),
     _route("GET", r"/api/operator/diagnostics", "operator_diagnostics"),
+    _route("POST", r"/api/operator/media-tools/detect", "operator_media_detect"),
+    _route("POST", r"/api/operator/media-tools/browse", "operator_media_browse"),
     _route("POST", r"/api/operator/migrate", "operator_migrate"),
     _route("GET", r"/api/operator/logs", "operator_logs"),
     _route("POST", r"/api/operator/support-bundle", "operator_support_bundle"),
@@ -1043,6 +1045,12 @@ class WorkspaceApi:
             }, 200
         if action == "operator_diagnostics":
             return self.diagnostics.run(), 200
+        if action == "operator_media_detect":
+            _reject_unknown_fields(body_loader(), set(), "media tool detection request")
+            return self.diagnostics.detect_media_tools(), 200
+        if action == "operator_media_browse":
+            _reject_unknown_fields(body_loader(), set(), "media tool browse request")
+            return self.diagnostics.browse_media_tools(), 200
         if action == "operator_migrate":
             data = body_loader()
             _reject_unknown_fields(
@@ -1073,12 +1081,23 @@ class WorkspaceApi:
         if action == "operator_logs":
             return self.logs.recent(), 200
         if action == "operator_support_bundle":
+            data = body_loader()
             _reject_unknown_fields(
-                body_loader(),
-                set(),
+                data,
+                {"include_diagnostics", "include_logs", "anonymize_paths"},
                 "support bundle request",
             )
-            return self.logs.export_support_bundle(), 201
+            include_diagnostics = _default_bool(
+                data,
+                "include_diagnostics",
+                True,
+            )
+            return self.logs.export_support_bundle(
+                include_diagnostics=include_diagnostics,
+                include_logs=_default_bool(data, "include_logs", True),
+                anonymize_paths=_default_bool(data, "anonymize_paths", True),
+                diagnostics=(self.diagnostics.run() if include_diagnostics else None),
+            ), 201
         if action == "operator_settings":
             return self.operator_settings.get_settings(), 200
         if action == "operator_settings_save":

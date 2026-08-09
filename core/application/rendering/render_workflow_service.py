@@ -72,16 +72,17 @@ class RenderWorkflowService:
         self.store = store or RenderStore(self.workspace.output_dir)
         self.subtitle_service = subtitle_service or SubtitleService()
         if engine is None or validator is None:
-            ffmpeg_path = self.operator_settings.get_settings()["settings"][
-                "ffmpeg_path"
-            ]
+            media_settings = self.operator_settings.get_settings()["settings"]
+            ffmpeg_path = media_settings["ffmpeg_path"]
+            ffprobe_path = media_settings.get("ffprobe_path", "ffprobe")
             resolution = MediaToolResolver(
                 explicit_ffmpeg=ffmpeg_path,
+                explicit_ffprobe=ffprobe_path,
             ).resolve()
             runner = FFmpegRunner(
                 ffmpeg_path=resolution.ffmpeg_path or ffmpeg_path,
                 ffprobe_path=(
-                    resolution.ffprobe_path or _ffprobe_path(ffmpeg_path)
+                    resolution.ffprobe_path or ffprobe_path or _ffprobe_path(ffmpeg_path)
                 ),
             )
             engine = engine or RenderEngine(runner)

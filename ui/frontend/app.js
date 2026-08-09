@@ -539,7 +539,12 @@ async function handleAction(action, button) {
     "save-project-settings": saveProjectSettings,
     "run-diagnostics": () => openGlobalView("doctor"),
     "run-migration": runMigration,
-    "export-support-bundle": exportSupportBundle,
+    "open-support-bundle": openSupportBundleDialog,
+    "close-support-bundle": closeSupportBundleDialog,
+    "create-support-bundle": exportSupportBundle,
+    "detect-media-tools": detectMediaTools,
+    "browse-media-tools": browseMediaTools,
+    "open-ffmpeg-help": () => openStageHelp("render"),
     "rebuild-registry": rebuildRegistry,
     "repair-issue": () => repairIssue(button.dataset.issueId),
     "archive-issue": () => archiveIssue(button.dataset.issueId),
@@ -689,12 +694,61 @@ function showProjects() {
 }
 
 async function exportSupportBundle() {
-  const result = await request("/api/operator/support-bundle", {
+  await request("/api/operator/support-bundle", {
+    method: "POST",
+    body: {
+      include_diagnostics: Boolean(
+        document.querySelector("#support-include-diagnostics")?.checked,
+      ),
+      include_logs: Boolean(document.querySelector("#support-include-logs")?.checked),
+      anonymize_paths: Boolean(
+        document.querySelector("#support-anonymize-paths")?.checked,
+      ),
+    },
+  });
+  closeSupportBundleDialog();
+  toast(t("doctor.support.done"), "success");
+  await openGlobalView("doctor");
+}
+
+function openSupportBundleDialog() {
+  document.querySelector("#support-bundle-dialog")?.showModal();
+}
+
+function closeSupportBundleDialog() {
+  document.querySelector("#support-bundle-dialog")?.close();
+}
+
+async function detectMediaTools() {
+  const result = await request("/api/operator/media-tools/detect", {
     method: "POST",
     body: {},
   });
-  toast(`Redacted support bundle created: ${result.path}`, "success");
-  await openGlobalView("doctor");
+  await refreshOperatorViews();
+  const ready = result.status === "READY";
+  toast(
+    t(ready ? "doctor.ffmpeg.detected" : "doctor.ffmpeg.not_found"),
+    ready ? "success" : "warning",
+  );
+}
+
+async function browseMediaTools() {
+  const result = await request("/api/operator/media-tools/browse", {
+    method: "POST",
+    body: {},
+  });
+  if (result.status === "CANCELLED") return;
+  await refreshOperatorViews();
+  toast(t("doctor.ffmpeg.detected"), "success");
+}
+
+async function refreshOperatorViews() {
+  [cache.operatorSettings, cache.diagnostics, cache.providerQualification] = await Promise.all([
+    request("/api/operator/settings"),
+    request("/api/operator/diagnostics"),
+    request("/api/operator/provider-qualification"),
+  ]);
+  await renderCurrentView();
 }
 
 function renderProjectPage() {
@@ -977,6 +1031,7 @@ async function saveAppSettings() {
     default_channel_style: value("#setting-default-channel-style"),
     default_target_duration_sec: integerValue(value("#setting-default-duration"), "Default duration") * 60,
     ffmpeg_path: value("#setting-ffmpeg-path"),
+    ffprobe_path: value("#setting-ffprobe-path"),
     tts_provider: value("#setting-tts-provider"),
     tts_model: value("#setting-tts-model"),
     tts_voice: value("#setting-tts-voice"),
