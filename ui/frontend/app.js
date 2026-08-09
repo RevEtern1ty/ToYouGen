@@ -639,6 +639,10 @@ async function handleAction(action, button) {
     "start-render": startRender,
     "cancel-render-job": () => cancelRenderJob(button.dataset.jobId),
     "show-render-log": () => showRenderLog(button.dataset.jobId),
+    "play-final-video": playFinalVideo,
+    "open-final-video": () => openFinalVideo(false),
+    "open-final-video-folder": () => openFinalVideo(true),
+    "go-new-render": () => navigate("render"),
     "load-inline-history": () => loadInlineHistory(button.dataset.kind, button.dataset.artifactId),
     "view-inline-revision": () => viewInlineRevision(
       button.dataset.kind,
@@ -1558,7 +1562,7 @@ async function previewRenderPlan() {
     body: renderRequestPayload(),
   });
   elements.main.innerHTML = renderRender(cache.render, cache.renderLog, cache.renderPlan);
-  toast("Deterministic render plan is ready.", "success");
+  toast(t("render.plan.ready"), "success");
 }
 
 async function startRender() {
@@ -1569,7 +1573,7 @@ async function startRender() {
   cache.renderLog = null;
   cache.renderPlan = null;
   await refreshRender();
-  toast(`Render ${job.job_id} queued.`, "success");
+  toast(t("render.job.queued", { id: job.job_id }), "success");
 }
 
 async function cancelRenderJob(jobId) {
@@ -1578,7 +1582,7 @@ async function cancelRenderJob(jobId) {
     { method: "POST", body: {} },
   );
   await refreshRender();
-  toast("Render cancellation requested.", "success");
+  toast(t("render.job.cancel_requested"), "success");
 }
 
 async function showRenderLog(jobId) {
@@ -1586,6 +1590,24 @@ async function showRenderLog(jobId) {
     topicPath(state.topicId, `/render/jobs/${encodeURIComponent(jobId)}/log`),
   );
   elements.main.innerHTML = renderRender(cache.render, cache.renderLog, cache.renderPlan);
+}
+
+function playFinalVideo() {
+  const video = document.querySelector("#final-video-preview");
+  if (!video) return;
+  video.scrollIntoView({ behavior: "smooth", block: "center" });
+  void video.play().catch(() => toast(t("deliver.play_hint"), "warning"));
+}
+
+async function openFinalVideo(folder) {
+  await request(
+    topicPath(
+      state.topicId,
+      folder ? "/render/video/folder/open" : "/render/video/open",
+    ),
+    { method: "POST", body: {} },
+  );
+  toast(t(folder ? "deliver.folder_opened" : "deliver.file_opened"), "success");
 }
 
 function projectTtsPayload() {
@@ -2614,15 +2636,17 @@ async function cancelJob(jobId) {
 }
 
 async function refreshExport() {
-  const [readiness, assets, exports] = await Promise.all([
+  const [readiness, assets, exports, rendering] = await Promise.all([
     request(topicPath(state.topicId, "/export/readiness")),
     request(topicPath(state.topicId, "/assets")),
     request(topicPath(state.topicId, "/exports")),
+    request(topicPath(state.topicId, "/render")),
   ]);
   cache.export = {
     readiness,
     assets,
     exports,
+    rendering,
     selectedExport: cache.export?.selectedExport || null,
   };
   elements.main.innerHTML = renderExport(cache.export, state.workspace.scenes);

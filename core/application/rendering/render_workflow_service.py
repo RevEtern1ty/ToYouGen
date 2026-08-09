@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import threading
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
@@ -217,6 +218,34 @@ class RenderWorkflowService:
     ) -> tuple[bytes, str]:
         return self.store.video_path(topic, revision_id).read_bytes(), "video/mp4"
 
+    def video_path(self, topic: str, revision_id: str | None = None) -> Path:
+        path = self.store.video_path(topic, revision_id)
+        if path.suffix.lower() != ".mp4":
+            raise ValidationError("rendered video must be an MP4 file")
+        return path
+
+    def open_video(
+        self,
+        topic: str,
+        revision_id: str | None = None,
+        *,
+        opener: Callable[[str], Any] | None = None,
+    ) -> dict[str, str]:
+        path = self.video_path(topic, revision_id)
+        self._open_path(path, opener)
+        return {"status": "OPENED", "target": "video", "filename": path.name}
+
+    def open_video_folder(
+        self,
+        topic: str,
+        revision_id: str | None = None,
+        *,
+        opener: Callable[[str], Any] | None = None,
+    ) -> dict[str, str]:
+        path = self.video_path(topic, revision_id).parent
+        self._open_path(path, opener)
+        return {"status": "OPENED", "target": "folder", "filename": "final_video.mp4"}
+
     def subtitle_content(
         self,
         topic: str,
@@ -227,6 +256,16 @@ class RenderWorkflowService:
     def log(self, topic: str, job_id: str) -> dict[str, Any]:
         self.store.load_job(topic, job_id)
         return {"job_id": job_id, "log": self.store.read_log(topic, job_id)}
+
+    @staticmethod
+    def _open_path(
+        path: Path,
+        opener: Callable[[str], Any] | None,
+    ) -> None:
+        selected_opener = opener or getattr(os, "startfile", None)
+        if selected_opener is None:
+            raise ValidationError("opening rendered media is supported on Windows only")
+        selected_opener(str(path))
 
     def _execute(self, job: RenderJob, plan: RenderPlan) -> dict[str, Any]:
         started_at = self._timestamp()

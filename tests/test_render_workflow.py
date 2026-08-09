@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from core.application.rendering import RenderStore, RenderWorkflowService
 from core.domain.config.generation_config import GenerationConfig
 from core.domain.production_spec import EffectiveProjectSpec, EffectiveRenderSpec
@@ -19,6 +21,7 @@ from core.domain.rendering import (
     VisualAllocation,
 )
 from core.production.video import RenderExecutionError, RenderExecutionResult
+from exceptions.validation import ValidationError
 from ui.backend.workspace_api import ROUTES, WorkspaceApi
 
 
@@ -243,6 +246,26 @@ def test_render_workflow_publishes_immutable_video_subtitle_and_manifest(tmp_pat
     assert subtitle_type == "application/x-subrip"
 
 
+def test_rendered_video_can_only_open_published_media_or_its_folder(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    job = service.render_now("render_demo", {})
+    opened: list[str] = []
+
+    video_result = service.open_video("render_demo", opener=opened.append)
+    folder_result = service.open_video_folder("render_demo", opener=opened.append)
+
+    assert video_result == {
+        "status": "OPENED",
+        "target": "video",
+        "filename": "final_video.mp4",
+    }
+    assert folder_result["target"] == "folder"
+    assert Path(opened[0]).name == "final_video.mp4"
+    assert Path(opened[1]).name == job["rendered_video_revision_id"]
+    with pytest.raises(ValidationError, match="video revision"):
+        service.open_video("render_demo", "rev_unknown", opener=opened.append)
+
+
 def test_failed_ffmpeg_job_keeps_failure_command_and_log(tmp_path: Path) -> None:
     service = _service(tmp_path, engine=_Engine(fail=True))
     job = service.render_now("render_demo", {})
@@ -342,6 +365,14 @@ def test_render_api_routes_map_workspace_plan_start_cancel_and_log() -> None:
             calls.append(("log", topic, job_id))
             return {"log": "fixture"}
 
+        def open_video(self, topic, revision_id):
+            calls.append(("open_video", topic, revision_id))
+            return {"status": "OPENED", "target": "video"}
+
+        def open_video_folder(self, topic, revision_id):
+            calls.append(("open_folder", topic, revision_id))
+            return {"status": "OPENED", "target": "folder"}
+
     router = object.__new__(WorkspaceApi)
     router.rendering = RenderingApi()
     workspace, workspace_status = router._execute(
@@ -379,6 +410,20 @@ def test_render_api_routes_map_workspace_plan_start_cancel_and_log() -> None:
         lambda: {},
         lambda: b"",
     )
+    opened, opened_status = router._execute(
+        "render_video_open",
+        {"topic_id": "demo"},
+        {},
+        lambda: {"revision_id": "video_rev_fixture"},
+        lambda: b"",
+    )
+    folder, folder_status = router._execute(
+        "render_video_folder_open",
+        {"topic_id": "demo"},
+        {},
+        lambda: {},
+        lambda: b"",
+    )
 
     actions = {route.action for route in ROUTES if route.action.startswith("render")}
     assert {
@@ -389,6 +434,8 @@ def test_render_api_routes_map_workspace_plan_start_cancel_and_log() -> None:
         "render_job_log",
         "render_video_current",
         "render_video_revision",
+        "render_video_open",
+        "render_video_folder_open",
         "render_subtitle_current",
         "render_subtitle_revision",
     } <= actions
@@ -397,4 +444,9 @@ def test_render_api_routes_map_workspace_plan_start_cancel_and_log() -> None:
     assert (started, start_status) == ({"job_id": "render_job_fixture"}, 202)
     assert (cancelled, cancel_status) == ({"status": "cancelling"}, 200)
     assert (logged, log_status) == ({"log": "fixture"}, 200)
-    assert calls[-1] == ("log", "demo", "render_job_fixture")
+    assert (opened, opened_status) == ({"status": "OPENED", "target": "video"}, 200)
+    assert (folder, folder_status) == ({"status": "OPENED", "target": "folder"}, 200)
+    assert calls[-2:] == [
+        ("open_video", "demo", "video_rev_fixture"),
+        ("open_folder", "demo", None),
+    ]

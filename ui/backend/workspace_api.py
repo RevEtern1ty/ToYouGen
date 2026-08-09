@@ -50,6 +50,7 @@ from core.version import release_metadata
 from ui.backend.response import (
     json_response,
     structured_error_response,
+    write_file_response,
     write_response,
 )
 from ui.backend.production_handler import PRODUCTION_ACTIONS, ProductionHandler
@@ -373,6 +374,16 @@ ROUTES = (
         r"/api/topics/(?P<topic_id>[^/]+)/render/video/"
         r"(?P<revision_id>[^/]+)/content",
         "render_video_revision",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/render/video/open",
+        "render_video_open",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/render/video/folder/open",
+        "render_video_folder_open",
     ),
     _route(
         "GET",
@@ -969,10 +980,12 @@ class WorkspaceApi:
         }:
             revision_id = params.get("revision_id")
             if route.action.startswith("render_video_"):
-                payload, content_type = self.rendering.video_content(
+                path = self.rendering.video_path(
                     params["topic_id"],
                     revision_id,
                 )
+                write_file_response(handler, path, "video/mp4")
+                return True
             else:
                 payload, content_type = self.rendering.subtitle_content(
                     params["topic_id"],
@@ -1376,6 +1389,13 @@ class WorkspaceApi:
             return {"job_id": job.job_id, "log": text}, 200
 
         topic_id = params["topic_id"]
+        if action in {"render_video_open", "render_video_folder_open"}:
+            data = body_loader()
+            _reject_unknown_fields(data, {"revision_id"}, "rendered video open request")
+            revision_id = _optional_string(data, "revision_id")
+            if action == "render_video_open":
+                return self.rendering.open_video(topic_id, revision_id), 200
+            return self.rendering.open_video_folder(topic_id, revision_id), 200
         if action in PRODUCTION_ACTIONS:
             return self._production_action_handler().execute(
                 action,

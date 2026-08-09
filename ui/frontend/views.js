@@ -345,7 +345,7 @@ export function renderProjectOverview(project, workspace, workflow, projectSpec)
       <section class="latest-grid" aria-label="${escapeHtml(t("overview.latest_results"))}">
         ${overviewLatestCard("script", latest.script, "final")}
         ${overviewLatestCard("audio", latest.audio, "audio")}
-        ${overviewLatestCard("render", latest.render, "render")}
+        ${overviewLatestCard("render", latest.render, "export", project?.topic_id)}
         ${overviewLatestCard("export", latest.export, "export")}
       </section>
       <details class="technical-details panel">
@@ -395,11 +395,15 @@ function stageAction(stage) {
   return value.startsWith("⟦") ? t("common.continue") : value;
 }
 
-function overviewLatestCard(kind, available, view) {
+function overviewLatestCard(kind, available, view, topicId = null) {
+  const videoPreview = kind === "render" && available && topicId
+    ? `<video class="latest-video-preview" controls preload="metadata" src="/api/topics/${encodeURIComponent(topicId)}/render/video/content" aria-label="${escapeHtml(t("deliver.preview_label"))}"></video>`
+    : "";
   return `
     <article class="latest-card ${available ? "available" : ""}">
       <span class="latest-icon" aria-hidden="true">${{ script: "Aa", audio: "◖", render: "▶", export: "↗" }[kind]}</span>
       <div><h3>${escapeHtml(t(`overview.latest_${kind}`))}</h3><p>${escapeHtml(available ? t("common.ready") : t("overview.none_yet"))}</p></div>
+      ${videoPreview}
       <button type="button" data-action="navigate" data-view="${escapeHtml(view)}">${escapeHtml(t("common.open"))}</button>
     </article>`;
 }
@@ -1131,106 +1135,148 @@ export function renderExport(data, sceneList) {
   const hardBlockers = blockers.filter((item) => item.severity === "error");
   const assets = data.assets;
   const exports = data.exports;
+  const rendering = data.rendering || {};
+  const current = rendering.current_video_revision;
   const youtube = assets.youtube_metadata || {};
+  const checksReady = readiness.checks.filter((check) => check.status === "READY").length;
+  const videoUrl = `/api/topics/${encodeURIComponent(rendering.topic || readiness.topic_id)}/render/video/content`;
   return `
-    <section class="view wide">
-      ${viewHeader("Export", "First-video production package", `
-        <button class="primary" type="button" data-action="create-export"
-                ${readiness.status === "NOT_READY" ? "disabled" : ""}>Create package</button>
+    <section class="view wide deliver-view">
+      ${viewHeader(t("deliver.title"), t("deliver.subtitle"), `
+        <button type="button" data-action="go-new-render">${escapeHtml(t("deliver.new_render"))}</button>
+        <button class="primary" type="button" data-action="create-export" ${readiness.status === "NOT_READY" ? "disabled" : ""}>${escapeHtml(t("deliver.export_package"))}</button>
       `)}
-      <div class="status-row" style="margin-bottom: 14px">
-        ${badge(readiness.status)}
-        ${badge(readiness.quality_gate_state || "blocked")}
-        <span class="muted">${readiness.checks.filter((check) => check.status === "READY").length} of ${readiness.checks.length} checks ready</span>
-      </div>
-      <div class="split-layout">
-        <div>
-          <div class="panel">
-            <div class="panel-heading"><h2>Publish readiness</h2></div>
-            <div class="check-list" style="margin-top: 12px">
-              ${readiness.checks.map((check) => `
-                <div class="check-item">
-                  <strong>${escapeHtml(check.category)}</strong>
-                  <span>${escapeHtml(check.label)}</span>
-                  ${badge(check.status)}
-                </div>`).join("")}
-            </div>
+      ${current ? `
+        <article class="final-video-card" aria-labelledby="final-video-title">
+          <div class="final-video-heading">
+            <div><span class="eyebrow">${escapeHtml(t("deliver.final_label"))}</span><h2 id="final-video-title">final_video.mp4</h2><p>${escapeHtml(t("deliver.validated_help"))}</p></div>
+            ${badge(translateStatus(current.validation_state), statusClass(current.validation_state))}
           </div>
-          <div class="panel">
-            <div class="panel-heading"><h2>Manual assets</h2></div>
+          <video id="final-video-preview" class="render-preview" controls preload="metadata" src="${videoUrl}" aria-label="${escapeHtml(t("deliver.preview_label"))}"></video>
+          <div class="metrics compact-metrics final-video-metrics">
+            ${metric(t("deliver.metric.duration"), formatDuration(current.duration_sec))}
+            ${metric(t("deliver.metric.resolution"), `${current.width} × ${current.height}`)}
+            ${metric(t("deliver.metric.size"), formatBytes(current.output_size_bytes))}
+            ${metric(t("deliver.metric.created"), formatLocalizedDate(current.created_at))}
+          </div>
+          <div class="final-video-actions">
+            <button class="primary" type="button" data-action="play-final-video">${escapeHtml(t("deliver.play"))}</button>
+            <button type="button" data-action="open-final-video">${escapeHtml(t("deliver.open_file"))}</button>
+            <button type="button" data-action="open-final-video-folder">${escapeHtml(t("deliver.open_folder"))}</button>
+            <button type="button" data-action="create-export" ${readiness.status === "NOT_READY" ? "disabled" : ""}>${escapeHtml(t("deliver.export_package"))}</button>
+            <button type="button" data-action="go-new-render">${escapeHtml(t("deliver.new_render"))}</button>
+          </div>
+        </article>` : renderNoFinalVideo(rendering)}
+      <div class="deliver-summary-grid">
+        <section class="panel readiness-summary">
+          <div class="panel-heading"><div><span class="eyebrow">${escapeHtml(t("deliver.readiness.label"))}</span><h2>${escapeHtml(t("deliver.readiness.title"))}</h2></div>${badge(translateStatus(readiness.status), statusClass(readiness.status))}</div>
+          <p>${escapeHtml(t("deliver.readiness.count", { ready: checksReady, total: readiness.checks.length }))}</p>
+          <div class="check-list compact-checks">
+            ${readiness.checks.map((check) => `
+              <div class="check-item">
+                <strong>${escapeHtml(t(`deliver.check.${check.key}`))}</strong>
+                <span>${escapeHtml(t(`deliver.category.${String(check.category).toLowerCase()}`))}</span>
+                ${badge(translateStatus(check.status), statusClass(check.status))}
+              </div>`).join("")}
+          </div>
+        </section>
+        <section class="panel export-package-summary">
+          <div class="panel-heading"><div><span class="eyebrow">${escapeHtml(t("deliver.package.label"))}</span><h2>${escapeHtml(t("deliver.package.title"))}</h2></div>${badge(exports.exports.length)}</div>
+          <p>${escapeHtml(t("deliver.package.help"))}</p>
+          <div class="revision-list">
+            ${exports.exports.length ? exports.exports.map((item) => `
+              <button type="button" class="revision-item" data-action="show-export" data-export-id="${escapeHtml(item.export_id)}">
+                <strong>${escapeHtml(item.export_id)}</strong>
+                <span>${badge(translateStatus(item.publish_readiness_status), statusClass(item.publish_readiness_status))}</span>
+                <span class="timestamp">${formatLocalizedDate(item.created_at)} / ${escapeHtml(t("deliver.files_count", { count: item.included_file_count }))}</span>
+              </button>`).join("") : `<div class="empty-state compact-empty">${escapeHtml(t("deliver.no_exports"))}</div>`}
+          </div>
+          ${data.selectedExport ? `<div class="info-banner"><strong>${escapeHtml(data.selectedExport.export_id)}</strong><br>${escapeHtml(t("deliver.package_created"))}</div>` : ""}
+          <div class="inline-actions"><button type="button" data-action="open-known-folder" data-folder="exports">${escapeHtml(t("deliver.open_exports_folder"))}</button></div>
+        </section>
+      </div>
+      ${warningBlockers.length && !hardBlockers.length ? `
+        <section class="panel warning-approval-card">
+          <div class="panel-heading"><h2>${escapeHtml(t("deliver.warning.title"))}</h2>${badge(warningBlockers.length)}</div>
+          <p>${escapeHtml(t("deliver.warning.help"))}</p>
+          <div class="field-grid">
+            <label>${escapeHtml(t("deliver.warning.operator"))}<input id="export-override-operator" autocomplete="username"></label>
+            <label class="full-span">${escapeHtml(t("deliver.warning.reason"))}<textarea id="export-override-reason" rows="3"></textarea></label>
+          </div>
+        </section>` : ""}
+      <details class="panel deliver-advanced">
+        <summary>${escapeHtml(t("deliver.advanced.title"))}</summary>
+        <p class="muted">${escapeHtml(t("deliver.advanced.help"))}</p>
+        <div class="split-layout">
+          <section class="settings-section">
+            <div class="panel-heading"><h2>${escapeHtml(t("deliver.assets.title"))}</h2></div>
             <div class="field-grid three" style="margin-top: 14px">
-              <label>Asset type
+              <label>${escapeHtml(t("deliver.assets.type"))}
                 <select id="asset-kind">
-                  <option value="scene_image">Scene image</option>
-                  <option value="scene_audio">Scene audio</option>
-                  <option value="final_voiceover">Final voiceover</option>
-                  <option value="background_music">Background music</option>
-                  <option value="thumbnail">Thumbnail</option>
-                  <option value="subtitle">Subtitle</option>
+                  ${["scene_image", "scene_audio", "final_voiceover", "background_music", "thumbnail", "subtitle"].map((kind) => `<option value="${kind}">${escapeHtml(t(`deliver.asset.kind.${kind}`))}</option>`).join("")}
                 </select>
               </label>
-              <label>Scene
+              <label>${escapeHtml(t("deliver.assets.scene"))}
                 <select id="asset-scene">
-                  <option value="">Not scene-specific</option>
+                  <option value="">${escapeHtml(t("deliver.assets.no_scene"))}</option>
                   ${sceneList.scenes.map((scene) => `
                     <option value="${escapeHtml(scene.scene_id)}">${escapeHtml(scene.scene_id)} / ${escapeHtml(scene.scene?.title || "")}</option>`).join("")}
                 </select>
               </label>
-              <label>File
+              <label>${escapeHtml(t("deliver.assets.file"))}
                 <input id="asset-file" type="file">
               </label>
             </div>
             <div class="toolbar" style="margin-top: 12px">
-              <button type="button" data-action="upload-asset">Import asset</button>
+              <button type="button" data-action="upload-asset">${escapeHtml(t("deliver.assets.import"))}</button>
             </div>
             <div class="asset-list" style="margin-top: 14px">
-              ${assets.assets.length ? assets.assets.map((asset) => renderAsset(asset, assets.topic_id)).join("") : '<div class="muted">No imported assets</div>'}
+              ${assets.assets.length ? assets.assets.map((asset) => renderAsset(asset, assets.topic_id)).join("") : `<div class="muted">${escapeHtml(t("deliver.assets.empty"))}</div>`}
             </div>
-          </div>
-          <div class="panel">
-            <div class="panel-heading"><h2>Exports</h2></div>
-            <div class="revision-list" style="margin-top: 12px">
-              ${exports.exports.length ? exports.exports.map((item) => `
-                <button type="button" class="revision-item" data-action="show-export" data-export-id="${escapeHtml(item.export_id)}">
-                  <strong>${escapeHtml(item.export_id)}</strong>
-                  <span>${badge(item.publish_readiness_status)}</span>
-                  <span class="timestamp">${formatDate(item.created_at)} / ${item.included_file_count} files</span>
-                </button>`).join("") : '<div class="muted">No exports</div>'}
-            </div>
-            ${data.selectedExport ? `
-              <div class="info-banner" style="margin-top: 12px">
-                <strong>${escapeHtml(data.selectedExport.path)}</strong>
-              </div>
-              <pre>${escapeHtml(JSON.stringify(data.selectedExport.manifest, null, 2))}</pre>` : ""}
-          </div>
-        </div>
+          </section>
         <aside>
-          <div class="panel">
+          <section class="settings-section">
             <div class="panel-heading">
-              <h2>YouTube metadata</h2>
-              <button type="button" data-action="save-youtube-metadata">Save</button>
+              <h2>${escapeHtml(t("deliver.metadata.title"))}</h2>
+              <button type="button" data-action="save-youtube-metadata">${escapeHtml(t("common.save"))}</button>
             </div>
             <div class="field-grid" style="margin-top: 12px">
-              <label class="full-span">Title
+              <label class="full-span">${escapeHtml(t("deliver.metadata.video_title"))}
                 <input id="youtube-title" data-dirty="true" value="${escapeHtml(youtube.title)}">
               </label>
-              <label class="full-span">Description
+              <label class="full-span">${escapeHtml(t("deliver.metadata.description"))}
                 <textarea id="youtube-description" data-dirty="true">${escapeHtml(youtube.description)}</textarea>
               </label>
-              <label class="full-span">Tags (comma-separated)
+              <label class="full-span">${escapeHtml(t("deliver.metadata.tags"))}
                 <input id="youtube-tags" data-dirty="true" value="${escapeHtml((youtube.tags || []).join(", "))}">
               </label>
             </div>
-          </div>
-          <div class="panel">
+          </section>
+          <section class="settings-section">
             <div class="panel-heading">
-              <h2>Background music</h2>
-              <button type="button" data-action="save-music-metadata">Save</button>
+              <h2>${escapeHtml(t("deliver.music.heading"))}</h2>
+              <button type="button" data-action="save-music-metadata">${escapeHtml(t("common.save"))}</button>
             </div>
             ${musicFields(assets.background_music || {})}
-          </div>
+          </section>
         </aside>
       </div>
+      </details>
+    </section>`;
+}
+
+function renderNoFinalVideo(rendering) {
+  const readiness = rendering.readiness || {};
+  const reason = !readiness.plan_ready
+    ? t("deliver.empty.plan")
+    : !readiness.tools_ready
+      ? t("deliver.empty.tools")
+      : t("deliver.empty.render");
+  return `
+    <section class="final-video-empty" aria-labelledby="final-video-empty-title">
+      <span class="empty-video-icon" aria-hidden="true">▶</span>
+      <div><span class="eyebrow">${escapeHtml(t("deliver.final_label"))}</span><h2 id="final-video-empty-title">${escapeHtml(t("deliver.empty.title"))}</h2><p>${escapeHtml(reason)}</p></div>
+      <button class="primary" type="button" data-action="go-new-render">${escapeHtml(t("deliver.empty.action"))}</button>
     </section>`;
 }
 
@@ -1238,8 +1284,8 @@ function renderAsset(asset, topicId) {
   const image = ["scene_image", "thumbnail"].includes(asset.kind);
   const duration = Number(asset.media?.duration_sec);
   const mediaStatus = Number.isFinite(duration) && duration > 0
-    ? `Readable / ${formatDuration(duration)}`
-    : asset.readable ? "Readable" : "Unreadable";
+    ? `${t("deliver.assets.readable")} / ${formatDuration(duration)}`
+    : asset.readable ? t("deliver.assets.readable") : t("deliver.assets.unreadable");
   return `
     <div class="asset-item">
       <div class="asset-preview">
@@ -1247,11 +1293,11 @@ function renderAsset(asset, topicId) {
       </div>
       <div>
         <strong>${escapeHtml(asset.original_name)}</strong>
-        <div class="muted">${escapeHtml(asset.kind)}${asset.scene_id ? ` / ${escapeHtml(asset.scene_id)}` : ""}</div>
+        <div class="muted">${escapeHtml(t(`deliver.asset.kind.${asset.kind}`))}${asset.scene_id ? ` / ${escapeHtml(asset.scene_id)}` : ""}</div>
         <div class="timestamp">${formatBytes(asset.size_bytes)} / ${shortHash(asset.content_sha256)}</div>
         <div class="timestamp">${escapeHtml(mediaStatus)}</div>
       </div>
-      <button class="icon-button compact" type="button" data-action="delete-asset" data-asset-id="${escapeHtml(asset.asset_id)}" title="Delete asset" aria-label="Delete asset">&times;</button>
+      <button class="icon-button compact" type="button" data-action="delete-asset" data-asset-id="${escapeHtml(asset.asset_id)}" title="${escapeHtml(t("deliver.assets.delete"))}" aria-label="${escapeHtml(t("deliver.assets.delete"))}">&times;</button>
     </div>`;
 }
 
@@ -1259,7 +1305,7 @@ function musicFields(music) {
   return `
     <div class="field-grid" style="margin-top: 12px">
       ${["title", "artist", "license", "source_url", "notes"].map((field) => `
-        <label class="full-span">${field.replaceAll("_", " ")}
+        <label class="full-span">${escapeHtml(t(`deliver.music.${field}`))}
           <input id="music-${field.replaceAll("_", "-")}" data-dirty="true" value="${escapeHtml(music[field] || "")}">
         </label>`).join("")}
     </div>`;
@@ -1796,57 +1842,59 @@ export function renderRender(rendering, selectedLog = null, planPreview = null) 
   const validation = rendering.validation;
   const musicAssets = rendering.music_assets || [];
   const estimate = readiness.estimated_duration_sec
-    ? `${formatDuration(readiness.estimated_duration_sec)} estimated / ${readiness.scene_count} scenes`
-    : "Local MP4 assembly";
+    ? t("render.estimate", { duration: formatDuration(readiness.estimated_duration_sec), count: readiness.scene_count })
+    : t("render.local_assembly");
   return `
     <section class="view wide">
-      ${viewHeader("Render", estimate, `
-        <button type="button" data-action="preview-render-plan" ${readiness.plan_ready ? "" : "disabled"}>Preview plan</button>
-        <button class="primary" type="button" data-action="start-render" ${readiness.ready && !active ? "" : "disabled"}>Start render</button>
+      ${viewHeader(t("render.title"), estimate, `
+        <button type="button" data-action="preview-render-plan" ${readiness.plan_ready ? "" : "disabled"}>${escapeHtml(t("render.preview_plan"))}</button>
+        <button class="primary" type="button" data-action="start-render" ${readiness.ready && !active ? "" : "disabled"}>${escapeHtml(t("render.start"))}</button>
       `)}
       <div class="status-row" style="margin-bottom: 14px">
-        ${badge(readiness.ready ? "READY" : "BLOCKED")}
-        <span class="muted">FFmpeg ${readiness.tools_ready ? "available" : "unavailable"}</span>
+        ${badge(translateStatus(readiness.ready ? "READY" : "BLOCKED"), statusClass(readiness.ready ? "READY" : "BLOCKED"))}
+        <span class="muted">${escapeHtml(t(readiness.tools_ready ? "render.tools.ready" : "render.tools.missing"))}</span>
       </div>
-      ${(readiness.blockers || []).length ? `<div class="warning-banner">${readiness.blockers.map(escapeHtml).join("<br>")}</div>` : ""}
+      ${readiness.ready ? "" : `<div class="warning-banner">${escapeHtml(renderReadinessMessage(readiness))}</div>`}
       <div class="render-layout">
         <div>
           <div class="settings-section">
-            <div class="panel-heading"><h2>Render profile</h2>${badge(profile.aspect_ratio || "16:9")}</div>
+            <div class="panel-heading"><h2>${escapeHtml(t("render.profile.title"))}</h2>${badge(profile.aspect_ratio || "16:9")}</div>
             <div class="field-grid three">
-              <label>Profile<select id="render-profile">
+              <label>${escapeHtml(t("render.profile"))}<select id="render-profile">
                 ${(rendering.profiles || []).map((item) => `<option value="${escapeHtml(item.profile_id)}">${escapeHtml(item.profile_id)} / ${item.width}x${item.height}</option>`).join("")}
               </select></label>
-              <label>FPS<input id="render-fps" type="number" min="1" max="120" step="1" value="${escapeHtml(profile.fps || 30)}"></label>
-              <label>Motion<select id="render-motion">${["static", "slow_zoom", "slow_pan"].map((item) => `<option value="${item}" ${defaults.motion_preset === item ? "selected" : ""}>${item}</option>`).join("")}</select></label>
-              <label>Transition<select id="render-transition">${["none", "crossfade"].map((item) => `<option value="${item}" ${defaults.transition === item ? "selected" : ""}>${item}</option>`).join("")}</select></label>
-              <label>Transition duration<input id="render-transition-duration" type="number" min="0" max="3" step="0.05" value="${escapeHtml(defaults.transition_duration_sec ?? 0.35)}"></label>
-              <label>Background music<select id="render-music"><option value="">No music</option>${musicAssets.map((asset) => `<option value="${escapeHtml(asset.asset_id)}">${escapeHtml(asset.original_name)}</option>`).join("")}</select></label>
-              <label>Music volume<input id="render-music-volume" type="number" min="0" max="1" step="0.01" value="${escapeHtml(defaults.music_volume ?? 0.12)}"></label>
-              <label>Ducking (dB)<input id="render-ducking" type="number" min="-40" max="0" step="1" value="${escapeHtml(defaults.ducking_db ?? -12)}"></label>
-              <label>Audio fade (seconds)<input id="render-audio-fade" type="number" min="0" max="10" step="0.1" value="${escapeHtml(defaults.audio_fade_sec ?? 0.5)}"></label>
-              <label><input id="render-embed-subtitles" type="checkbox" ${defaults.embed_subtitle_track !== false ? "checked" : ""}> Embed subtitle track</label>
-              <label><input id="render-burn-subtitles" type="checkbox" ${defaults.burn_subtitles ? "checked" : ""}> Burn in subtitles</label>
-              <label><input id="render-placeholder" type="checkbox"> Explicit placeholder mode</label>
+              <label>${escapeHtml(t("render.fps"))}<input id="render-fps" type="number" min="1" max="120" step="1" value="${escapeHtml(profile.fps || 30)}"></label>
+              <label>${escapeHtml(t("render.motion"))}<select id="render-motion">${["static", "slow_zoom", "slow_pan"].map((item) => `<option value="${item}" ${defaults.motion_preset === item ? "selected" : ""}>${escapeHtml(t(`render.motion.${item}`))}</option>`).join("")}</select></label>
+              <label>${escapeHtml(t("render.transition"))}<select id="render-transition">${["none", "crossfade"].map((item) => `<option value="${item}" ${defaults.transition === item ? "selected" : ""}>${escapeHtml(t(`render.transition.${item}`))}</option>`).join("")}</select></label>
+              <label>${escapeHtml(t("render.transition_duration"))}<input id="render-transition-duration" type="number" min="0" max="3" step="0.05" value="${escapeHtml(defaults.transition_duration_sec ?? 0.35)}"></label>
+              <label>${escapeHtml(t("render.music"))}<select id="render-music"><option value="">${escapeHtml(t("render.no_music"))}</option>${musicAssets.map((asset) => `<option value="${escapeHtml(asset.asset_id)}">${escapeHtml(asset.original_name)}</option>`).join("")}</select></label>
+              <label>${escapeHtml(t("render.music_volume"))}<input id="render-music-volume" type="number" min="0" max="1" step="0.01" value="${escapeHtml(defaults.music_volume ?? 0.12)}"></label>
+              <label>${escapeHtml(t("render.ducking"))}<input id="render-ducking" type="number" min="-40" max="0" step="1" value="${escapeHtml(defaults.ducking_db ?? -12)}"></label>
+              <label>${escapeHtml(t("render.audio_fade"))}<input id="render-audio-fade" type="number" min="0" max="10" step="0.1" value="${escapeHtml(defaults.audio_fade_sec ?? 0.5)}"></label>
+              <label><input id="render-embed-subtitles" type="checkbox" ${defaults.embed_subtitle_track !== false ? "checked" : ""}> ${escapeHtml(t("render.embed_subtitles"))}</label>
+              <label><input id="render-burn-subtitles" type="checkbox" ${defaults.burn_subtitles ? "checked" : ""}> ${escapeHtml(t("render.burn_subtitles"))}</label>
+              <label><input id="render-placeholder" type="checkbox"> ${escapeHtml(t("render.placeholder"))}</label>
             </div>
-            <div class="info-banner">Placeholder mode uses a visible slate and never inserts silent black frames. Approved source files are preserved.</div>
+            <div class="info-banner">${escapeHtml(t("render.placeholder_help"))}</div>
           </div>
           ${active ? renderActiveRender(active) : ""}
           ${current ? `
             <div class="settings-section">
-              <div class="panel-heading"><h2>Validated output</h2>${badge(current.validation_state)}</div>
-              <video class="render-preview" controls preload="metadata" src="/api/topics/${encodeURIComponent(rendering.topic)}/render/video/content"></video>
+              <div class="panel-heading"><h2>${escapeHtml(t("render.output.title"))}</h2>${badge(translateStatus(current.validation_state), statusClass(current.validation_state))}</div>
+              <video class="render-preview" controls preload="metadata" src="/api/topics/${encodeURIComponent(rendering.topic)}/render/video/content" aria-label="${escapeHtml(t("deliver.preview_label"))}"></video>
               <div class="metrics compact-metrics">
-                ${metric("Duration", formatDuration(current.duration_sec))}
-                ${metric("Resolution", `${current.width}x${current.height}`)}
-                ${metric("FPS", current.frame_rate)}
-                ${metric("Codecs", `${current.video_codec} / ${current.audio_codec}`)}
-                ${metric("Size", formatBytes(current.output_size_bytes))}
+                ${metric(t("deliver.metric.duration"), formatDuration(current.duration_sec))}
+                ${metric(t("deliver.metric.resolution"), `${current.width} × ${current.height}`)}
+                ${metric(t("render.fps"), current.frame_rate)}
+                ${metric(t("render.codecs"), `${current.video_codec} / ${current.audio_codec}`)}
+                ${metric(t("deliver.metric.size"), formatBytes(current.output_size_bytes))}
                 ${metric("SHA-256", shortHash(current.output_sha256))}
               </div>
               <div class="inline-actions">
-                <a href="/api/topics/${encodeURIComponent(rendering.topic)}/render/video/content" target="_blank" rel="noopener">Open output</a>
-                <a href="/api/topics/${encodeURIComponent(rendering.topic)}/render/subtitles/content" target="_blank" rel="noopener">Open SRT</a>
+                <button type="button" data-action="open-final-video">${escapeHtml(t("deliver.open_file"))}</button>
+                <button type="button" data-action="open-final-video-folder">${escapeHtml(t("deliver.open_folder"))}</button>
+                <a href="/api/topics/${encodeURIComponent(rendering.topic)}/render/subtitles/content" target="_blank" rel="noopener">${escapeHtml(t("render.open_subtitles"))}</a>
+                <button type="button" data-action="navigate" data-view="export">${escapeHtml(t("workflow.deliver.action"))}</button>
               </div>
             </div>` : ""}
           ${validation ? renderMediaValidation(validation) : ""}
@@ -1854,53 +1902,26 @@ export function renderRender(rendering, selectedLog = null, planPreview = null) 
         <aside>
           ${planPreview ? `
             <div class="panel">
-              <div class="panel-heading"><h2>Plan preview</h2>${badge("DETERMINISTIC")}</div>
-              <div class="metrics">${metric("Scenes", planPreview.scenes?.length || 0)}${metric("Duration", formatDuration(planPreview.total_duration_sec))}</div>
-              <div class="timestamp mono">${escapeHtml(planPreview.plan_id)} / ${shortHash(planPreview.plan_sha256)}</div>
+              <div class="panel-heading"><h2>${escapeHtml(t("render.plan.title"))}</h2>${badge(t("render.plan.deterministic"))}</div>
+              <div class="metrics">${metric(t("render.scenes"), planPreview.scenes?.length || 0)}${metric(t("deliver.metric.duration"), formatDuration(planPreview.total_duration_sec))}</div>
+              <details class="technical-details"><summary>${escapeHtml(t("overview.technical_details"))}</summary><div class="timestamp mono">${escapeHtml(planPreview.plan_id)} / ${shortHash(planPreview.plan_sha256)}</div></details>
             </div>` : ""}
           <div class="panel">
-            <div class="panel-heading"><h2>Render history</h2>${badge(`${rendering.video_revisions?.length || 0}`)}</div>
+            <div class="panel-heading"><h2>${escapeHtml(t("render.history.title"))}</h2>${badge(`${rendering.video_revisions?.length || 0}`)}</div>
             <div class="revision-list" style="margin-top: 12px">
               ${(rendering.video_revisions || []).slice().reverse().map((revision) => `
-                <div class="revision-item">
-                  <div class="status-row"><strong class="mono">${escapeHtml(revision.video_revision_id)}</strong>${badge(revision.validation_state)}</div>
-                  <span class="timestamp">${formatDate(revision.created_at)} / ${formatDuration(revision.duration_sec)}</span>
-                  <a href="/api/topics/${encodeURIComponent(rendering.topic)}/render/video/${encodeURIComponent(revision.video_revision_id)}/content" target="_blank" rel="noopener">Open revision</a>
-                </div>`).join("") || '<div class="muted">No render revisions</div>'}
+                <details class="revision-item render-history-item">
+                  <summary><span><strong class="mono">${escapeHtml(revision.video_revision_id)}</strong><span class="timestamp">${formatLocalizedDate(revision.created_at)} / ${formatDuration(revision.duration_sec)}</span></span>${badge(translateStatus(revision.validation_state), statusClass(revision.validation_state))}</summary>
+                  <video class="render-history-preview" controls preload="metadata" src="/api/topics/${encodeURIComponent(rendering.topic)}/render/video/${encodeURIComponent(revision.video_revision_id)}/content" aria-label="${escapeHtml(t("render.history.preview"))}"></video>
+                </details>`).join("") || `<div class="muted">${escapeHtml(t("render.history.empty"))}</div>`}
             </div>
-            ${blockers.length ? `
-              <div class="revision-list" style="margin-top: 14px">
-                ${blockers.map((item) => `
-                  <div class="revision-item">
-                    <div class="status-row">
-                      <strong>${escapeHtml(item.code)}</strong>
-                      ${badge(item.severity)}
-                    </div>
-                    <span>${escapeHtml(item.message)}</span>
-                    <span class="muted">${escapeHtml(item.remediation)}</span>
-                  </div>`).join("")}
-              </div>` : ""}
-            ${warningBlockers.length && !hardBlockers.length ? `
-              <div class="info-banner" style="margin-top: 14px">
-                Warnings require an explicit, revision-bound editorial approval.
-              </div>
-              <div class="field-grid" style="margin-top: 12px">
-                <label>Operator identifier
-                  <input id="export-override-operator" autocomplete="username"
-                         placeholder="editor@example.com">
-                </label>
-                <label class="full-span">Approval reason
-                  <textarea id="export-override-reason" rows="3"
-                            placeholder="Explain why these warnings are acceptable for this export."></textarea>
-                </label>
-              </div>` : ""}
           </div>
           <div class="panel">
-            <div class="panel-heading"><h2>Jobs and logs</h2>${badge(jobs.length)}</div>
+            <div class="panel-heading"><h2>${escapeHtml(t("render.jobs.title"))}</h2>${badge(jobs.length)}</div>
             <div class="render-job-list">
-              ${jobs.map(renderJobSummary).join("") || '<div class="muted">No render jobs</div>'}
+              ${jobs.map(renderJobSummary).join("") || `<div class="muted">${escapeHtml(t("render.jobs.empty"))}</div>`}
             </div>
-            ${selectedLog ? `<pre class="render-log">${escapeHtml(selectedLog.log || "Log is empty.")}</pre>` : ""}
+            ${selectedLog ? `<pre class="render-log">${escapeHtml(selectedLog.log || t("render.log.empty"))}</pre>` : ""}
           </div>
         </aside>
       </div>
@@ -1911,14 +1932,14 @@ function renderActiveRender(job) {
   const percent = Math.round(Number(job.progress || 0) * 100);
   return `
     <div class="settings-section">
-      <div class="panel-heading"><h2>Active render</h2>${badge(job.status)}</div>
+      <div class="panel-heading"><h2>${escapeHtml(t("render.active.title"))}</h2>${badge(translateStatus(job.status), statusClass(job.status))}</div>
       <progress max="100" value="${percent}">${percent}%</progress>
-      <div class="status-row"><strong>${percent}%</strong><span>${escapeHtml(job.current_stage || "finalizing")}</span></div>
+      <div class="status-row"><strong>${percent}%</strong><span>${escapeHtml(t(`render.stage.${job.current_stage || "finalizing"}`))}</span></div>
       <div class="inline-actions">
-        <button type="button" data-action="show-render-log" data-job-id="${escapeHtml(job.job_id)}">Logs</button>
-        <button type="button" data-action="cancel-render-job" data-job-id="${escapeHtml(job.job_id)}" ${job.status === "cancelling" ? "disabled" : ""}>Cancel</button>
+        <button type="button" data-action="show-render-log" data-job-id="${escapeHtml(job.job_id)}">${escapeHtml(t("render.logs"))}</button>
+        <button type="button" data-action="cancel-render-job" data-job-id="${escapeHtml(job.job_id)}" ${job.status === "cancelling" ? "disabled" : ""}>${escapeHtml(t("common.cancel"))}</button>
       </div>
-      <details class="technical-details"><summary>${escapeHtml(t("overview.technical_details"))}</summary><span class="mono">${escapeHtml(item.scene_id)}</span></details>
+      <details class="technical-details"><summary>${escapeHtml(t("overview.technical_details"))}</summary><span class="mono">${escapeHtml(job.job_id)}</span></details>
     </div>`;
 }
 
@@ -1926,12 +1947,12 @@ function renderJobSummary(job) {
   const active = ["queued", "running", "cancelling"].includes(job.status);
   return `
     <div class="render-job-item">
-      <div class="status-row"><strong class="mono">${escapeHtml(job.job_id)}</strong>${badge(job.status)}</div>
-      <div class="timestamp">${Math.round(Number(job.progress || 0) * 100)}% / ${formatDate(job.created_at)}</div>
+      <div class="status-row"><strong class="mono">${escapeHtml(job.job_id)}</strong>${badge(translateStatus(job.status), statusClass(job.status))}</div>
+      <div class="timestamp">${Math.round(Number(job.progress || 0) * 100)}% / ${formatLocalizedDate(job.created_at)}</div>
       ${job.error ? `<div class="error-banner">${escapeHtml(job.error)}</div>` : ""}
       <div class="inline-actions">
-        <button type="button" data-action="show-render-log" data-job-id="${escapeHtml(job.job_id)}">Logs</button>
-        ${active ? `<button type="button" data-action="cancel-render-job" data-job-id="${escapeHtml(job.job_id)}" ${job.status === "cancelling" ? "disabled" : ""}>Cancel</button>` : ""}
+        <button type="button" data-action="show-render-log" data-job-id="${escapeHtml(job.job_id)}">${escapeHtml(t("render.logs"))}</button>
+        ${active ? `<button type="button" data-action="cancel-render-job" data-job-id="${escapeHtml(job.job_id)}" ${job.status === "cancelling" ? "disabled" : ""}>${escapeHtml(t("common.cancel"))}</button>` : ""}
       </div>
     </div>`;
 }
@@ -1940,13 +1961,24 @@ function renderMediaValidation(validation) {
   const checks = Object.entries(validation.checks || {});
   return `
     <div class="settings-section">
-      <div class="panel-heading"><h2>Media validation</h2>${badge(validation.status)}</div>
+      <div class="panel-heading"><h2>${escapeHtml(t("render.validation.title"))}</h2>${badge(translateStatus(validation.status), statusClass(validation.status))}</div>
       <div class="check-list">
-        ${checks.map(([key, passed]) => `<div class="check-item"><strong>${escapeHtml(key.replaceAll("_", " "))}</strong><span>${passed ? "Verified" : "Failed"}</span>${badge(passed ? "PASS" : "FAIL")}</div>`).join("")}
+        ${checks.map(([key, passed]) => `<div class="check-item"><strong>${escapeHtml(localizeMediaCheck(key))}</strong><span>${escapeHtml(t(passed ? "render.validation.verified" : "render.validation.failed"))}</span>${badge(translateStatus(passed ? "PASS" : "FAIL"), statusClass(passed ? "PASS" : "FAIL"))}</div>`).join("")}
       </div>
       ${(validation.errors || []).length ? `<div class="error-banner">${validation.errors.map(escapeHtml).join("<br>")}</div>` : ""}
       ${(validation.warnings || []).length ? `<div class="warning-banner">${validation.warnings.map(escapeHtml).join("<br>")}</div>` : ""}
     </div>`;
+}
+
+function renderReadinessMessage(readiness) {
+  if (!readiness.plan_ready) return t("render.blocker.plan");
+  if (!readiness.tools_ready) return t("render.blocker.tools");
+  return t("render.blocker.inputs");
+}
+
+function localizeMediaCheck(key) {
+  const translated = t(`render.validation.${key}`);
+  return translated.startsWith("⟦") ? String(key).replaceAll("_", " ") : translated;
 }
 
 function contentQualityDetails(summary) {
