@@ -14,6 +14,10 @@
       "reason": "Localized production-quality audit deliverables explicitly required by the active release plan."
     },
     {
+      "path_prefix": "audit_reports/step21/",
+      "reason": "Localized Step 21 UI and UX audit deliverables explicitly required for the Russian-speaking owner."
+    },
+    {
       "path_prefix": "ui/frontend/i18n/ru.json",
       "reason": "Intentional Russian interface translation catalog for the bilingual product UI."
     }

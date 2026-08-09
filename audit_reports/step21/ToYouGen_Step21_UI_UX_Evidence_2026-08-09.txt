@@ -1,0 +1,118 @@
+TOYOUGEN STEP 21 UI/UX — ПРОТОКОЛ ДОКАЗАТЕЛЬСТВ
+Дата: 2026-08-09
+Формат: UTF-8
+
+1. ОБЛАСТЬ
+
+Repository:
+  C:\Users\QBIT PC\.codex\worktrees\9a21\ToYouGen
+
+Branch:
+  Development-step-21-ux-localization-guided-workflow
+
+Base:
+  39f8e2db42d13ad410b121dba8c87340757f3bfb
+
+Verified product HEAD before documentation:
+  7efc313
+
+Prohibited operations respected:
+  no push
+  no merge
+  no tag
+  no reset
+  no stash mutation
+  no paid provider request
+  no real user runtime modification
+
+2. IMPLEMENTATION COMMITS
+
+  61db776 feat(projects): generate internal project identifiers automatically
+  7f4ca15 feat(ui): add bilingual guided workspace
+  a0263fd refactor(ui): guide workflow and simplify settings
+  9c425fe feat(history): delete only dependency-free revisions
+  5cd729e feat(operator): clarify doctor media setup and privacy
+  5b71400 feat(video): make final output playable and discoverable
+  51bc997 feat(i18n): localize production and operator workflows
+  7efc313 perf(workspace): reuse validated artifact paths
+
+3. LOCALIZATION
+
+  English keys: 1483
+  Russian keys: 1483
+  Catalog parity: PASS
+  Non-empty values: PASS
+  Literal t(...) key resolution: PASS
+  Language persistence contract: PASS
+  Repository language policy: PASS
+  Python ASCII source contract: PASS
+
+4. FINAL FULL SUITE
+
+Command:
+  .\.venv\Scripts\python.exe -m pytest -q --basetemp .pytest-tmp-step21-full4
+
+Result:
+  765 passed
+  5 skipped
+  0 failed
+  duration 54.67 s
+
+5. TARGETED VERIFICATION
+
+  Final-video HTTP Range and secure media routes: PASS
+  Render current/history playback contracts: PASS
+  Project ID allocation and legacy compatibility: PASS
+  Title-only project duplication: PASS
+  Safe history cleanup and dependency protection: PASS
+  Support-bundle privacy and redaction: PASS
+  Known-root folder opening: PASS
+  UI/help/settings workflow contracts: PASS
+  Project list performance budget: PASS
+  100 scenes / 1000 revisions performance budget: PASS
+  JavaScript syntax: PASS
+  Python compilation: PASS
+
+6. LOCAL SERVER
+
+Runtime:
+  .runtime-step21-baseline
+
+URL:
+  http://127.0.0.1:8873/
+
+Health endpoint:
+  HTTP 200 PASS
+
+Browser DOM/screenshot inspection:
+  BLOCKED
+  Browser URL policy rejected the loopback page. No alternate browser, raw CDP,
+  indirect screenshot, or policy workaround was used.
+
+7. RESPONSIVE SCREENSHOT GATE
+
+Required viewports:
+  390x844
+  768x1024
+  1280x720
+  1366x768
+  1920x1080
+  2560x1440
+
+Generated Step 21 screenshots:
+  0
+
+Status:
+  MANUAL SIGN-OFF REQUIRED
+
+8. FINAL CLASSIFICATION
+
+Functional code and regression suite:
+  PASS
+
+Responsive visual and accessibility browser sign-off:
+  BLOCKED BY TOOL POLICY
+
+Release recommendation:
+  Do not claim visual completion until the manual viewport matrix and screenshots
+  are attached. No P0/P1 functional regression remains in the automated suite.
