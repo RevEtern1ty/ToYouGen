@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from pathlib import Path
 
 from core.application.topic.validation import validate_topic_id
@@ -23,7 +24,7 @@ _ARTIFACT_DIR_NAMES = {
 
 def artifact_root(output_dir: Path, topic: str, artifact_ref: ArtifactRef) -> Path:
     root = _artifact_root_unchecked(output_dir, topic, artifact_ref)
-    return ensure_within_root(root, Path(output_dir))
+    return _contained_artifact_path(root, Path(output_dir))
 
 
 def artifact_child_path(
@@ -43,7 +44,7 @@ def artifact_child_path(
         ):
             raise ValueError("artifact child path components must be safe names")
         root /= part
-    return ensure_within_root(root, Path(output_dir))
+    return _contained_artifact_path(root, Path(output_dir))
 
 
 def _artifact_root_unchecked(
@@ -73,7 +74,7 @@ def artifact_collection_root(
 ) -> Path:
     topic_id = validate_topic_id(topic)
     kind = ArtifactKind(artifact_kind)
-    return ensure_within_root(
+    return _contained_artifact_path(
         Path(output_dir)
         / topic_id
         / TEXT_FACTORY_DIR_NAME
@@ -81,6 +82,13 @@ def artifact_collection_root(
         / _ARTIFACT_DIR_NAMES[kind],
         Path(output_dir),
     )
+
+
+@lru_cache(maxsize=8192)
+def _contained_artifact_path(path: Path, output_dir: Path) -> Path:
+    """Reuse containment checks for immutable, storage-safe artifact paths."""
+
+    return ensure_within_root(path, output_dir)
 
 
 def validate_storage_id(value: str, field_name: str) -> str:

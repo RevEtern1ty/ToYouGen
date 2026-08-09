@@ -70,7 +70,7 @@ def test_locale_fallback_and_persistence_are_explicit() -> None:
     assert 'const STORAGE_KEY = "toyougen.locale"' in source
     assert "localStorage.setItem(STORAGE_KEY" in source
     assert "selected[key] ?? fallback[key]" in source
-    assert "⟦${key}⟧" in source
+    assert "\u27e6${key}\u27e7" in source
 
 
 def test_normal_project_creation_never_requests_an_internal_id() -> None:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import stat
 from datetime import datetime
 from pathlib import Path
 
@@ -23,7 +24,7 @@ class RevisionStore:
         self.output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
         self._revision_list_cache: dict[
             Path,
-            tuple[tuple[str, ...], tuple[ArtifactRevision, ...]],
+            tuple[int, tuple[str, ...], tuple[ArtifactRevision, ...]],
         ] = {}
 
     def save_revision(self, topic: str, revision: ArtifactRevision) -> Path:
@@ -92,15 +93,25 @@ class RevisionStore:
         artifact_ref: ArtifactRef,
     ) -> list[ArtifactRevision]:
         root = self.revisions_root(topic, artifact_ref)
-        if not root.exists():
+        try:
+            root_stat = root.stat()
+        except FileNotFoundError:
             return []
-        if not root.is_dir():
+        if not stat.S_ISDIR(root_stat.st_mode):
             raise ValidationError(f"Revision root is not a directory: {root}")
 
-        revision_ids = _revision_directory_ids(root)
         cached = self._revision_list_cache.get(root)
-        if cached is not None and cached[0] == revision_ids:
-            return list(cached[1])
+        if cached is not None and cached[0] == root_stat.st_mtime_ns:
+            return list(cached[2])
+
+        revision_ids = _revision_directory_ids(root)
+        if cached is not None and cached[1] == revision_ids:
+            self._revision_list_cache[root] = (
+                root_stat.st_mtime_ns,
+                revision_ids,
+                cached[2],
+            )
+            return list(cached[2])
 
         revisions: list[ArtifactRevision] = []
         for revision_id in revision_ids:
@@ -129,7 +140,11 @@ class RevisionStore:
                 key=_revision_sort_key,
             )
         )
-        self._revision_list_cache[root] = (revision_ids, ordered)
+        self._revision_list_cache[root] = (
+            root_stat.st_mtime_ns,
+            revision_ids,
+            ordered,
+        )
         return list(ordered)
 
     def has_revisions(
@@ -138,14 +153,25 @@ class RevisionStore:
         artifact_ref: ArtifactRef,
     ) -> bool:
         root = self.revisions_root(topic, artifact_ref)
-        if not root.exists():
+        try:
+            root_stat = root.stat()
+        except FileNotFoundError:
             return False
-        if not root.is_dir():
+        if not stat.S_ISDIR(root_stat.st_mode):
             raise ValidationError(f"Revision root is not a directory: {root}")
-        revision_ids = _revision_directory_ids(root)
+
         cached = self._revision_list_cache.get(root)
-        if cached is not None and cached[0] == revision_ids:
-            return bool(cached[1])
+        if cached is not None and cached[0] == root_stat.st_mtime_ns:
+            return bool(cached[2])
+
+        revision_ids = _revision_directory_ids(root)
+        if cached is not None and cached[1] == revision_ids:
+            self._revision_list_cache[root] = (
+                root_stat.st_mtime_ns,
+                revision_ids,
+                cached[2],
+            )
+            return bool(cached[2])
         for revision_id in revision_ids:
             revision_dir = root / revision_id
             if not (revision_dir / REVISION_FILE_NAME).is_file():
