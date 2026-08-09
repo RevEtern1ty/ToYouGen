@@ -3,45 +3,50 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ToYouGen Text Factory</title>
+  <title>ToYouGen Studio</title>
   <link rel="stylesheet" href="/frontend/styles.css">
 </head>
 <body>
   <div id="app" class="app-shell">
     <header class="topbar">
-      <button class="brand" type="button" data-action="show-projects" title="Projects">
+      <button class="brand" type="button" data-action="show-projects" data-i18n-title="header.projects">
         <img src="/frontend/text-factory-mark.png" alt="">
         <span>ToYouGen</span>
-        <strong>Text Factory</strong>
+        <strong data-i18n="app.product">Studio</strong>
         <small id="app-version" class="app-version">version</small>
       </button>
-      <div class="project-crumb" id="project-crumb">Projects</div>
+      <div class="project-crumb" id="project-crumb" data-i18n="header.projects">Projects</div>
       <div class="topbar-actions">
-        <span id="save-status" class="save-status saved" role="status" aria-live="polite">Saved</span>
-        <span id="connection-state" class="connection-state" role="status" aria-live="polite">Local</span>
-        <button type="button" data-action="open-global" data-view="doctor">Doctor</button>
-        <button type="button" data-action="open-global" data-view="backups">Backups</button>
-        <button type="button" data-action="open-global" data-view="app_settings">Settings</button>
-        <button class="icon-button" type="button" data-action="refresh" title="Refresh" aria-label="Refresh workspace">&#8635;</button>
-        <button class="job-button" type="button" data-action="open-jobs" title="Jobs">
-          Jobs <span id="job-count" class="counter" aria-live="polite">0</span>
+        <span id="save-status" class="save-status saved" role="status" aria-live="polite" data-i18n="common.saved">Saved</span>
+        <span id="connection-state" class="connection-state" role="status" aria-live="polite" data-i18n="header.local">Local</span>
+        <div class="locale-switcher" role="group" data-i18n-aria-label="accessibility.language_switcher">
+          <button type="button" data-action="set-locale" data-locale="en" data-i18n-aria-label="language.switch_to_english">EN</button>
+          <button type="button" data-action="set-locale" data-locale="ru" data-i18n-aria-label="language.switch_to_russian">RU</button>
+        </div>
+        <button class="help-button" type="button" data-action="open-global" data-view="help" data-i18n="header.help">Help</button>
+        <button type="button" data-action="open-global" data-view="doctor" data-i18n="header.doctor">Doctor</button>
+        <button type="button" data-action="open-global" data-view="backups" data-i18n="header.backups">Backups</button>
+        <button type="button" data-action="open-global" data-view="app_settings" data-i18n="header.settings">Settings</button>
+        <button class="icon-button" type="button" data-action="refresh" data-i18n-title="header.refresh" data-i18n-aria-label="header.refresh">&#8635;</button>
+        <button class="job-button" type="button" data-action="open-jobs" data-i18n-title="header.jobs">
+          <span data-i18n="header.jobs">Jobs</span> <span id="job-count" class="counter" aria-live="polite">0</span>
         </button>
       </div>
     </header>
 
     <div class="workspace-shell">
-      <aside class="project-rail" aria-label="Projects">
+      <aside class="project-rail" data-i18n-aria-label="header.projects">
         <div class="rail-heading">
-          <span>Projects</span>
-          <button class="icon-button compact" type="button" data-action="create-project" title="Create project" aria-label="Create project">+</button>
+          <span data-i18n="header.projects">Projects</span>
+          <button class="icon-button compact" type="button" data-action="create-project" data-i18n-title="common.create" data-i18n-aria-label="common.create">+</button>
         </div>
         <div id="project-list" class="project-list"></div>
       </aside>
 
-      <aside id="workspace-nav" class="workspace-nav" aria-label="Workspace"></aside>
+      <aside id="workspace-nav" class="workspace-nav" data-i18n-aria-label="accessibility.project_navigation"></aside>
 
       <main id="main-view" class="main-view" tabindex="-1">
-        <div class="loading-state">Loading workspace...</div>
+        <div class="loading-state" data-i18n="common.loading">Loading…</div>
       </main>
     </div>
   </div>
@@ -49,42 +54,69 @@
   <dialog id="project-dialog">
     <form id="project-form" class="dialog-form">
       <div class="dialog-heading">
-        <h2>Create project</h2>
-        <button class="icon-button" type="button" data-action="close-project-dialog" title="Close" aria-label="Close create project dialog">&times;</button>
+        <div>
+          <h2 data-i18n="project.new.title">New video project</h2>
+          <p class="dialog-subtitle" data-i18n="project.new.subtitle">Only the essentials for a useful first draft</p>
+        </div>
+        <button class="icon-button" type="button" data-action="close-project-dialog" data-i18n-title="common.close" data-i18n-aria-label="accessibility.close_dialog">&times;</button>
       </div>
-      <label>
-        Topic ID
-        <input name="topic_id" required pattern="[A-Za-z0-9_-]+" autocomplete="off" placeholder="first_video">
+      <label class="field-block">
+        <span data-i18n="project.field.title">Video title</span>
+        <input name="title" required maxlength="160" autocomplete="off" data-i18n-placeholder="project.field.title.placeholder">
       </label>
-      <label>
-        Title
-        <input name="title" required autocomplete="off" placeholder="First Video">
+      <label class="field-block">
+        <span data-i18n="project.field.topic">Topic / central question</span>
+        <textarea name="topic" rows="3" required maxlength="2000" data-i18n-placeholder="project.field.topic.placeholder"></textarea>
       </label>
-      <label>
-        Niche
-        <input name="niche" autocomplete="off" placeholder="Education">
+      <div class="field-grid">
+        <label class="field-block">
+          <span data-i18n="project.field.language">Video language</span>
+          <select name="language" required>
+            <option value="English" data-i18n="language.english">English</option>
+            <option value="Russian" data-i18n="language.russian">Russian</option>
+          </select>
+        </label>
+        <label class="field-block">
+          <span data-i18n="project.field.duration">Target duration</span>
+          <select name="target_duration_minutes" required>
+            <option value="3" data-i18n="duration.3">3 min</option>
+            <option value="5" data-i18n="duration.5">5 min</option>
+            <option value="8" selected data-i18n="duration.8">8 min</option>
+            <option value="10" data-i18n="duration.10">10 min</option>
+            <option value="15" data-i18n="duration.15">15 min</option>
+          </select>
+        </label>
+      </div>
+      <label class="field-block">
+        <span data-i18n="project.field.style">Content style</span>
+        <select name="style" required>
+          <option value="documentary" data-i18n="style.documentary">Documentary</option>
+          <option value="cinematic_documentary" data-i18n="style.cinematic_documentary">Cinematic documentary</option>
+          <option value="educational" data-i18n="style.educational">Educational</option>
+          <option value="historical" data-i18n="style.historical">Historical</option>
+          <option value="science" data-i18n="style.science">Science</option>
+          <option value="mystery" data-i18n="style.mystery">Mystery</option>
+          <option value="true_crime" data-i18n="style.true_crime">True crime</option>
+        </select>
       </label>
-      <label>
-        Language
-        <input name="language" required autocomplete="off" placeholder="Russian">
+      <label class="field-block">
+        <span data-i18n="project.field.audience">Target audience</span>
+        <input name="audience" required maxlength="300" autocomplete="off" data-i18n-placeholder="project.field.audience.placeholder">
       </label>
-      <label>
-        Channel style
-        <input name="style" required autocomplete="off" placeholder="Umbra Scientia">
+      <label class="field-block">
+        <span data-i18n="project.field.note">Project note</span>
+        <textarea name="note" rows="3" maxlength="2000" data-i18n-placeholder="project.field.note.placeholder"></textarea>
       </label>
-      <label>
-        Target duration (minutes)
-        <input name="target_duration_minutes" type="number" min="1" max="360" required value="8">
-      </label>
-      <label>
-        Context
-        <textarea name="context" rows="8" required placeholder="Source context for the script"></textarea>
-      </label>
+      <p class="privacy-note" data-i18n="project.internal_id.help">ToYouGen creates a short permanent internal ID automatically.</p>
       <div class="dialog-actions">
-        <button class="secondary" type="button" data-action="close-project-dialog">Cancel</button>
-        <button class="primary" type="submit">Create</button>
+        <button class="secondary" type="button" data-action="close-project-dialog" data-i18n="common.cancel">Cancel</button>
+        <button class="primary" type="submit" data-i18n="common.create">Create project</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="first-video-guide-dialog" aria-labelledby="tutorial-title">
+    <div id="first-video-guide-content"></div>
   </dialog>
 
   <dialog id="assembly-dialog">

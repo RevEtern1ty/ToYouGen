@@ -85,8 +85,8 @@ def derive_workflow_snapshot(
         key="project",
         label="Project",
         state=(WorkflowState.READY if context_ready else WorkflowState.NOT_STARTED),
-        primary_view="context",
-        views=("context", "prompts", "settings"),
+        primary_view="overview",
+        views=("overview", "context", "prompts", "settings"),
         next_action=(
             "Review project settings and context."
             if context_ready

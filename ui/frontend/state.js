@@ -1,4 +1,7 @@
+import { t } from "./i18n.js";
+
 export const VIEW_LABELS = {
+  overview: "Overview",
   context: "Context",
   sources: "Sources",
   prompts: "Prompts",
@@ -21,6 +24,7 @@ export const state = {
   topicId: null,
   workspace: null,
   workflow: null,
+  projectSpec: null,
   view: "projects",
   jobs: [],
   dirty: false,
@@ -39,6 +43,7 @@ export const state = {
 
 export const GLOBAL_VIEWS = new Set([
   "projects",
+  "help",
   "doctor",
   "backups",
   "app_settings",
@@ -51,7 +56,7 @@ export function setDirty(value) {
 
 export function guardUnsaved() {
   if (!state.dirty) return true;
-  return window.confirm("Discard unsaved changes?");
+  return window.confirm(t("error.unsaved"));
 }
 
 export function rememberWorkspace() {

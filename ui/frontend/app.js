@@ -9,6 +9,13 @@ import {
   uploadVisual,
 } from "./api.js";
 import {
+  applyStaticTranslations,
+  getLocale,
+  initI18n,
+  setLocale,
+  t,
+} from "./i18n.js";
+import {
   GLOBAL_VIEWS,
   artifactStatus,
   guardUnsaved,
@@ -27,10 +34,12 @@ import {
   renderFailure,
   renderFinal,
   renderHistory,
+  renderHelpCenter,
   renderJobs,
   renderLoading,
   renderNavigation,
   renderOutline,
+  renderProjectOverview,
   renderProjectRail,
   renderProjects,
   renderPrompts,
@@ -42,6 +51,13 @@ import {
   renderSources,
   renderVisuals,
 } from "./views.js";
+import {
+  FIRST_VIDEO_STEPS,
+  readTutorialProgress,
+  renderFirstVideoGuide,
+  restartTutorial,
+  writeTutorialProgress,
+} from "./tutorial.js";
 
 const elements = {
   projectList: document.querySelector("#project-list"),
@@ -58,6 +74,8 @@ const elements = {
   assemblyDialog: document.querySelector("#assembly-dialog"),
   recoveryDialog: document.querySelector("#recovery-dialog"),
   recoveryMessage: document.querySelector("#recovery-message"),
+  tutorialDialog: document.querySelector("#first-video-guide-dialog"),
+  tutorialContent: document.querySelector("#first-video-guide-content"),
 };
 
 const cache = {
@@ -95,6 +113,7 @@ let pollFailureCount = 0;
 let autosaveTimer = null;
 let autosaving = false;
 let pendingRecoveryBuffer = null;
+let tutorialProgress = readTutorialProgress();
 const JOB_POLL_DELAYS_MS = Object.freeze({
   ACTIVE: 1500,
   IDLE: 15000,
@@ -264,6 +283,7 @@ elements.projectForm.addEventListener("submit", (event) => {
 void initialize();
 
 async function initialize() {
+  await initI18n();
   [cache.operatorSettings, cache.diagnostics, cache.health] = await Promise.all([
     request("/api/operator/settings"),
     request("/api/operator/diagnostics"),
@@ -301,7 +321,7 @@ async function loadProjects() {
   renderChrome();
 }
 
-async function openProject(topicId, preferredView = "context") {
+async function openProject(topicId, preferredView = "overview") {
   if (!guardUnsaved()) return;
   if (state.topicId && state.topicId !== topicId) releaseJobPollLease();
   cancelAutosave();
@@ -364,6 +384,22 @@ async function renderCurrentView() {
   renderChrome();
   if (state.view === "projects") {
     renderProjectPage();
+    return;
+  }
+  if (state.view === "help") {
+    elements.main.innerHTML = renderHelpCenter();
+    elements.main.focus({ preventScroll: true });
+    return;
+  }
+  if (state.view === "overview") {
+    const project = state.projects.find((item) => item.topic_id === state.topicId);
+    elements.main.innerHTML = renderProjectOverview(
+      project,
+      state.workspace,
+      state.workflow,
+      state.projectSpec,
+    );
+    elements.main.focus({ preventScroll: true });
     return;
   }
   if (state.view === "doctor") {
@@ -466,9 +502,17 @@ async function renderCurrentView() {
 
 async function handleAction(action, button) {
   const actions = {
+    "set-locale": () => changeLocale(button.dataset.locale),
     "show-projects": showProjects,
     "open-global": () => openGlobalView(button.dataset.view),
     "create-project": openCreateProjectDialog,
+    "start-first-video-guide": openFirstVideoGuide,
+    "tutorial-close": () => elements.tutorialDialog.close(),
+    "tutorial-skip": skipFirstVideoGuide,
+    "tutorial-previous": () => changeTutorialStep(-1),
+    "tutorial-next": () => changeTutorialStep(1),
+    "tutorial-go": () => goToTutorialStep(button.dataset.view, button.dataset.needsProject === "true"),
+    "tutorial-restart": restartFirstVideoGuide,
     "close-project-dialog": () => elements.projectDialog.close(),
     "open-project": () => openProject(button.dataset.topicId),
     "delete-project": () => deleteProject(button.dataset.topicId),
@@ -641,23 +685,86 @@ function renderProjectPage() {
 
 function globalViewTitle(view) {
   return {
-    projects: "Projects",
-    doctor: "Doctor & Recovery",
-    backups: "Backups",
-    app_settings: "Application Settings",
-  }[view] || "Projects";
+    projects: t("header.projects"),
+    help: t("header.help"),
+    doctor: t("header.doctor"),
+    backups: t("header.backups"),
+    app_settings: t("header.settings"),
+  }[view] || t("header.projects");
 }
 
 function openCreateProjectDialog() {
   const defaults = cache.operatorSettings?.settings;
   if (defaults) {
-    elements.projectForm.elements.language.value = defaults.default_language;
+    elements.projectForm.elements.language.value = getLocale() === "ru"
+      ? "Russian"
+      : defaults.default_language;
     elements.projectForm.elements.style.value = defaults.default_channel_style;
     elements.projectForm.elements.target_duration_minutes.value = String(
       Math.round(defaults.default_target_duration_sec / 60),
     );
   }
+  applyStaticTranslations(elements.projectDialog);
   elements.projectDialog.showModal();
+}
+
+async function changeLocale(locale) {
+  await setLocale(locale);
+  renderChrome();
+  await renderCurrentView();
+  if (elements.tutorialDialog.open) renderTutorialDialog();
+}
+
+function renderTutorialDialog() {
+  elements.tutorialContent.innerHTML = renderFirstVideoGuide(
+    tutorialProgress,
+    Boolean(state.topicId),
+  );
+}
+
+function openFirstVideoGuide() {
+  tutorialProgress = readTutorialProgress();
+  renderTutorialDialog();
+  if (!elements.tutorialDialog.open) elements.tutorialDialog.showModal();
+}
+
+function changeTutorialStep(direction) {
+  const nextStep = tutorialProgress.step + direction;
+  if (nextStep >= FIRST_VIDEO_STEPS.length) {
+    tutorialProgress = { ...tutorialProgress, completed: true, skipped: false };
+    writeTutorialProgress(tutorialProgress);
+    elements.tutorialDialog.close();
+    toast(t("tutorial.completed"), "success", 5200);
+    return;
+  }
+  tutorialProgress = {
+    step: Math.min(Math.max(nextStep, 0), FIRST_VIDEO_STEPS.length - 1),
+    completed: false,
+    skipped: false,
+  };
+  writeTutorialProgress(tutorialProgress);
+  renderTutorialDialog();
+}
+
+function skipFirstVideoGuide() {
+  tutorialProgress = { ...tutorialProgress, skipped: true };
+  writeTutorialProgress(tutorialProgress);
+  elements.tutorialDialog.close();
+  toast(t("tutorial.skipped"));
+}
+
+function restartFirstVideoGuide() {
+  tutorialProgress = restartTutorial();
+  renderTutorialDialog();
+}
+
+async function goToTutorialStep(view, needsProject) {
+  elements.tutorialDialog.close();
+  if (!state.topicId && (needsProject || view === "overview")) {
+    openCreateProjectDialog();
+    return;
+  }
+  await navigate(view);
 }
 
 async function openGlobalView(view) {
@@ -687,35 +794,36 @@ async function refreshAll() {
   await loadProjects();
   if (state.topicId) await refreshWorkspace();
   await renderCurrentView();
-  toast("Workspace refreshed.", "success");
+  toast(t("toast.refreshed"), "success");
 }
 
 async function createProject() {
   const form = new FormData(elements.projectForm);
+  const topic = String(form.get("topic") || "").trim();
+  const note = String(form.get("note") || "").trim();
   const project = await request("/api/projects", {
     method: "POST",
     body: {
-      topic_id: form.get("topic_id"),
       title: form.get("title"),
-      niche: form.get("niche") || null,
+      niche: form.get("audience") || null,
       language: form.get("language"),
       style: form.get("style"),
       target_duration_sec: integerValue(
         form.get("target_duration_minutes"),
         "Target duration",
       ) * 60,
-      context: form.get("context"),
+      context: [topic, note].filter(Boolean).join("\n\n"),
     },
   });
   elements.projectDialog.close();
   elements.projectForm.reset();
   await loadProjects();
-  await openProject(project.topic_id);
-  toast("Project created.", "success");
+  await openProject(project.topic_id, "overview");
+  toast(t("projects.created"), "success", 5200);
 }
 
 async function renameProject(topicId, currentTitle) {
-  const title = window.prompt("New display title", currentTitle || "");
+  const title = window.prompt(t("projects.card.rename"), currentTitle || "");
   if (!title?.trim()) return;
   await request(`/api/projects/${encodeURIComponent(topicId)}/title`, {
     method: "PUT",
@@ -723,21 +831,22 @@ async function renameProject(topicId, currentTitle) {
   });
   await loadProjects();
   renderProjectPage();
-  toast("Project title renamed.", "success");
+  toast(t("projects.renamed"), "success");
 }
 
 async function duplicateProject(topicId, currentTitle) {
-  const newTopicId = window.prompt("New topic ID for the duplicate");
-  if (!newTopicId?.trim()) return;
-  const title = window.prompt("Display title", `${currentTitle || topicId} (copy)`);
+  const title = window.prompt(
+    t("projects.duplicate.prompt"),
+    `${currentTitle || t("project.new.title")} ${t("projects.duplicate.copy_suffix")}`,
+  );
   if (!title?.trim()) return;
   const project = await request(`/api/projects/${encodeURIComponent(topicId)}/duplicate`, {
     method: "POST",
-    body: { new_topic_id: newTopicId.trim(), title: title.trim() },
+    body: { title: title.trim() },
   });
   await loadProjects();
   renderProjectPage();
-  toast(`Project duplicated as ${project.topic_id}.`, "success");
+  toast(t("projects.duplicated"), "success");
 }
 
 async function archiveProject(topicId) {
@@ -2719,8 +2828,14 @@ function applyProductionSnapshot(snapshot) {
       code: "MALFORMED_RESPONSE",
     });
   }
-  state.workspace = snapshot.workspace;
+  state.workspace = {
+    ...snapshot.workspace,
+    render: snapshot.render || null,
+    exports: snapshot.exports || { exports: [] },
+    exportReadiness: snapshot.export_readiness || null,
+  };
   state.workflow = snapshot.workflow;
+  state.projectSpec = snapshot.effective_project_spec || null;
   state.jobs = snapshot.jobs;
 }
 
@@ -2970,7 +3085,7 @@ async function discardPendingRecoveryBuffer() {
 }
 
 function setConnection(connected) {
-  elements.connection.textContent = connected ? "Local" : "Offline";
+  elements.connection.textContent = connected ? t("header.local") : t("header.offline");
   elements.connection.classList.toggle("offline", !connected);
 }
 

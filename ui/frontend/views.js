@@ -6,6 +6,12 @@ import {
   statusClass,
   workflowStageForView,
 } from "./state.js";
+import {
+  formatLocalizedDate,
+  t,
+  translateStatus,
+} from "./i18n.js";
+import { HELP_SECTIONS } from "./help-content.js";
 
 export function escapeHtml(value) {
   return String(value ?? "")
@@ -18,7 +24,7 @@ export function escapeHtml(value) {
 
 export function renderProjectRail(projects, topicId) {
   if (!projects.length) {
-    return '<div class="empty-state">No projects</div>';
+    return `<div class="empty-state compact-empty">${escapeHtml(t("empty.projects.title"))}</div>`;
   }
   return projects
     .map(
@@ -29,7 +35,7 @@ export function renderProjectRail(projects, topicId) {
                 data-topic-id="${escapeHtml(project.topic_id)}"
                 ${project.error ? "disabled" : ""}>
           <strong>${escapeHtml(project.title)}</strong>
-          <span>${escapeHtml(project.topic_id)} / ${escapeHtml(project.current_stage)}</span>
+          <span>${escapeHtml(t("projects.card.stage"))}: ${escapeHtml(viewLabel(project.current_stage))}</span>
         </button>`,
     )
     .join("");
@@ -39,17 +45,17 @@ export function renderNavigation(view, workspace, workflow) {
   if (!workspace) return "";
   const stages = workflow?.stages || [];
   if (!stages.length) {
-    return '<div class="nav-error" role="status">Workflow state is unavailable.</div>';
+    return `<div class="nav-error" role="status">${escapeHtml(t("error.generic"))}</div>`;
   }
   const currentStage = workflowStageForView(workflow, view) || stages[0];
   return `
-    <div class="nav-heading">${escapeHtml(workspace.topic_id)}</div>
-    <div class="workflow-stages" aria-label="Production stages">
+    <div class="nav-heading">${escapeHtml(t("workflow.title"))}</div>
+    <div class="workflow-stages" aria-label="${escapeHtml(t("workflow.title"))}">
     ${stages.map((stage, index) => {
       const status = navStatus(stage);
       const active = currentStage.key === stage.key;
-      const label = escapeHtml(stage.label);
-      const statusLabel = escapeHtml(status.replaceAll("_", " "));
+      const label = escapeHtml(t(`workflow.${stage.key}.title`));
+      const statusLabel = escapeHtml(translateStatus(status));
       return `
         <section class="workflow-stage ${active ? "active" : ""}">
         <button class="stage-button ${active ? "active" : ""}"
@@ -73,7 +79,7 @@ export function renderNavigation(view, workspace, workflow) {
                       data-action="navigate"
                       data-view="${escapeHtml(key)}"
                       ${view === key ? 'aria-current="page"' : ""}>
-                ${escapeHtml(VIEW_LABELS[key] || key)}
+                ${escapeHtml(viewLabel(key))}
               </button>`).join("")}
           </div>` : ""}
         </section>`;
@@ -97,24 +103,24 @@ export function renderProjects(
   });
   return `
     <section class="view">
-      ${viewHeader("Projects", `${projects.length} local project${projects.length === 1 ? "" : "s"}`, `
-        <button class="primary" type="button" data-action="create-project">Create project</button>
+      ${viewHeader(t("projects.title"), t("projects.count", { count: projects.length }), `
+        <button class="primary" type="button" data-action="create-project">${escapeHtml(t("projects.empty.action"))}</button>
       `)}
       ${registryError ? `<div class="error-banner">${escapeHtml(registryError)} Open Doctor to inspect and rebuild the registry.</div>` : ""}
       <div class="project-tools">
-        <label>Search projects
-          <input id="project-search" value="${escapeHtml(search)}" placeholder="Title or topic ID">
+        <label>${escapeHtml(t("projects.search.label"))}
+          <input id="project-search" value="${escapeHtml(search)}" placeholder="${escapeHtml(t("projects.search.placeholder"))}">
         </label>
-        <label>Status
+        <label>${escapeHtml(t("common.status"))}
           <select id="project-status-filter">
             ${[
-              ["active", "Active"],
-              ["all", "All"],
-              ["archived", "Archived"],
-              ["HEALTHY", "Healthy"],
-              ["DRAFTS", "Has drafts"],
-              ["STALE", "Stale"],
-              ["BROKEN", "Broken"],
+              ["active", t("projects.filter.active")],
+              ["all", t("projects.filter.all")],
+              ["archived", t("projects.filter.archived")],
+              ["HEALTHY", t("projects.filter.healthy")],
+              ["DRAFTS", t("projects.filter.drafts")],
+              ["STALE", t("projects.filter.stale")],
+              ["BROKEN", t("projects.filter.broken")],
             ].map(([value, label]) => `<option value="${value}" ${statusFilter === value ? "selected" : ""}>${label}</option>`).join("")}
           </select>
         </label>
@@ -125,8 +131,8 @@ export function renderProjects(
         </div>` : `
         <div class="panel empty-state">
           ${projects.length
-            ? "No projects match the current filters."
-            : '<button class="primary" type="button" data-action="create-project">Create first project</button>'}
+            ? escapeHtml(t("projects.no_match"))
+            : `<div class="empty-projects-hero"><div class="empty-illustration" aria-hidden="true">▶</div><h2>${escapeHtml(t("projects.empty.title"))}</h2><p>${escapeHtml(t("projects.empty.body"))}</p><button class="primary" type="button" data-action="create-project">${escapeHtml(t("projects.empty.action"))}</button></div>`}
         </div>`}
     </section>`;
 }
@@ -137,7 +143,7 @@ function renderProjectCard(project) {
     <article class="project-card">
       <div>
         <h2>${escapeHtml(project.title)}</h2>
-        <div class="topic-id">${escapeHtml(project.topic_id)}</div>
+        <div class="project-stage-label">${escapeHtml(t("projects.card.stage"))}: ${escapeHtml(viewLabel(project.current_stage))}</div>
       </div>
       <div class="badge-row">
         ${badge(project.status)}
@@ -148,21 +154,21 @@ function renderProjectCard(project) {
         ${badge(project.validation_state)}
       </div>
       <div class="timestamp">
-        Modified ${formatDate(project.last_modified)}
+        ${escapeHtml(t("projects.card.modified", { date: formatLocalizedDate(project.last_modified) }))}
         ${lastJob ? ` / ${escapeHtml(lastJob.operation)}: ${escapeHtml(lastJob.status)}` : ""}
       </div>
       ${project.error ? `<div class="error-banner">${escapeHtml(project.error)}</div>` : ""}
       <div class="inline-actions">
         <button class="primary" type="button" data-action="open-project"
                 data-topic-id="${escapeHtml(project.topic_id)}"
-                ${project.error ? "disabled" : ""}>Open</button>
-        <button type="button" data-action="rename-project" data-topic-id="${escapeHtml(project.topic_id)}" data-title="${escapeHtml(project.title)}">Rename</button>
-        <button type="button" data-action="duplicate-project" data-topic-id="${escapeHtml(project.topic_id)}" data-title="${escapeHtml(project.title)}">Duplicate</button>
-        <button type="button" data-action="backup-project" data-topic-id="${escapeHtml(project.topic_id)}">Backup</button>
+                ${project.error ? "disabled" : ""}>${escapeHtml(t("common.open"))}</button>
+        <button type="button" data-action="rename-project" data-topic-id="${escapeHtml(project.topic_id)}" data-title="${escapeHtml(project.title)}">${escapeHtml(t("projects.card.rename"))}</button>
+        <button type="button" data-action="duplicate-project" data-topic-id="${escapeHtml(project.topic_id)}" data-title="${escapeHtml(project.title)}">${escapeHtml(t("projects.card.duplicate"))}</button>
+        <button type="button" data-action="backup-project" data-topic-id="${escapeHtml(project.topic_id)}">${escapeHtml(t("projects.card.backup"))}</button>
         ${project.archived
-          ? `<button type="button" data-action="unarchive-project" data-topic-id="${escapeHtml(project.topic_id)}">Unarchive</button>`
-          : `<button type="button" data-action="archive-project" data-topic-id="${escapeHtml(project.topic_id)}">Archive</button>`}
-        <button class="danger" type="button" data-action="delete-project" data-topic-id="${escapeHtml(project.topic_id)}">Delete</button>
+          ? `<button type="button" data-action="unarchive-project" data-topic-id="${escapeHtml(project.topic_id)}">${escapeHtml(t("projects.card.unarchive"))}</button>`
+          : `<button type="button" data-action="archive-project" data-topic-id="${escapeHtml(project.topic_id)}">${escapeHtml(t("projects.card.archive"))}</button>`}
+        <button class="danger" type="button" data-action="delete-project" data-topic-id="${escapeHtml(project.topic_id)}">${escapeHtml(t("projects.card.delete"))}</button>
       </div>
     </article>`;
 }
@@ -230,6 +236,142 @@ export function renderSources(payload) {
       </div>
       <div class="info-banner">Checksums prevent duplicate content. Disabled sources stay stored but are excluded from factual evidence. No crawling or URL downloads are performed.</div>
     </section>`;
+}
+
+export function renderHelpCenter() {
+  return `
+    <section class="view help-center">
+      ${viewHeader(t("help.title"), t("help.subtitle"), `
+        <button class="primary" type="button" data-action="start-first-video-guide">${escapeHtml(t("help.first_video.action"))}</button>
+      `)}
+      <div class="help-intro panel">
+        <div class="help-intro-mark" aria-hidden="true">?</div>
+        <div><h2>${escapeHtml(t("help.welcome.title"))}</h2><p>${escapeHtml(t("help.welcome.body"))}</p></div>
+      </div>
+      <nav class="help-grid" aria-label="${escapeHtml(t("help.title"))}">
+        ${HELP_SECTIONS.map((section, index) => `
+          <a class="help-card" href="#help-${escapeHtml(section.id)}">
+            <span>${String(index + 1).padStart(2, "0")}</span>
+            <strong>${escapeHtml(t(section.titleKey))}</strong>
+            <small>${escapeHtml(t(section.summaryKey))}</small>
+          </a>
+        `).join("")}
+      </nav>
+      <div class="help-articles">
+        ${HELP_SECTIONS.map((section) => `
+          <article id="help-${escapeHtml(section.id)}" class="panel help-article">
+            <h2>${escapeHtml(t(section.titleKey))}</h2>
+            <p>${escapeHtml(t(section.bodyKey))}</p>
+          </article>
+        `).join("")}
+      </div>
+    </section>`;
+}
+
+export function renderProjectOverview(project, workspace, workflow, projectSpec) {
+  const stages = workflow?.stages || [];
+  const readyCount = stages.filter((stage) => stage.state === "READY").length;
+  const nextStage = stages.find((stage) => stage.state !== "READY") || stages.at(-1);
+  const config = projectSpec?.config?.script || {};
+  const durationMinutes = Math.round(Number(config.target_duration_sec || 0) / 60);
+  const produceStage = stages.find((stage) => stage.key === "produce");
+  const latest = {
+    script: workspace?.final_script?.summary?.available,
+    audio: produceStage?.evidence?.checks?.["audio.attached"] === "READY",
+    render: workspace?.render?.current_video_revision,
+    export: workspace?.exports?.exports?.length,
+  };
+  return `
+    <section class="view project-overview">
+      ${viewHeader(project?.title || t("overview.title"), t("overview.title"), `
+        <button class="primary" type="button" data-action="navigate" data-view="${escapeHtml(nextStage?.primary_view || "context")}">${escapeHtml(t("common.continue"))}</button>
+      `)}
+      <div class="overview-hero panel">
+        <div>
+          <span class="eyebrow">${escapeHtml(t("overview.progress"))}</span>
+          <strong class="overview-progress-value">${readyCount} / ${stages.length || 7}</strong>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="${stages.length || 7}" aria-valuenow="${readyCount}">
+            <span style="width:${stages.length ? (readyCount / stages.length) * 100 : 0}%"></span>
+          </div>
+        </div>
+        <dl class="project-facts">
+          <div><dt>${escapeHtml(t("projects.card.duration"))}</dt><dd>${durationMinutes || "—"} ${escapeHtml(t("duration.minutes_short"))}</dd></div>
+          <div><dt>${escapeHtml(t("projects.card.language"))}</dt><dd>${escapeHtml(config.language || "—")}</dd></div>
+          <div><dt>${escapeHtml(t("project.field.style"))}</dt><dd>${escapeHtml(config.style || "—")}</dd></div>
+        </dl>
+      </div>
+      ${nextStage ? `
+        <section class="next-action-card" aria-labelledby="next-action-title">
+          <div>
+            <span class="eyebrow">${escapeHtml(t("overview.next"))}</span>
+            <h2 id="next-action-title">${escapeHtml(t(`workflow.${nextStage.key}.title`))}</h2>
+            <p>${escapeHtml(t(`workflow.${nextStage.key}.description`))}</p>
+          </div>
+          <button class="primary" type="button" data-action="navigate" data-view="${escapeHtml(nextStage.primary_view)}">${escapeHtml(stageAction(nextStage))}</button>
+        </section>` : ""}
+      <section class="overview-stage-section">
+        <div class="section-title-row"><div><span class="eyebrow">${escapeHtml(t("workflow.title"))}</span><h2>${escapeHtml(t("overview.all_stages"))}</h2></div></div>
+        <div class="overview-stage-grid">
+          ${stages.map((stage, index) => renderOverviewStage(stage, index)).join("")}
+        </div>
+      </section>
+      <section class="latest-grid" aria-label="${escapeHtml(t("overview.latest_results"))}">
+        ${overviewLatestCard("script", latest.script, "final")}
+        ${overviewLatestCard("audio", latest.audio, "audio")}
+        ${overviewLatestCard("render", latest.render, "render")}
+        ${overviewLatestCard("export", latest.export, "export")}
+      </section>
+      <details class="technical-details panel">
+        <summary>${escapeHtml(t("overview.technical_details"))}</summary>
+        <dl class="detail-list">
+          <div><dt>${escapeHtml(t("overview.internal_id"))}</dt><dd class="mono">${escapeHtml(project?.topic_id || workflow?.topic_id || "—")}</dd></div>
+          <div><dt>${escapeHtml(t("overview.specification"))}</dt><dd class="mono">${escapeHtml(shortHash(projectSpec?.spec_sha256))}</dd></div>
+        </dl>
+      </details>
+    </section>`;
+}
+
+function renderOverviewStage(stage, index) {
+  const blockers = stage.blockers || [];
+  return `
+    <article class="overview-stage-card ${statusClass(stage.state)}">
+      <div class="stage-card-top">
+        <span class="stage-number">${index + 1}</span>
+        ${badge(translateStatus(stage.state), statusClass(stage.state))}
+      </div>
+      <h3>${escapeHtml(t(`workflow.${stage.key}.title`))}</h3>
+      <p>${escapeHtml(t(`workflow.${stage.key}.description`))}</p>
+      <div class="stage-completion"><strong>${escapeHtml(t("workflow.completion"))}</strong><span>${escapeHtml(stageCompletion(stage))}</span></div>
+      ${blockers.length ? `<div class="stage-blocker"><strong>${escapeHtml(t("workflow.blockers"))}</strong><span>${escapeHtml(blockers[0])}</span></div>` : ""}
+      <button type="button" data-action="navigate" data-view="${escapeHtml(stage.primary_view)}">${escapeHtml(stageAction(stage))}</button>
+    </article>`;
+}
+
+function stageCompletion(stage) {
+  const evidence = stage.evidence || {};
+  if (stage.key === "project") return evidence.context_available ? t("overview.complete.project") : t("overview.incomplete.project");
+  if (stage.key === "research") return t("overview.sources_count", { count: evidence.source_count || 0 });
+  if (stage.key === "write") return t("overview.artifacts_count", { count: evidence.artifacts_with_progress || 0 });
+  if (stage.key === "review") return evidence.stale ? t("status.stale") : translateStatus(stage.state);
+  if (stage.key === "render") return evidence.validated_video ? t("overview.complete.render") : t("overview.incomplete.render");
+  if (stage.key === "deliver") return t("overview.exports_count", { count: evidence.export_count || 0 });
+  return translateStatus(stage.state);
+}
+
+function stageAction(stage) {
+  if (stage.state === "READY") return t("workflow.action.review");
+  const key = `workflow.${stage.key}.action`;
+  const value = t(key);
+  return value.startsWith("⟦") ? t("common.continue") : value;
+}
+
+function overviewLatestCard(kind, available, view) {
+  return `
+    <article class="latest-card ${available ? "available" : ""}">
+      <span class="latest-icon" aria-hidden="true">${{ script: "Aa", audio: "◖", render: "▶", export: "↗" }[kind]}</span>
+      <div><h3>${escapeHtml(t(`overview.latest_${kind}`))}</h3><p>${escapeHtml(available ? t("common.ready") : t("overview.none_yet"))}</p></div>
+      <button type="button" data-action="navigate" data-view="${escapeHtml(view)}">${escapeHtml(t("common.open"))}</button>
+    </article>`;
 }
 
 function renderSourceCard(source) {
@@ -2090,6 +2232,18 @@ function formatDate(value) {
         dateStyle: "medium",
         timeStyle: "short",
       }).format(date);
+}
+
+function viewLabel(key) {
+  const normalized = String(key || "overview");
+  const aliases = {
+    app_settings: "settings",
+    final_script: "final",
+    scene_scripts: "scripts",
+    context: "context",
+  };
+  const translated = t(`view.${aliases[normalized] || normalized}`);
+  return translated.startsWith("⟦") ? (VIEW_LABELS[normalized] || normalized) : translated;
 }
 
 function formatDuration(seconds) {

@@ -38,6 +38,11 @@ STATIC_FILES = {
     "/frontend/api.js": ("api.js", "application/javascript; charset=utf-8"),
     "/frontend/state.js": ("state.js", "application/javascript; charset=utf-8"),
     "/frontend/views.js": ("views.js", "application/javascript; charset=utf-8"),
+    "/frontend/i18n.js": ("i18n.js", "application/javascript; charset=utf-8"),
+    "/frontend/help-content.js": ("help-content.js", "application/javascript; charset=utf-8"),
+    "/frontend/tutorial.js": ("tutorial.js", "application/javascript; charset=utf-8"),
+    "/frontend/i18n/en.json": ("i18n/en.json", "application/json; charset=utf-8"),
+    "/frontend/i18n/ru.json": ("i18n/ru.json", "application/json; charset=utf-8"),
     "/frontend/text-factory-mark.png": ("text-factory-mark.png", "image/png"),
 }
 _WORKSPACE_API: WorkspaceApi | None = None
