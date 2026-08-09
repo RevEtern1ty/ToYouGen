@@ -122,3 +122,42 @@ def test_first_video_tutorial_is_resumable_and_has_eight_direct_steps() -> None:
     assert '"tutorial-go"' in app
     assert '"tutorial-restart"' in app
     assert '"/frontend/tutorial.js"' in routes
+
+
+def test_central_field_help_registry_covers_required_settings() -> None:
+    source = (FRONTEND / "field-help.js").read_text(encoding="utf-8")
+    routes = (ROOT / "ui" / "backend" / "routes.py").read_text(encoding="utf-8")
+    required = {
+        "text_provider",
+        "model",
+        "endpoint",
+        "timeout",
+        "retry_count",
+        "default_language",
+        "channel_style",
+        "default_duration",
+        "text_api_key",
+        "application_port",
+        "ffmpeg_path",
+        "ffprobe_path",
+        "asset_size_limit",
+        "tts_provider",
+        "tts_model",
+        "tts_voice",
+        "tts_endpoint",
+        "tts_timeout",
+        "tts_api_key",
+        "provider_qualification",
+        "pricing_information",
+        "data_dir",
+        "output_dir",
+        "export_dir",
+        "backup_dir",
+    }
+
+    for field in required:
+        assert f'{field}: defineField("{field}"' in source
+    assert 'translationKey: `field_help.${id}`' in source
+    assert 'restartRequired' in source
+    assert 'privacyImpact' in source
+    assert '"/frontend/field-help.js"' in routes

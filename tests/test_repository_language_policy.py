@@ -7,6 +7,7 @@ import pytest
 
 from scripts.check_repository_language import (
     AllowEntry,
+    is_allowed,
     load_allowlist,
     scan_filename,
     scan_paths,
@@ -64,6 +65,14 @@ def test_reasoned_allowlist_skips_only_its_path_prefix(tmp_path: Path) -> None:
     assert allowed == 1
     assert violations
     assert {item.path for item in violations} == {"code.md"}
+
+
+def test_allowlist_supports_an_exact_file_without_allowing_siblings() -> None:
+    entries = (AllowEntry("ui/frontend/i18n/ru.json", "Russian catalog."),)
+
+    assert is_allowed("ui/frontend/i18n/ru.json", entries)
+    assert not is_allowed("ui/frontend/i18n/ru.json.bak", entries)
+    assert not is_allowed("ui/frontend/i18n/other.json", entries)
 
 
 def test_allowlist_requires_a_reason_and_safe_prefix(tmp_path: Path) -> None:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -109,18 +110,20 @@ class OperatorSettingsService:
         merged = deepcopy(self.default_settings)
         merged.update(stored)
         validated = self._validate(merged, allow_legacy_remote=True)
+        resolved_paths = {
+            field: str(self.resolve_runtime_path(validated[field], field))
+            for field in (
+                "data_dir",
+                "output_dir",
+                "export_dir",
+                "backup_dir",
+            )
+        }
+        resolved_paths["logs_dir"] = str(self.log_root)
         return {
             "initialized": initialized,
             "settings": validated,
-            "resolved_paths": {
-                field: str(self.resolve_runtime_path(validated[field], field))
-                for field in (
-                    "data_dir",
-                    "output_dir",
-                    "export_dir",
-                    "backup_dir",
-                )
-            },
+            "resolved_paths": resolved_paths,
             "secret_status": self.secret_store.status(SECRET_FIELDS),
             "secret_store": self.secret_store.metadata(),
             "provider_privacy": _provider_privacy(validated),
@@ -211,6 +214,39 @@ class OperatorSettingsService:
         if field not in SECRET_FIELDS:
             raise ValidationError("unknown secret field")
         return self.secret_store.get(field)
+
+    @property
+    def log_root(self) -> Path:
+        suffix = "logs" if self.managed_runtime else "output/.toyougen/logs"
+        return ensure_within_root(self.base_dir / suffix, self.base_dir)
+
+    def known_folders(self) -> dict[str, Path]:
+        snapshot = self.get_settings()
+        paths = snapshot["resolved_paths"]
+        return {
+            "projects": Path(paths["data_dir"]),
+            "outputs": Path(paths["output_dir"]),
+            "exports": Path(paths["export_dir"]),
+            "backups": Path(paths["backup_dir"]),
+            "logs": Path(paths["logs_dir"]),
+        }
+
+    def open_known_folder(
+        self,
+        folder: str,
+        *,
+        opener: Any | None = None,
+    ) -> dict[str, str]:
+        known = self.known_folders()
+        if folder not in known:
+            raise ValidationError("unknown managed folder")
+        path = ensure_within_root(known[folder], self.base_dir)
+        path.mkdir(parents=True, exist_ok=True)
+        selected_opener = opener or getattr(os, "startfile", None)
+        if selected_opener is None:
+            raise ValidationError("opening folders is supported on Windows only")
+        selected_opener(str(path))
+        return {"status": "OPENED", "folder": folder, "path": str(path)}
 
     @property
     def topics_file(self) -> Path:

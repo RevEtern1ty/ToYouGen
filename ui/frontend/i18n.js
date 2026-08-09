@@ -50,6 +50,8 @@ export function translateStatus(value) {
     generated: "generated",
     ready_with_warnings: "blocked",
     invalid: "failed",
+    valid: "valid",
+    default: "default",
   };
   return t(`status.${aliases[normalized] || normalized}`);
 }

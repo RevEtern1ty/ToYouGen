@@ -90,8 +90,7 @@ def load_allowlist(path: Path) -> tuple[AllowEntry, ...]:
             raise ValueError(f"allowlist entry {index} has an unsafe path_prefix")
         if not reason:
             raise ValueError(f"allowlist entry {index} requires a nonempty reason")
-        if not prefix.endswith("/"):
-            prefix += "/"
+        prefix = prefix.rstrip("/")
         entries.append(AllowEntry(path_prefix=prefix, reason=reason))
     return tuple(entries)
 
@@ -137,7 +136,11 @@ def _release_manifest_paths(manifest_path: Path) -> list[str]:
 
 def is_allowed(path: str, entries: Sequence[AllowEntry]) -> bool:
     normalized = path.replace("\\", "/")
-    return any(normalized.startswith(entry.path_prefix) for entry in entries)
+    return any(
+        normalized == entry.path_prefix.rstrip("/")
+        or normalized.startswith(f"{entry.path_prefix.rstrip('/')}/")
+        for entry in entries
+    )
 
 
 def script_name(character: str) -> str:

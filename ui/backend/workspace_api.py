@@ -111,6 +111,7 @@ ROUTES = (
     _route("POST", r"/api/operator/storage/preview", "operator_storage_preview"),
     _route("POST", r"/api/operator/storage/cleanup", "operator_storage_cleanup"),
     _route("POST", r"/api/operator/storage/pin", "operator_storage_pin"),
+    _route("POST", r"/api/operator/folders/open", "operator_folder_open"),
     _route("POST", r"/api/operator/backups", "operator_backup_create"),
     _route(
         "GET",
@@ -1048,6 +1049,12 @@ class WorkspaceApi:
             return self.operator_settings.get_settings(), 200
         if action == "operator_settings_save":
             return self.operator_settings.update_settings(body_loader()), 200
+        if action == "operator_folder_open":
+            data = body_loader()
+            _reject_unknown_fields(data, {"folder"}, "open folder request")
+            return self.operator_settings.open_known_folder(
+                _required_string(data, "folder")
+            ), 200
         if action == "operator_provider_qualification":
             return self.provider_qualification.snapshot(), 200
         if action == "operator_recovery":

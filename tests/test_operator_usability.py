@@ -77,6 +77,27 @@ def test_operator_settings_validate_paths_and_redact_secrets(tmp_path: Path) -> 
     assert service.get_settings()["settings"]["application_port"] == 8877
 
 
+def test_operator_settings_open_only_backend_known_folders(tmp_path: Path) -> None:
+    service = _settings(tmp_path)
+    opened: list[str] = []
+
+    result = service.open_known_folder("exports", opener=opened.append)
+
+    assert result["status"] == "OPENED"
+    assert Path(result["path"]).resolve().is_relative_to(tmp_path.resolve())
+    assert opened == [result["path"]]
+    assert Path(result["path"]).is_dir()
+    assert set(service.known_folders()) == {
+        "projects",
+        "outputs",
+        "exports",
+        "backups",
+        "logs",
+    }
+    with pytest.raises(ValidationError, match="unknown managed folder"):
+        service.open_known_folder("C:/Windows", opener=opened.append)
+
+
 def test_first_run_diagnostics_are_actionable_and_secret_safe(
     tmp_path: Path,
 ) -> None:

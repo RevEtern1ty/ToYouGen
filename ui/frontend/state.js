@@ -30,6 +30,7 @@ export const state = {
   dirty: false,
   loading: false,
   promptStage: "outline",
+  promptMode: "simple",
   sceneId: null,
   scriptSceneId: null,
   outlineMode: "structured",
@@ -39,6 +40,7 @@ export const state = {
   registryError: null,
   projectSearch: "",
   projectStatusFilter: "active",
+  settingsTab: "basic",
 };
 
 export const GLOBAL_VIEWS = new Set([

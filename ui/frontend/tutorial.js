@@ -68,7 +68,12 @@ export function renderFirstVideoGuide(progress, hasProject) {
         <div class="tutorial-step-number" aria-hidden="true">${String(number).padStart(2, "0")}</div>
         <div>
           <h3>${escapeHtml(t(`tutorial.${current.key}.title`))}</h3>
-          <p>${escapeHtml(t(`tutorial.${current.key}.body`))}</p>
+          <dl class="tutorial-step-details">
+            <div><dt>${escapeHtml(t("tutorial.what"))}</dt><dd>${escapeHtml(t(`tutorial.${current.key}.body`))}</dd></div>
+            <div><dt>${escapeHtml(t("tutorial.why"))}</dt><dd>${escapeHtml(t(`tutorial.${current.key}.why`))}</dd></div>
+            <div><dt>${escapeHtml(t("tutorial.expected"))}</dt><dd>${escapeHtml(t(`tutorial.${current.key}.expected`))}</dd></div>
+            <div><dt>${escapeHtml(t("tutorial.trouble"))}</dt><dd>${escapeHtml(t(`tutorial.${current.key}.trouble`))}</dd></div>
+          </dl>
           ${projectBlocked ? `<div class="info-banner">${escapeHtml(t("tutorial.project_required"))}</div>` : ""}
         </div>
       </section>

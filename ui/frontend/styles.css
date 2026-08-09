@@ -517,6 +517,34 @@ dialog {
   line-height: 1.65;
 }
 
+.tutorial-step-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.tutorial-step-details > div {
+  padding: 11px;
+  border-radius: 11px;
+  background: rgb(255 255 255 / 76%);
+}
+
+.tutorial-step-details dt {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.tutorial-step-details dd {
+  margin: 5px 0 0;
+  color: #4e5d6b;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .tutorial-step-card .info-banner {
   margin-top: 16px;
 }
@@ -680,6 +708,410 @@ dialog {
   margin-top: 16px;
 }
 
+.stage-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 16px;
+}
+
+.text-button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent);
+}
+
+.stage-guide {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 22px;
+  padding: 22px;
+  border: 1px solid #c8d8ee;
+  border-radius: var(--radius);
+  background: linear-gradient(145deg, #f7f9ff, #f1faf8);
+}
+
+.stage-guide-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.stage-guide-heading h2,
+.stage-guide-heading p {
+  margin: 0;
+}
+
+.stage-guide-heading h2 {
+  margin-top: 4px;
+  font-size: 23px;
+}
+
+.stage-guide-heading p {
+  max-width: 72ch;
+  margin-top: 6px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.stage-guide-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.stage-guide-facts > div {
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 76%);
+}
+
+.stage-guide-facts strong {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.stage-guide-facts .has-blocker {
+  background: var(--amber-soft);
+  color: #684b17;
+}
+
+.stage-guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.prompt-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+
+.prompt-mode-row p {
+  max-width: 70ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.prompt-stage-tabs {
+  margin-bottom: 14px;
+}
+
+.prompt-simple-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.75fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.prompt-story-card {
+  display: grid;
+  gap: 14px;
+}
+
+.prompt-story-card .panel-heading h2,
+.prompt-profile-card .panel-heading h2,
+.prompt-preview-card .panel-heading h2,
+.prompt-history-panel .panel-heading h2 {
+  margin: 3px 0 0;
+}
+
+.story-instructions {
+  min-height: 300px;
+  line-height: 1.6;
+}
+
+.prompt-profile-grid {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 0;
+}
+
+.prompt-profile-grid > div {
+  display: grid;
+  grid-template-columns: minmax(100px, 0.7fr) minmax(0, 1.3fr);
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.prompt-profile-grid dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.prompt-profile-grid dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+
+.prompt-preview-card {
+  grid-column: 1 / -1;
+}
+
+.prompt-preview-card details {
+  margin-top: 12px;
+}
+
+.prompt-preview-card summary {
+  cursor: pointer;
+  font-weight: 750;
+}
+
+.prompt-preview-card pre {
+  max-height: 360px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.prompt-advanced-layout {
+  margin-top: 0;
+}
+
+.prompt-variable-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.prompt-variable-card {
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.prompt-variable-name {
+  color: var(--teal);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-weight: 800;
+}
+
+.prompt-variable-card small,
+.prompt-variable-card em {
+  color: var(--muted);
+  font-size: 11px;
+  font-style: normal;
+}
+
+.friendly-revision {
+  display: grid;
+  gap: 7px;
+  padding: 14px;
+}
+
+.friendly-revision .technical-details {
+  margin: 2px 0 0;
+}
+
+.settings-tabs {
+  position: sticky;
+  top: 76px;
+  z-index: 6;
+  width: fit-content;
+  margin-bottom: 18px;
+  padding: 4px;
+  box-shadow: var(--shadow-soft);
+  background: rgb(255 255 255 / 94%);
+  backdrop-filter: blur(14px);
+}
+
+.settings-tab-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.settings-tab-panel[hidden] {
+  display: none;
+}
+
+.settings-readiness-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.settings-readiness-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 16px;
+  border: 1px solid #ead5ac;
+  border-radius: 15px;
+  background: #fffaf0;
+}
+
+.settings-readiness-card.ready {
+  border-color: #b9d8c1;
+  background: #f4fbf6;
+}
+
+.settings-readiness-icon,
+.privacy-mark,
+.storage-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: var(--shadow-soft);
+  color: var(--teal);
+  font-weight: 850;
+}
+
+.settings-readiness-card p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.settings-section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.settings-section-heading h2,
+.settings-section-heading p {
+  margin: 0;
+}
+
+.settings-section-heading p {
+  margin-top: 5px;
+  color: var(--muted);
+}
+
+.field-help {
+  display: inline-block;
+  margin-left: 6px;
+  vertical-align: baseline;
+  font-weight: 400;
+}
+
+.field-help summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 11px;
+  list-style: none;
+}
+
+.field-help summary::-webkit-details-marker {
+  display: none;
+}
+
+.field-help > div {
+  position: absolute;
+  z-index: 9;
+  width: min(360px, calc(100vw - 40px));
+  margin-top: 6px;
+  padding: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  background: var(--paper);
+}
+
+.field-help p {
+  margin: 0;
+  color: #4b5966;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.field-help p + p,
+.field-help p + span {
+  display: block;
+  margin-top: 8px;
+}
+
+.privacy-hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  background: linear-gradient(145deg, #f5fbf9, #f4f7ff);
+}
+
+.privacy-hero h2,
+.privacy-hero p {
+  margin: 0;
+}
+
+.privacy-hero p {
+  max-width: 80ch;
+  margin-top: 6px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.storage-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.storage-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--paper);
+}
+
+.storage-card code {
+  display: block;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.provider-privacy-card {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid #b9d8c1;
+  border-radius: var(--radius);
+  background: #f4fbf6;
+}
+
+.provider-privacy-card.remote {
+  border-color: #e1c48b;
+  background: #fff8ea;
+}
+
+.provider-privacy-card h2,
+.provider-privacy-card p {
+  margin: 4px 0 0;
+}
+
 .latest-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -757,8 +1189,34 @@ dialog {
   .detail-list,
   .overview-stage-grid,
   .latest-grid,
-  .help-grid {
+  .help-grid,
+  .stage-guide-facts {
     grid-template-columns: 1fr;
+  }
+
+  .prompt-simple-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-readiness-grid,
+  .storage-card-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .storage-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .storage-card button {
+    grid-column: 1 / -1;
+  }
+
+  .prompt-mode-row {
+    display: grid;
+  }
+
+  .stage-guide-heading {
+    display: grid;
   }
 
   .next-action-card {
@@ -782,6 +1240,10 @@ dialog {
   .tutorial-step-card {
     grid-template-columns: 1fr;
     padding: 18px;
+  }
+
+  .tutorial-step-details {
+    grid-template-columns: 1fr;
   }
 
   .tutorial-actions {

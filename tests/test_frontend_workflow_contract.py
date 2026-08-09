@@ -82,15 +82,17 @@ def test_provider_settings_expose_privacy_qualification_and_pricing_truth() -> N
     app = Path("ui/frontend/app.js").read_text(encoding="utf-8")
     views = Path("ui/frontend/views.js").read_text(encoding="utf-8")
     routes = Path("ui/backend/workspace_api.py").read_text(encoding="utf-8")
+    english = Path("ui/frontend/i18n/en.json").read_text(encoding="utf-8")
 
     assert '"remote_http"' in views
     assert "setting-text-remote-consent" in views
     assert "setting-remote-host-preview" in views
     assert "portable_secret_store_consent" in app
-    assert "Delete stored text key" in views
-    assert "Provider qualification" in views
-    assert "never run automatically" in views
+    assert 't("settings.secret.delete_text")' in views
+    assert "Delete the stored text-provider key" in english
+    assert "field_help.provider_qualification.label" in english
+    assert "never run automatically" in english
     assert "/api/operator/provider-qualification" in app
-    assert "Pricing provenance" in views
-    assert "UNKNOWN or EXPIRED" in views
+    assert "field_help.pricing_information.label" in english
+    assert "Unknown or expired prices" in english
     assert 'r"/api/operator/provider-qualification"' in routes

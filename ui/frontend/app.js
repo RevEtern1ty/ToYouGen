@@ -49,6 +49,7 @@ import {
   renderScripts,
   renderSettings,
   renderSources,
+  renderStageGuide,
   renderVisuals,
 } from "./views.js";
 import {
@@ -158,6 +159,10 @@ document.addEventListener("input", (event) => {
 });
 
 document.addEventListener("change", (event) => {
+  if (event.target.id === "setting-interface-language") {
+    void runAction(() => changeLocale(event.target.value));
+    return;
+  }
   if (event.target.id === "history-target") {
     void runAction(() => loadHistory(event.target.value));
   }
@@ -184,6 +189,9 @@ document.addEventListener("visibilitychange", () => {
 });
 
 window.addEventListener("pagehide", releaseJobPollLease);
+
+const stageGuideObserver = new MutationObserver(ensureStageGuide);
+stageGuideObserver.observe(elements.main, { childList: true });
 
 function syncTextProviderDefaults(providerControlId) {
   const project = providerControlId === "project-setting-provider";
@@ -423,6 +431,8 @@ async function renderCurrentView() {
     elements.main.innerHTML = renderAppSettings(
       cache.operatorSettings,
       cache.providerQualification,
+      state.settingsTab,
+      cache.diagnostics,
     );
     return;
   }
@@ -513,6 +523,7 @@ async function handleAction(action, button) {
     "tutorial-next": () => changeTutorialStep(1),
     "tutorial-go": () => goToTutorialStep(button.dataset.view, button.dataset.needsProject === "true"),
     "tutorial-restart": restartFirstVideoGuide,
+    "learn-stage": () => openStageHelp(button.dataset.stage),
     "close-project-dialog": () => elements.projectDialog.close(),
     "open-project": () => openProject(button.dataset.topicId),
     "delete-project": () => deleteProject(button.dataset.topicId),
@@ -523,6 +534,8 @@ async function handleAction(action, button) {
     "backup-project": () => backupProject(button.dataset.topicId),
     "safe-delete-project": () => safeDeleteProject(button.dataset.topicId),
     "save-app-settings": saveAppSettings,
+    "settings-tab": () => changeSettingsTab(button.dataset.tab),
+    "open-known-folder": () => openKnownFolder(button.dataset.folder),
     "save-project-settings": saveProjectSettings,
     "run-diagnostics": () => openGlobalView("doctor"),
     "run-migration": runMigration,
@@ -546,6 +559,7 @@ async function handleAction(action, button) {
     "import-source": importSourceFile,
     "save-source": () => saveSource(button.dataset.sourceId),
     "select-prompt-stage": () => selectPromptStage(button.dataset.stage),
+    "prompt-mode": () => changePromptMode(button.dataset.mode),
     "save-prompt": savePrompt,
     "preview-prompt": previewPrompt,
     "load-prompt-history": loadPromptHistory,
@@ -777,6 +791,40 @@ async function openGlobalView(view) {
   await renderCurrentView();
 }
 
+function changeSettingsTab(tab) {
+  state.settingsTab = ["basic", "advanced", "privacy"].includes(tab)
+    ? tab
+    : "basic";
+  elements.main.innerHTML = renderAppSettings(
+    cache.operatorSettings,
+    cache.providerQualification,
+    state.settingsTab,
+    cache.diagnostics,
+  );
+}
+
+async function openKnownFolder(folder) {
+  await request("/api/operator/folders/open", {
+    method: "POST",
+    body: { folder },
+  });
+  toast(t("settings.folder.opened"), "success");
+}
+
+async function openStageHelp(stage) {
+  await openGlobalView("help");
+  const article = document.querySelector(`#help-${CSS.escape(stage)}`);
+  article?.scrollIntoView({ behavior: "smooth", block: "start" });
+  article?.querySelector("h2")?.focus?.({ preventScroll: true });
+}
+
+function ensureStageGuide() {
+  if (!state.topicId || GLOBAL_VIEWS.has(state.view) || state.view === "overview") return;
+  const view = elements.main.querySelector(":scope > .view");
+  if (!view || view.querySelector(":scope > .stage-guide")) return;
+  view.insertAdjacentHTML("afterbegin", renderStageGuide(state.workflow, state.view));
+}
+
 async function navigate(view) {
   if (!guardUnsaved()) return;
   setDirty(false);
@@ -950,6 +998,8 @@ async function saveAppSettings() {
   elements.main.innerHTML = renderAppSettings(
     cache.operatorSettings,
     cache.providerQualification,
+    state.settingsTab,
+    cache.diagnostics,
   );
   toast("Application settings saved. Restart to apply a port change.", "success", 6500);
 }
@@ -1686,7 +1736,24 @@ async function loadPrompt() {
   ]);
   prompt.revisions = revisions.revisions;
   cache.prompt = prompt;
-  elements.main.innerHTML = renderPrompts(cache.prompt, cache.promptPreview);
+  elements.main.innerHTML = renderPrompts(
+    cache.prompt,
+    cache.promptPreview,
+    state.promptMode,
+    state.projectSpec,
+  );
+}
+
+function changePromptMode(mode) {
+  if (!guardUnsaved()) return;
+  setDirty(false);
+  state.promptMode = mode === "advanced" ? "advanced" : "simple";
+  elements.main.innerHTML = renderPrompts(
+    cache.prompt,
+    cache.promptPreview,
+    state.promptMode,
+    state.projectSpec,
+  );
 }
 
 async function selectPromptStage(stage) {
@@ -1735,7 +1802,7 @@ async function previewPrompt() {
       ...promptEditorPayload(),
     },
   };
-  elements.main.innerHTML = renderPrompts(cache.prompt, cache.promptPreview);
+  elements.main.innerHTML = renderPrompts(cache.prompt, cache.promptPreview, state.promptMode, state.projectSpec);
 }
 
 async function loadPromptHistory() {
@@ -1743,7 +1810,7 @@ async function loadPromptHistory() {
     topicPath(state.topicId, `/prompts/${state.promptStage}/revisions`),
   );
   cache.prompt.revisions = payload.revisions;
-  elements.main.innerHTML = renderPrompts(cache.prompt, cache.promptPreview);
+  elements.main.innerHTML = renderPrompts(cache.prompt, cache.promptPreview, state.promptMode, state.projectSpec);
 }
 
 async function comparePrompt(revisionId) {
@@ -1756,7 +1823,7 @@ async function comparePrompt(revisionId) {
     topicPath(state.topicId, `/prompts/${state.promptStage}/compare?${query}`),
   );
   cache.prompt.diff = result.diff;
-  elements.main.innerHTML = renderPrompts(cache.prompt, cache.promptPreview);
+  elements.main.innerHTML = renderPrompts(cache.prompt, cache.promptPreview, state.promptMode, state.projectSpec);
 }
 
 async function restorePrompt(revisionId) {

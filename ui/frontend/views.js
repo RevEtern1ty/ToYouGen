@@ -12,6 +12,7 @@ import {
   translateStatus,
 } from "./i18n.js";
 import { HELP_SECTIONS } from "./help-content.js";
+import { renderFieldHelp } from "./field-help.js";
 
 export function escapeHtml(value) {
   return String(value ?? "")
@@ -85,6 +86,32 @@ export function renderNavigation(view, workspace, workflow) {
         </section>`;
     }).join("")}
     </div>`;
+}
+
+export function renderStageGuide(workflow, view) {
+  const stage = workflowStageForView(workflow, view);
+  if (!stage) return "";
+  const hasBlockers = (stage.blockers || []).length > 0;
+  return `
+    <section class="stage-guide" aria-labelledby="stage-guide-title">
+      <div class="stage-guide-heading">
+        <div>
+          <span class="eyebrow">${escapeHtml(t("workflow.stage_label"))}</span>
+          <h2 id="stage-guide-title">${escapeHtml(t(`workflow.${stage.key}.title`))}</h2>
+          <p>${escapeHtml(t(`workflow.${stage.key}.description`))}</p>
+        </div>
+        ${badge(translateStatus(stage.state), statusClass(stage.state))}
+      </div>
+      <div class="stage-guide-facts">
+        <div><strong>${escapeHtml(t("workflow.completion"))}</strong><span>${escapeHtml(stageCompletion(stage))}</span></div>
+        <div class="${hasBlockers ? "has-blocker" : ""}"><strong>${escapeHtml(t("workflow.blockers"))}</strong><span>${escapeHtml(hasBlockers ? t(`workflow.${stage.key}.blocker`) : t("workflow.no_blockers"))}</span></div>
+        <div><strong>${escapeHtml(t("workflow.next"))}</strong><span>${escapeHtml(stageAction(stage))}</span></div>
+      </div>
+      <div class="stage-guide-actions">
+        <button class="primary" type="button" data-action="navigate" data-view="${escapeHtml(stage.primary_view)}">${escapeHtml(stageAction(stage))}</button>
+        <button type="button" data-action="learn-stage" data-stage="${escapeHtml(stage.key)}">${escapeHtml(t("workflow.learn"))}</button>
+      </section>
+    </section>`;
 }
 
 export function renderProjects(
@@ -177,14 +204,14 @@ export function renderContext(context) {
   const counts = countText(context.content);
   return `
     <section class="view">
-      ${viewHeader("Context", "Project source material", `
-        <button class="primary" type="button" data-action="save-context">Save</button>
+      ${viewHeader(t("context.title"), t("context.subtitle"), `
+        <button class="primary" type="button" data-action="save-context">${escapeHtml(t("common.save"))}</button>
       `)}
       <div class="metrics">
-        ${metric("Words", counts.words)}
-        ${metric("Characters", counts.characters)}
-        ${metric("Lines", context.line_count)}
-        ${metric("Modified", formatDate(context.modified_at))}
+        ${metric(t("metric.words"), counts.words)}
+        ${metric(t("metric.characters"), counts.characters)}
+        ${metric(t("metric.lines"), context.line_count)}
+        ${metric(t("metric.modified"), formatLocalizedDate(context.modified_at))}
       </div>
       <div class="editor-panel">
         <div class="editor-heading">
@@ -202,39 +229,39 @@ export function renderSources(payload) {
   const sources = payload.sources || [];
   return `
     <section class="view wide">
-      ${viewHeader("Sources", "Local evidence library; URL fields are metadata only")}
+      ${viewHeader(t("sources.title"), t("sources.subtitle"))}
       <div class="split-layout">
         <div>
           <div class="panel">
-            <div class="panel-heading"><h2>Paste source text</h2></div>
+            <div class="panel-heading"><h2>${escapeHtml(t("sources.paste.title"))}</h2></div>
             <div class="field-grid three" style="margin-top: 12px">
-              <label>Title<input id="source-new-title" placeholder="Source title"></label>
-              <label>Date<input id="source-new-date" type="date"></label>
-              <label>Author<input id="source-new-author"></label>
-              <label class="full-span">URL (metadata only)<input id="source-new-url" type="url" placeholder="https://..."></label>
-              <label>Trust
+              <label>${escapeHtml(t("sources.field.title"))}<input id="source-new-title" placeholder="${escapeHtml(t("sources.field.title.placeholder"))}"></label>
+              <label>${escapeHtml(t("sources.field.date"))}<input id="source-new-date" type="date"></label>
+              <label>${escapeHtml(t("sources.field.author"))}<input id="source-new-author"></label>
+              <label class="full-span">${escapeHtml(t("sources.field.url"))}<input id="source-new-url" type="url" placeholder="https://..."></label>
+              <label>${escapeHtml(t("sources.field.trust"))}
                 <select id="source-new-trust">${trustOptions("unknown")}</select>
               </label>
-              <label class="full-span">Notes<input id="source-new-notes"></label>
-              <label class="full-span">Text<textarea id="source-new-content" rows="10" placeholder="Paste factual source material here"></textarea></label>
+              <label class="full-span">${escapeHtml(t("sources.field.notes"))}<input id="source-new-notes"></label>
+              <label class="full-span">${escapeHtml(t("sources.field.text"))}<textarea id="source-new-content" rows="10" placeholder="${escapeHtml(t("sources.field.text.placeholder"))}"></textarea></label>
             </div>
-            <button class="primary" type="button" data-action="add-paste-source">Add local source</button>
+            <button class="primary" type="button" data-action="add-paste-source">${escapeHtml(t("sources.add"))}</button>
           </div>
           <div class="panel">
-            <div class="panel-heading"><h2>Import file</h2></div>
+            <div class="panel-heading"><h2>${escapeHtml(t("sources.import.title"))}</h2></div>
             <div class="field-grid three" style="margin-top: 12px">
-              <label>Title (optional)<input id="source-import-title"></label>
-              <label>Trust<select id="source-import-trust">${trustOptions("unknown")}</select></label>
-              <label>Text, Markdown, or PDF<input id="source-import-file" type="file" accept=".txt,.md,.pdf,text/plain,text/markdown,application/pdf"></label>
+              <label>${escapeHtml(t("sources.field.title_optional"))}<input id="source-import-title"></label>
+              <label>${escapeHtml(t("sources.field.trust"))}<select id="source-import-trust">${trustOptions("unknown")}</select></label>
+              <label>${escapeHtml(t("sources.import.formats"))}<input id="source-import-file" type="file" accept=".txt,.md,.pdf,text/plain,text/markdown,application/pdf"></label>
             </div>
-            <button type="button" data-action="import-source">Import locally</button>
+            <button type="button" data-action="import-source">${escapeHtml(t("sources.import.action"))}</button>
           </div>
         </div>
         <aside class="source-list">
-          ${sources.length ? sources.map(renderSourceCard).join("") : '<div class="panel empty-state">No managed sources yet.</div>'}
+          ${sources.length ? sources.map(renderSourceCard).join("") : `<div class="panel empty-state"><h2>${escapeHtml(t("sources.empty.title"))}</h2><p>${escapeHtml(t("sources.empty.body"))}</p></div>`}
         </aside>
       </div>
-      <div class="info-banner">Checksums prevent duplicate content. Disabled sources stay stored but are excluded from factual evidence. No crawling or URL downloads are performed.</div>
+      <div class="info-banner">${escapeHtml(t("sources.safety"))}</div>
     </section>`;
 }
 
@@ -296,8 +323,8 @@ export function renderProjectOverview(project, workspace, workflow, projectSpec)
         </div>
         <dl class="project-facts">
           <div><dt>${escapeHtml(t("projects.card.duration"))}</dt><dd>${durationMinutes || "—"} ${escapeHtml(t("duration.minutes_short"))}</dd></div>
-          <div><dt>${escapeHtml(t("projects.card.language"))}</dt><dd>${escapeHtml(config.language || "—")}</dd></div>
-          <div><dt>${escapeHtml(t("project.field.style"))}</dt><dd>${escapeHtml(config.style || "—")}</dd></div>
+          <div><dt>${escapeHtml(t("projects.card.language"))}</dt><dd>${escapeHtml(localizeProjectLanguage(config.language))}</dd></div>
+          <div><dt>${escapeHtml(t("project.field.style"))}</dt><dd>${escapeHtml(localizeProjectStyle(config.style))}</dd></div>
         </dl>
       </div>
       ${nextStage ? `
@@ -342,8 +369,11 @@ function renderOverviewStage(stage, index) {
       <h3>${escapeHtml(t(`workflow.${stage.key}.title`))}</h3>
       <p>${escapeHtml(t(`workflow.${stage.key}.description`))}</p>
       <div class="stage-completion"><strong>${escapeHtml(t("workflow.completion"))}</strong><span>${escapeHtml(stageCompletion(stage))}</span></div>
-      ${blockers.length ? `<div class="stage-blocker"><strong>${escapeHtml(t("workflow.blockers"))}</strong><span>${escapeHtml(blockers[0])}</span></div>` : ""}
-      <button type="button" data-action="navigate" data-view="${escapeHtml(stage.primary_view)}">${escapeHtml(stageAction(stage))}</button>
+      ${blockers.length ? `<div class="stage-blocker"><strong>${escapeHtml(t("workflow.blockers"))}</strong><span>${escapeHtml(t(`workflow.${stage.key}.blocker`))}</span></div>` : ""}
+      <div class="stage-card-actions">
+        <button type="button" data-action="navigate" data-view="${escapeHtml(stage.primary_view)}">${escapeHtml(stageAction(stage))}</button>
+        <button class="text-button" type="button" data-action="learn-stage" data-stage="${escapeHtml(stage.key)}">${escapeHtml(t("workflow.learn"))}</button>
+      </div>
     </article>`;
 }
 
@@ -374,6 +404,24 @@ function overviewLatestCard(kind, available, view) {
     </article>`;
 }
 
+function localizeProjectLanguage(value) {
+  const normalized = String(value || "").toLowerCase();
+  if (normalized.startsWith("ru") || normalized === "russian") return t("language.russian");
+  if (normalized.startsWith("en") || normalized === "english") return t("language.english");
+  return value || "—";
+}
+
+function localizeProjectStyle(value) {
+  const aliases = {
+    science_documentary: "documentary",
+    educational_explainer: "educational",
+    noir_narrative: "mystery",
+  };
+  const key = aliases[value] || value;
+  const translated = t(`style.${key}`);
+  return translated.startsWith("⟦") ? (value || "—") : translated;
+}
+
 function renderSourceCard(source) {
   const id = escapeHtml(source.source_id);
   return `
@@ -385,126 +433,199 @@ function renderSourceCard(source) {
       <div class="timestamp">${escapeHtml(source.source_type)} / ${escapeHtml(source.char_count)} chars / ${shortHash(source.checksum)}</div>
       <p>${escapeHtml(source.content_preview)}</p>
       <div class="field-grid">
-        <label>Title<input id="source-${id}-title" value="${escapeHtml(source.title)}"></label>
-        <label>Date<input id="source-${id}-date" type="date" value="${escapeHtml(source.source_date || "")}"></label>
-        <label>Author<input id="source-${id}-author" value="${escapeHtml(source.author || "")}"></label>
-        <label>URL<input id="source-${id}-url" type="url" value="${escapeHtml(source.url || "")}"></label>
-        <label>Trust<select id="source-${id}-trust">${trustOptions(source.trust)}</select></label>
-        <label><input id="source-${id}-enabled" type="checkbox" ${source.enabled ? "checked" : ""}> Enabled for evidence</label>
-        <label class="full-span">Notes<input id="source-${id}-notes" value="${escapeHtml(source.notes || "")}"></label>
+        <label>${escapeHtml(t("sources.field.title"))}<input id="source-${id}-title" value="${escapeHtml(source.title)}"></label>
+        <label>${escapeHtml(t("sources.field.date"))}<input id="source-${id}-date" type="date" value="${escapeHtml(source.source_date || "")}"></label>
+        <label>${escapeHtml(t("sources.field.author"))}<input id="source-${id}-author" value="${escapeHtml(source.author || "")}"></label>
+        <label>${escapeHtml(t("sources.field.url_short"))}<input id="source-${id}-url" type="url" value="${escapeHtml(source.url || "")}"></label>
+        <label>${escapeHtml(t("sources.field.trust"))}<select id="source-${id}-trust">${trustOptions(source.trust)}</select></label>
+        <label><input id="source-${id}-enabled" type="checkbox" ${source.enabled ? "checked" : ""}> ${escapeHtml(t("sources.enabled"))}</label>
+        <label class="full-span">${escapeHtml(t("sources.field.notes"))}<input id="source-${id}-notes" value="${escapeHtml(source.notes || "")}"></label>
       </div>
-      <button type="button" data-action="save-source" data-source-id="${id}">Save source metadata</button>
+      <button type="button" data-action="save-source" data-source-id="${id}">${escapeHtml(t("sources.save_metadata"))}</button>
     </article>`;
 }
 
 function trustOptions(selected) {
   return ["unknown", "low", "medium", "high"]
-    .map((value) => `<option value="${value}" ${selected === value ? "selected" : ""}>${value}</option>`)
+    .map((value) => `<option value="${value}" ${selected === value ? "selected" : ""}>${escapeHtml(t(`sources.trust.${value}`))}</option>`)
     .join("");
 }
 
-export function renderPrompts(prompt, preview = null) {
+export function renderPrompts(prompt, preview = null, mode = "simple", projectSpec = null) {
   const active = prompt.active;
   const schema = active.variable_schema || {};
   const variables = Object.entries(schema);
+  const advanced = mode === "advanced";
   return `
     <section class="view wide">
-      ${viewHeader("Prompts", "Versioned topic templates", `
-        <button class="secondary" type="button" data-action="reset-prompt">Reset to default</button>
-        <button class="secondary" type="button" data-action="preview-prompt">Preview</button>
-        <button class="primary" type="button" data-action="save-prompt">Save revision</button>
+      ${viewHeader(t("prompt.title"), t("prompt.subtitle"), `
+        ${advanced ? `<button class="secondary" type="button" data-action="reset-prompt">${escapeHtml(t("prompt.reset"))}</button>` : ""}
+        <button class="secondary" type="button" data-action="preview-prompt">${escapeHtml(t("prompt.preview.action"))}</button>
+        <button class="primary" type="button" data-action="save-prompt">${escapeHtml(t("prompt.save"))}</button>
       `)}
-      <div class="segmented">
+      <div class="prompt-mode-row">
+        <div class="segmented" aria-label="${escapeHtml(t("prompt.mode.label"))}">
+          <button type="button" data-action="prompt-mode" data-mode="simple" class="${advanced ? "" : "active"}">${escapeHtml(t("common.simple"))}</button>
+          <button type="button" data-action="prompt-mode" data-mode="advanced" class="${advanced ? "active" : ""}">${escapeHtml(t("common.advanced"))}</button>
+        </div>
+        <p>${escapeHtml(t(advanced ? "prompt.mode.advanced.help" : "prompt.mode.simple.help"))}</p>
+      </div>
+      <div class="segmented prompt-stage-tabs">
         ${["outline", "scene_plan", "scene_script"].map((stage) => `
           <button type="button" data-action="select-prompt-stage" data-stage="${stage}"
                   class="${prompt.stage === stage ? "active" : ""}">
-            ${stage.replaceAll("_", " ")}
+            ${escapeHtml(t(`prompt.stage.${stage}`))}
           </button>`).join("")}
       </div>
-      <div class="split-layout" style="margin-top: 14px">
-        <div>
-          <div class="editor-panel">
-            <div class="editor-heading">
-              <h2>${escapeHtml(active.name)}</h2>
-              <div class="badge-row">
-                ${badge(active.scope)}
-                ${badge(prompt.validation.valid ? "VALID" : "INVALID")}
-              </div>
-            </div>
-            <div class="editor-body field-grid">
-              <label>Name
-                <input id="prompt-name" data-dirty="true" value="${escapeHtml(active.name)}">
-              </label>
-              <label>Description
-                <input id="prompt-description" data-dirty="true" value="${escapeHtml(active.description)}">
-              </label>
-              <label class="full-span">System template
-                <textarea id="prompt-system" class="code-editor" data-dirty="true">${escapeHtml(active.system_template)}</textarea>
-              </label>
-              <label class="full-span">User template
-                <textarea id="prompt-user" class="code-editor" data-dirty="true">${escapeHtml(active.user_template)}</textarea>
-              </label>
-              <label class="full-span">Variable schema (JSON)
-                <textarea id="prompt-schema" class="code-editor" data-dirty="true">${escapeHtml(JSON.stringify(schema, null, 2))}</textarea>
-              </label>
-            </div>
-          </div>
-        </div>
-        <aside>
-          <div class="panel">
-            <div class="panel-heading">
-              <h2>Variables</h2>
-              <span class="badge">${variables.length}</span>
-            </div>
-            <div class="field-grid" style="margin-top: 12px">
-              ${variables.length ? variables.map(([name, definition]) => `
-                <label class="full-span">${escapeHtml(name)}
-                  <input class="prompt-variable" data-variable="${escapeHtml(name)}"
-                         placeholder="${escapeHtml(definition.type || "string")}"
-                         value="${escapeHtml(promptVariableDefault(definition))}">
-                </label>`).join("") : '<div class="muted full-span">No variables</div>'}
-            </div>
-          </div>
-          <div class="panel">
-            <div class="panel-heading">
-              <h2>Rendered preview</h2>
-              ${preview ? badge("PREVIEW") : ""}
-            </div>
-            ${preview ? `
-              <h3>System</h3>
-              <pre>${escapeHtml(preview.system_text)}</pre>
-              <h3>User</h3>
-              <pre>${escapeHtml(preview.user_text)}</pre>` :
-              '<div class="empty-state">No preview</div>'}
-          </div>
-          ${renderPromptHistory(prompt)}
-        </aside>
-      </div>
+      ${advanced
+        ? renderAdvancedPromptEditor(prompt, preview, variables)
+        : renderSimplePromptEditor(prompt, preview, variables, projectSpec)}
     </section>`;
+}
+
+function renderSimplePromptEditor(prompt, preview, variables, projectSpec) {
+  const active = prompt.active;
+  const script = projectSpec?.config?.script || {};
+  const quality = script.quality || {};
+  const generation = script.generation || {};
+  const creativity = Number(generation.temperature ?? 0.7);
+  const creativityLabel = creativity < 0.5
+    ? t("prompt.creativity.focused")
+    : creativity > 1.1
+    ? t("prompt.creativity.exploratory")
+    : t("prompt.creativity.balanced");
+  return `
+    <div class="prompt-simple-layout">
+      <section class="panel prompt-story-card">
+        <div class="panel-heading">
+          <div><span class="eyebrow">${escapeHtml(t("prompt.simple.eyebrow"))}</span><h2>${escapeHtml(t("prompt.story_instructions"))}</h2></div>
+          ${badge(prompt.validation.valid ? t("status.ready") : t("status.failed"), prompt.validation.valid ? "ready" : "failed")}
+        </div>
+        <p class="muted">${escapeHtml(t("prompt.story_instructions.help"))}</p>
+        <label>${escapeHtml(t("prompt.description"))}
+          <input id="prompt-description" data-dirty="true" value="${escapeHtml(active.description)}">
+        </label>
+        <label>${escapeHtml(t("prompt.story_instructions"))}
+          <textarea id="prompt-user" class="story-instructions" data-dirty="true">${escapeHtml(active.user_template)}</textarea>
+        </label>
+        <div hidden>
+          <input id="prompt-name" value="${escapeHtml(active.name)}">
+          <textarea id="prompt-system">${escapeHtml(active.system_template)}</textarea>
+          <textarea id="prompt-schema">${escapeHtml(JSON.stringify(active.variable_schema || {}, null, 2))}</textarea>
+          ${variables.map(([name, definition]) => `<input class="prompt-variable" data-variable="${escapeHtml(name)}" value="${escapeHtml(promptVariableDefault(definition))}">`).join("")}
+        </div>
+      </section>
+      <aside class="prompt-profile-card panel">
+        <div class="panel-heading"><h2>${escapeHtml(t("prompt.profile.title"))}</h2><button type="button" data-action="navigate" data-view="settings">${escapeHtml(t("prompt.profile.edit"))}</button></div>
+        <dl class="prompt-profile-grid">
+          <div><dt>${escapeHtml(t("prompt.tone"))}</dt><dd>${escapeHtml(script.tone || t("prompt.value.default"))}</dd></div>
+          <div><dt>${escapeHtml(t("prompt.audience"))}</dt><dd>${escapeHtml(quality.target_audience || t("prompt.value.default"))}</dd></div>
+          <div><dt>${escapeHtml(t("prompt.style"))}</dt><dd>${escapeHtml(script.style || t("prompt.value.default"))}</dd></div>
+          <div><dt>${escapeHtml(t("prompt.facts"))}</dt><dd>${escapeHtml(t("prompt.facts.value", { count: quality.min_factual_claims_per_100_words ?? 0 }))}</dd></div>
+          <div><dt>${escapeHtml(t("prompt.creativity"))}</dt><dd>${escapeHtml(creativityLabel)}</dd></div>
+        </dl>
+      </aside>
+      ${renderPromptPreview(preview)}
+    </div>`;
+}
+
+function renderAdvancedPromptEditor(prompt, preview, variables) {
+  const active = prompt.active;
+  return `
+    <div class="split-layout prompt-advanced-layout">
+      <div class="editor-panel">
+        <div class="editor-heading">
+          <h2>${escapeHtml(active.name)}</h2>
+          <div class="badge-row">${badge(active.scope === "default" ? t("status.default") : t("status.project_specific"))}${badge(translateStatus(prompt.validation.valid ? "VALID" : "INVALID"))}</div>
+        </div>
+        <div class="editor-body field-grid">
+          <label>${escapeHtml(t("prompt.name"))}<input id="prompt-name" data-dirty="true" value="${escapeHtml(active.name)}"></label>
+          <label>${escapeHtml(t("prompt.description"))}<input id="prompt-description" data-dirty="true" value="${escapeHtml(active.description)}"></label>
+          <label class="full-span">${escapeHtml(t("prompt.system_template"))}<textarea id="prompt-system" class="code-editor" data-dirty="true">${escapeHtml(active.system_template)}</textarea></label>
+          <label class="full-span">${escapeHtml(t("prompt.user_template"))}<textarea id="prompt-user" class="code-editor" data-dirty="true">${escapeHtml(active.user_template)}</textarea></label>
+          <label class="full-span">${escapeHtml(t("prompt.variable_schema"))}<textarea id="prompt-schema" class="code-editor" data-dirty="true">${escapeHtml(JSON.stringify(active.variable_schema || {}, null, 2))}</textarea></label>
+        </div>
+      </div>
+      <aside>
+        ${renderPromptVariables(variables)}
+        ${renderPromptPreview(preview)}
+        ${renderPromptHistory(prompt)}
+      </aside>
+    </div>`;
+}
+
+function renderPromptVariables(variables) {
+  return `
+    <div class="panel prompt-variable-panel">
+      <div class="panel-heading"><h2>${escapeHtml(t("prompt.variables"))}</h2><span class="badge">${variables.length}</span></div>
+      <p class="muted">${escapeHtml(t("prompt.variables.help"))}</p>
+      <div class="prompt-variable-list">
+        ${variables.length ? variables.map(([name, definition]) => `
+          <label class="prompt-variable-card">
+            <span class="prompt-variable-name">{{ ${escapeHtml(name)} }}</span>
+            <span>${escapeHtml(promptVariableMeaning(name))}</span>
+            <small>${escapeHtml(t("prompt.variable.example"))}: ${escapeHtml(promptVariableDefault(definition) || t("prompt.value.generated"))}</small>
+            <em>${escapeHtml(definition.required === false ? t("prompt.variable.optional") : t("prompt.variable.required"))}</em>
+            <input class="prompt-variable" data-variable="${escapeHtml(name)}" value="${escapeHtml(promptVariableDefault(definition))}">
+          </label>`).join("") : `<div class="empty-state">${escapeHtml(t("prompt.variables.empty"))}</div>`}
+      </div>
+    </div>`;
+}
+
+function promptVariableMeaning(name) {
+  const translated = t(`prompt.variable.${name}.meaning`);
+  return translated.startsWith("⟦") ? t("prompt.variable.generic.meaning") : translated;
+}
+
+function renderPromptPreview(preview) {
+  return `
+    <div class="panel prompt-preview-card">
+      <div class="panel-heading"><div><span class="eyebrow">${escapeHtml(t("prompt.preview.eyebrow"))}</span><h2>${escapeHtml(t("prompt.preview.title"))}</h2></div>${preview ? badge("PREVIEW") : ""}</div>
+      <p class="muted">${escapeHtml(t("prompt.preview.help"))}</p>
+      ${preview ? `
+        <details open><summary>${escapeHtml(t("prompt.preview.system"))}</summary><pre>${escapeHtml(preview.system_text)}</pre></details>
+        <details open><summary>${escapeHtml(t("prompt.preview.user"))}</summary><pre>${escapeHtml(preview.user_text)}</pre></details>` :
+        `<div class="empty-state"><p>${escapeHtml(t("prompt.preview.empty"))}</p><button type="button" data-action="preview-prompt">${escapeHtml(t("prompt.preview.action"))}</button></div>`}
+    </div>`;
 }
 
 function renderPromptHistory(prompt) {
   const revisions = prompt.revisions || [];
+  const activeId = prompt.active?.prompt_revision_id;
   return `
-    <div class="panel">
+    <div class="panel prompt-history-panel">
       <div class="panel-heading">
-        <h2>History</h2>
-        <button type="button" data-action="load-prompt-history">Refresh</button>
+        <div><span class="eyebrow">${escapeHtml(t("prompt.advanced_only"))}</span><h2>${escapeHtml(t("prompt.history.title"))}</h2></div>
+        <button type="button" data-action="load-prompt-history">${escapeHtml(t("prompt.history.refresh"))}</button>
       </div>
-      <div class="revision-list" style="margin-top: 12px">
-        ${revisions.length ? revisions.slice().reverse().map((revision) => `
-          <div class="revision-item">
-            <strong>${escapeHtml(revision.name)}</strong>
-            <span class="mono">${escapeHtml(revision.prompt_revision_id)}</span>
-            <span class="timestamp">${formatDate(revision.created_at)}</span>
+      <p class="muted">${escapeHtml(t("prompt.history.help"))}</p>
+      <div class="revision-list">
+        ${revisions.length ? revisions.slice().reverse().map((revision) => {
+          const originalIndex = revisions.findIndex((item) => item.prompt_revision_id === revision.prompt_revision_id);
+          const current = revision.prompt_revision_id === activeId;
+          return `
+          <article class="revision-item friendly-revision">
+            <div class="status-row"><strong>${escapeHtml(t("prompt.history.revision", { number: originalIndex + 1 }))}</strong>${badge(current ? t("status.current") : t("status.previous"), current ? "ready" : "")}</div>
+            <span class="timestamp">${escapeHtml(formatLocalizedDate(revision.created_at))}</span>
+            <span>${escapeHtml(t("prompt.history.created_by"))}: ${escapeHtml(promptRevisionAuthor(revision))}</span>
             <div class="inline-actions">
-              <button type="button" data-action="compare-prompt" data-revision-id="${escapeHtml(revision.prompt_revision_id)}">Compare</button>
-              <button type="button" data-action="restore-prompt" data-revision-id="${escapeHtml(revision.prompt_revision_id)}">Restore</button>
+              <button type="button" data-action="compare-prompt" data-revision-id="${escapeHtml(revision.prompt_revision_id)}">${escapeHtml(t("prompt.history.compare"))}</button>
+              <button type="button" data-action="restore-prompt" data-revision-id="${escapeHtml(revision.prompt_revision_id)}" ${current ? "disabled" : ""}>${escapeHtml(t("prompt.history.restore"))}</button>
             </div>
-          </div>`).join("") : '<div class="muted">No topic revisions</div>'}
+            <details class="technical-details"><summary>${escapeHtml(t("common.details"))}</summary><dl class="detail-list"><div><dt>${escapeHtml(t("prompt.history.raw_id"))}</dt><dd class="mono">${escapeHtml(revision.prompt_revision_id)}</dd></div><div><dt>${escapeHtml(t("prompt.name"))}</dt><dd>${escapeHtml(revision.name)}</dd></div></dl></details>
+          </article>`;
+        }).join("") : `<div class="empty-state">${escapeHtml(t("prompt.history.empty"))}</div>`}
       </div>
       ${prompt.diff ? `<pre class="diff-view" style="margin-top: 12px">${escapeHtml(prompt.diff)}</pre>` : ""}
     </div>`;
+}
+
+function promptRevisionAuthor(revision) {
+  const metadata = revision.metadata || {};
+  if (metadata.restored_from_revision_id) return t("prompt.history.author.restored");
+  if (revision.scope === "default") return t("prompt.history.author.default");
+  if (metadata.migrated || metadata.generated) return t("prompt.history.author.generated");
+  return t("prompt.history.author.user");
 }
 
 export function renderOutline(outline, mode, revisions = []) {
@@ -512,28 +633,28 @@ export function renderOutline(outline, mode, revisions = []) {
   const summary = outline.summary;
   return `
     <section class="view wide">
-      ${viewHeader("Outline", "Structured story plan", `
-        <button class="secondary" type="button" data-action="generate-outline">Generate</button>
-        <button class="secondary" type="button" data-action="save-outline">Save draft</button>
-        <button class="primary" type="button" data-action="approve-outline" ${content ? "" : "disabled"}>Approve</button>
+      ${viewHeader(t("outline.title"), t("outline.subtitle"), `
+        <button class="secondary" type="button" data-action="generate-outline">${escapeHtml(t("common.generate"))}</button>
+        <button class="secondary" type="button" data-action="save-outline">${escapeHtml(t("common.save_draft"))}</button>
+        <button class="primary" type="button" data-action="approve-outline" ${content ? "" : "disabled"}>${escapeHtml(t("common.approve"))}</button>
       `)}
       ${staleBanner(summary)}
       <div class="editor-panel">
         <div class="editor-heading">
           <div class="status-row">
-            <h2>Outline editor</h2>
-            ${badge(artifactStatus(summary))}
+            <h2>${escapeHtml(t("outline.editor"))}</h2>
+            ${badge(translateStatus(artifactStatus(summary)))}
             <span class="mono">${shortHash(summary.content_sha256)}</span>
           </div>
           <div class="segmented">
-            <button type="button" data-action="outline-mode" data-mode="structured" class="${mode === "structured" ? "active" : ""}">Structured</button>
-            <button type="button" data-action="outline-mode" data-mode="raw" class="${mode === "raw" ? "active" : ""}">Raw JSON</button>
+            <button type="button" data-action="outline-mode" data-mode="structured" class="${mode === "structured" ? "active" : ""}">${escapeHtml(t("outline.mode.structured"))}</button>
+            <button type="button" data-action="outline-mode" data-mode="raw" class="${mode === "raw" ? "active" : ""}">${escapeHtml(t("outline.mode.raw"))}</button>
           </div>
         </div>
         <div class="editor-body">
           ${content ? (mode === "raw" ? renderOutlineRaw(content) : renderOutlineStructured(content)) : `
-            <div class="empty-state">
-              <button class="primary" type="button" data-action="generate-outline">Generate outline</button>
+            <div class="empty-state"><h2>${escapeHtml(t("outline.empty.title"))}</h2><p>${escapeHtml(t("outline.empty.body"))}</p>
+              <button class="primary" type="button" data-action="generate-outline">${escapeHtml(t("outline.empty.action"))}</button>
             </div>`}
         </div>
       </div>
@@ -549,22 +670,22 @@ function renderOutlineStructured(content) {
   const sections = Array.isArray(content.sections) ? content.sections : [];
   return `
     <div class="field-grid three">
-      <label>Title
+      <label>${escapeHtml(t("sources.field.title"))}
         <input id="outline-title" data-dirty="true" value="${escapeHtml(content.title)}">
       </label>
-      <label>Language
+      <label>${escapeHtml(t("project.field.language"))}
         <input id="outline-language" data-dirty="true" value="${escapeHtml(content.language)}">
       </label>
-      <label>Style
+      <label>${escapeHtml(t("project.field.style"))}
         <input id="outline-style" data-dirty="true" value="${escapeHtml(content.style)}">
       </label>
-      <label>Target duration (seconds)
+      <label>${escapeHtml(t("outline.duration_seconds"))}
         <input id="outline-duration" type="number" min="1" data-dirty="true" value="${escapeHtml(content.target_duration_sec)}">
       </label>
     </div>
     <div class="panel-heading" style="margin-top: 20px">
-      <h2>Sections</h2>
-      <button type="button" data-action="add-outline-section">Add section</button>
+      <h2>${escapeHtml(t("outline.sections"))}</h2>
+      <button type="button" data-action="add-outline-section">${escapeHtml(t("outline.add_section"))}</button>
     </div>
     <div id="outline-sections" class="panel" style="padding: 0; margin-top: 10px">
       ${sections.map((section, index) => renderOutlineSection(section, index)).join("")}
@@ -576,22 +697,22 @@ function renderOutlineSection(section, index) {
     <div class="section-editor" data-section-index="${index}" data-section-id="${escapeHtml(section.id)}">
       <div class="section-heading">
         <strong>${index + 1}. ${escapeHtml(section.title || section.id)}</strong>
-        <button class="icon-button compact" type="button" data-action="remove-outline-section" data-index="${index}" title="Remove section" aria-label="Remove outline section">&times;</button>
+        <button class="icon-button compact" type="button" data-action="remove-outline-section" data-index="${index}" title="${escapeHtml(t("outline.remove_section"))}" aria-label="${escapeHtml(t("outline.remove_section"))}">&times;</button>
       </div>
       <div class="field-grid">
-        <label>Stable ID
+        <label>${escapeHtml(t("outline.stable_id"))}
           <input data-field="id" data-dirty="true" value="${escapeHtml(section.id)}">
         </label>
-        <label>Title
+        <label>${escapeHtml(t("sources.field.title"))}
           <input data-field="title" data-dirty="true" value="${escapeHtml(section.title)}">
         </label>
-        <label class="full-span">Purpose
+        <label class="full-span">${escapeHtml(t("outline.purpose"))}
           <textarea data-field="purpose" data-dirty="true">${escapeHtml(section.purpose)}</textarea>
         </label>
-        <label class="full-span">Key points (one per line)
+        <label class="full-span">${escapeHtml(t("outline.key_points"))}
           <textarea data-field="key_points" data-dirty="true">${escapeHtml((section.key_points || []).join("\n"))}</textarea>
         </label>
-        <label>Estimated duration (seconds)
+        <label>${escapeHtml(t("outline.estimated_duration"))}
           <input type="number" min="1" data-field="estimated_duration_sec" data-dirty="true" value="${escapeHtml(section.estimated_duration_sec)}">
         </label>
       </div>
@@ -603,10 +724,10 @@ export function renderScenes(sceneList, selectedSceneId, outline) {
   const selected = scenes.find((item) => item.scene_id === selectedSceneId) || scenes[0];
   return `
     <section class="view wide">
-      ${viewHeader("Scenes", `${scenes.length} active scene${scenes.length === 1 ? "" : "s"}`, `
-        <button class="secondary" type="button" data-action="generate-scenes">Generate scenes</button>
-        <button class="secondary" type="button" data-action="add-scene" ${sceneList.scene_plan_content_sha256 ? "" : "disabled"}>Add scene</button>
-        <button class="primary" type="button" data-action="approve-all-scenes" ${scenes.length ? "" : "disabled"}>Approve all</button>
+      ${viewHeader(t("scenes.title"), t("scenes.count", { count: scenes.length }), `
+        <button class="secondary" type="button" data-action="generate-scenes">${escapeHtml(t("scenes.generate"))}</button>
+        <button class="secondary" type="button" data-action="add-scene" ${sceneList.scene_plan_content_sha256 ? "" : "disabled"}>${escapeHtml(t("scenes.add"))}</button>
+        <button class="primary" type="button" data-action="approve-all-scenes" ${scenes.length ? "" : "disabled"}>${escapeHtml(t("scenes.approve_all"))}</button>
       `)}
       ${staleBanner(sceneList.scene_plan_summary)}
       <div class="scene-layout">
@@ -615,16 +736,16 @@ export function renderScenes(sceneList, selectedSceneId, outline) {
             ${scenes.length ? scenes.map((item, index) => `
               <button class="scene-list-item ${selected?.scene_id === item.scene_id ? "active" : ""}"
                       type="button" data-action="select-scene" data-scene-id="${escapeHtml(item.scene_id)}">
-                <span class="scene-number">${String(index + 1).padStart(2, "0")} / ${escapeHtml(item.scene_id)}</span>
-                <strong>${escapeHtml(item.scene?.title || "Untitled scene")}</strong>
-                <span>${badge(artifactStatus(item.summary))}</span>
-              </button>`).join("") : '<div class="muted">No scenes</div>'}
+                <span class="scene-number">${escapeHtml(t("scenes.scene_number", { number: String(index + 1).padStart(2, "0") }))}</span>
+                <strong>${escapeHtml(item.scene?.title || t("scenes.untitled"))}</strong>
+                <span>${badge(translateStatus(artifactStatus(item.summary)))}</span>
+              </button>`).join("") : `<div class="muted">${escapeHtml(t("scenes.empty.short"))}</div>`}
           </div>
         </aside>
         <div>
           ${selected ? renderSceneEditor(selected, scenes, outline) : `
-            <div class="panel empty-state">
-              <button class="primary" type="button" data-action="generate-scenes">Generate scenes</button>
+            <div class="panel empty-state"><h2>${escapeHtml(t("scenes.empty.title"))}</h2><p>${escapeHtml(t("scenes.empty.body"))}</p>
+              <button class="primary" type="button" data-action="generate-scenes">${escapeHtml(t("scenes.generate"))}</button>
             </div>`}
         </div>
       </div>
@@ -639,47 +760,47 @@ function renderSceneEditor(item, scenes, outline) {
     <div class="editor-panel" data-scene-id="${escapeHtml(item.scene_id)}">
       <div class="editor-heading">
         <div class="status-row">
-          <h2>${escapeHtml(item.scene_id)}</h2>
-          ${badge(artifactStatus(item.summary))}
+          <h2>${escapeHtml(scene.title || t("scenes.scene_number", { number: index + 1 }))}</h2>
+          ${badge(translateStatus(artifactStatus(item.summary)))}
         </div>
         <div class="inline-actions">
-          <button class="icon-button compact" type="button" data-action="move-scene-up" title="Move up" aria-label="Move scene up" ${index <= 0 ? "disabled" : ""}>&uarr;</button>
-          <button class="icon-button compact" type="button" data-action="move-scene-down" title="Move down" aria-label="Move scene down" ${index >= scenes.length - 1 ? "disabled" : ""}>&darr;</button>
-          <button type="button" data-action="regenerate-scene">Regenerate</button>
-          <button type="button" data-action="save-scene">Save</button>
-          <button class="primary" type="button" data-action="approve-scene">Approve</button>
-          <button class="danger" type="button" data-action="delete-scene" ${scenes.length <= 1 ? "disabled" : ""}>Remove</button>
+          <button class="icon-button compact" type="button" data-action="move-scene-up" title="${escapeHtml(t("scenes.move_up"))}" aria-label="${escapeHtml(t("scenes.move_up"))}" ${index <= 0 ? "disabled" : ""}>&uarr;</button>
+          <button class="icon-button compact" type="button" data-action="move-scene-down" title="${escapeHtml(t("scenes.move_down"))}" aria-label="${escapeHtml(t("scenes.move_down"))}" ${index >= scenes.length - 1 ? "disabled" : ""}>&darr;</button>
+          <button type="button" data-action="regenerate-scene">${escapeHtml(t("common.regenerate"))}</button>
+          <button type="button" data-action="save-scene">${escapeHtml(t("common.save"))}</button>
+          <button class="primary" type="button" data-action="approve-scene">${escapeHtml(t("common.approve"))}</button>
+          <button class="danger" type="button" data-action="delete-scene" ${scenes.length <= 1 ? "disabled" : ""}>${escapeHtml(t("common.remove"))}</button>
         </div>
       </div>
       <div class="editor-body field-grid">
-        <label>Title
+        <label>${escapeHtml(t("sources.field.title"))}
           <input id="scene-title" data-dirty="true" value="${escapeHtml(scene.title)}">
         </label>
-        <label>Outline section
+        <label>${escapeHtml(t("scenes.outline_section"))}
           <select id="scene-section" data-dirty="true">
             ${sections.map((section) => `
               <option value="${escapeHtml(section.id)}" ${scene.section_id === section.id ? "selected" : ""}>${escapeHtml(section.title)}</option>`).join("")}
           </select>
         </label>
-        <label class="full-span">Narration goal
+        <label class="full-span">${escapeHtml(t("scenes.narration_goal"))}
           <textarea id="scene-goal" data-dirty="true">${escapeHtml(scene.narration_goal)}</textarea>
         </label>
-        <label class="full-span">Visual summary
+        <label class="full-span">${escapeHtml(t("scenes.visual_summary"))}
           <textarea id="scene-visual" data-dirty="true">${escapeHtml(scene.visual_summary)}</textarea>
         </label>
-        <label>Mood
+        <label>${escapeHtml(t("scenes.mood"))}
           <input id="scene-mood" data-dirty="true" value="${escapeHtml(scene.mood)}">
         </label>
-        <label>Target duration
+        <label>${escapeHtml(t("scenes.target_duration"))}
           <input id="scene-duration" type="number" min="1" data-dirty="true" value="${escapeHtml(scene.duration_sec_estimate)}">
         </label>
-        <label>Image count
+        <label>${escapeHtml(t("scenes.image_count"))}
           <input id="scene-images" type="number" min="1" data-dirty="true" value="${escapeHtml(scene.image_count)}">
         </label>
-        <label>Status
+        <label>${escapeHtml(t("common.status"))}
           <input id="scene-status" data-dirty="true" value="${escapeHtml(scene.status || "planned")}">
         </label>
-        <label class="full-span">Fact claim IDs
+        <label class="full-span">${escapeHtml(t("scenes.fact_claims"))}
           <input id="scene-facts" data-dirty="true" value="${escapeHtml((scene.fact_claim_ids || []).join(", "))}">
         </label>
       </div>
@@ -694,11 +815,11 @@ export function renderScripts(sceneList, scripts, selectedSceneId, revisions = [
   const counts = countText(narration);
   return `
     <section class="view wide">
-      ${viewHeader("Scene Scripts", `${scripts.filter((item) => item.summary.available).length} of ${sceneList.scenes.length} generated`, `
-        <button class="secondary" type="button" data-action="generate-missing-scripts">Generate missing</button>
-        <button class="secondary" type="button" data-action="regenerate-script" ${selectedId ? "" : "disabled"}>Generate selected</button>
-        <button type="button" data-action="save-script" ${selectedId ? "" : "disabled"}>Save</button>
-        <button class="primary" type="button" data-action="approve-script" ${content ? "" : "disabled"}>Approve</button>
+      ${viewHeader(t("scripts.title"), t("scripts.count", { ready: scripts.filter((item) => item.summary.available).length, total: sceneList.scenes.length }), `
+        <button class="secondary" type="button" data-action="generate-missing-scripts">${escapeHtml(t("scripts.generate_missing"))}</button>
+        <button class="secondary" type="button" data-action="regenerate-script" ${selectedId ? "" : "disabled"}>${escapeHtml(t("scripts.generate_selected"))}</button>
+        <button type="button" data-action="save-script" ${selectedId ? "" : "disabled"}>${escapeHtml(t("common.save"))}</button>
+        <button class="primary" type="button" data-action="approve-script" ${content ? "" : "disabled"}>${escapeHtml(t("common.approve"))}</button>
       `)}
       <div class="script-layout">
         <aside class="panel">
@@ -708,9 +829,9 @@ export function renderScripts(sceneList, scripts, selectedSceneId, revisions = [
               return `
                 <button class="scene-list-item ${selectedId === scene.scene_id ? "active" : ""}"
                         type="button" data-action="select-script-scene" data-scene-id="${escapeHtml(scene.scene_id)}">
-                  <span class="scene-number">${String(index + 1).padStart(2, "0")} / ${escapeHtml(scene.scene_id)}</span>
+                  <span class="scene-number">${escapeHtml(t("scenes.scene_number", { number: String(index + 1).padStart(2, "0") }))}</span>
                   <strong>${escapeHtml(scene.scene?.title || scene.scene_id)}</strong>
-                  ${badge(artifactStatus(script?.summary))}
+                  ${badge(translateStatus(artifactStatus(script?.summary)))}
                 </button>`;
             }).join("")}
           </div>
@@ -719,36 +840,36 @@ export function renderScripts(sceneList, scripts, selectedSceneId, revisions = [
           ${selected ? `
             ${staleBanner(selected.summary)}
             <div class="metrics">
-              ${metric("Words", counts.words, "data-live-words")}
-              ${metric("Characters", counts.characters, "data-live-characters")}
-              ${metric("Est. narration", formatDuration(counts.durationSec), "data-live-duration")}
-              ${metric("Revision", shortHash(selected.summary.content_sha256))}
+              ${metric(t("metric.words"), counts.words, "data-live-words")}
+              ${metric(t("metric.characters"), counts.characters, "data-live-characters")}
+              ${metric(t("metric.narration"), formatDuration(counts.durationSec), "data-live-duration")}
+              ${metric(t("metric.revision"), shortHash(selected.summary.content_sha256))}
             </div>
             <div class="editor-panel">
               <div class="editor-heading">
                 <div class="status-row">
-                  <h2>${escapeHtml(selectedId)}</h2>
-                  ${badge(artifactStatus(selected.summary))}
+                  <h2>${escapeHtml(sceneTitle(sceneList, selectedId))}</h2>
+                  ${badge(translateStatus(artifactStatus(selected.summary)))}
                 </div>
-                <button type="button" data-action="load-script-history">History</button>
+                <button type="button" data-action="load-script-history">${escapeHtml(t("view.history"))}</button>
               </div>
               <div class="editor-body field-grid">
-                <label>Title
+                <label>${escapeHtml(t("sources.field.title"))}
                   <input id="script-title" data-dirty="true" value="${escapeHtml(content?.title || sceneTitle(sceneList, selectedId))}">
                 </label>
-                <label>Status
+                <label>${escapeHtml(t("common.status"))}
                   <input id="script-status" data-dirty="true" value="${escapeHtml(content?.status || "written")}">
                 </label>
-                <label>Estimated duration
+                <label>${escapeHtml(t("scripts.estimated_duration"))}
                   <input id="script-duration" type="number" min="1" data-dirty="true" value="${escapeHtml(content?.estimated_duration_sec || counts.durationSec || 1)}">
                 </label>
-                <label class="full-span">Narration
+                <label class="full-span">${escapeHtml(t("scripts.narration"))}
                   <textarea id="script-narration" class="script-editor" data-dirty="true">${escapeHtml(narration)}</textarea>
                 </label>
               </div>
             </div>
             ${renderArtifactVersions(revisions, selected.summary, "scene_script", selectedId)}
-          ` : '<div class="panel empty-state">Select a scene</div>'}
+          ` : `<div class="panel empty-state"><h2>${escapeHtml(t("scripts.empty.title"))}</h2><p>${escapeHtml(t("scripts.empty.body"))}</p></div>`}
         </div>
       </div>
     </section>`;
@@ -760,33 +881,33 @@ export function renderFinal(finalScript, revisions = [], search = "") {
   const counts = countText(text);
   return `
     <section class="view wide">
-      ${viewHeader("Final Script", "Approved scene-script assembly", `
-        <button class="secondary" type="button" data-action="assemble-final">Assemble</button>
-        <button type="button" data-action="save-final" ${text ? "" : "disabled"}>Save</button>
-        <button class="primary" type="button" data-action="approve-final" ${text ? "" : "disabled"}>Approve</button>
-        <button type="button" data-action="navigate" data-view="export">Export</button>
+      ${viewHeader(t("final.title"), t("final.subtitle"), `
+        <button class="secondary" type="button" data-action="assemble-final">${escapeHtml(t("final.assemble"))}</button>
+        <button type="button" data-action="save-final" ${text ? "" : "disabled"}>${escapeHtml(t("common.save"))}</button>
+        <button class="primary" type="button" data-action="approve-final" ${text ? "" : "disabled"}>${escapeHtml(t("common.approve"))}</button>
+        <button type="button" data-action="navigate" data-view="export">${escapeHtml(t("common.export"))}</button>
       `)}
       ${staleBanner(summary)}
       <div class="metrics">
-        ${metric("Words", counts.words, "data-live-words")}
-        ${metric("Characters", counts.characters, "data-live-characters")}
-        ${metric("Est. narration", formatDuration(counts.durationSec), "data-live-duration")}
-        ${metric("State", artifactStatus(summary))}
+        ${metric(t("metric.words"), counts.words, "data-live-words")}
+        ${metric(t("metric.characters"), counts.characters, "data-live-characters")}
+        ${metric(t("metric.narration"), formatDuration(counts.durationSec), "data-live-duration")}
+        ${metric(t("metric.state"), translateStatus(artifactStatus(summary)))}
       </div>
       <div class="editor-panel">
         <div class="editor-heading">
           <div class="status-row">
             <h2>final_script.txt</h2>
-            ${badge(artifactStatus(summary))}
+            ${badge(translateStatus(artifactStatus(summary)))}
           </div>
           <div class="inline-actions">
-            <input id="final-search" value="${escapeHtml(search)}" placeholder="Search script">
-            <button class="icon-button compact" type="button" data-action="search-final" title="Find next" aria-label="Find next script match">&#8595;</button>
+            <input id="final-search" value="${escapeHtml(search)}" placeholder="${escapeHtml(t("final.search"))}">
+            <button class="icon-button compact" type="button" data-action="search-final" title="${escapeHtml(t("final.find_next"))}" aria-label="${escapeHtml(t("final.find_next"))}">&#8595;</button>
           </div>
         </div>
         <div class="editor-body">
           ${text ? `<textarea id="final-editor" class="script-editor" data-dirty="true">${escapeHtml(text)}</textarea>` :
-            '<div class="empty-state"><button class="primary" type="button" data-action="assemble-final">Assemble final script</button></div>'}
+            `<div class="empty-state"><h2>${escapeHtml(t("final.empty.title"))}</h2><p>${escapeHtml(t("final.empty.body"))}</p><button class="primary" type="button" data-action="assemble-final">${escapeHtml(t("final.empty.action"))}</button></div>`}
         </div>
       </div>
       ${renderArtifactVersions(revisions, summary, "final_script", "final_script")}
@@ -800,29 +921,29 @@ export function renderQuality(workspace) {
   const final = workspace.final_script.summary;
   return `
     <section class="view">
-      ${viewHeader("Quality", "Revision-bound checks", `
-        <button type="button" data-action="validate-final" ${final.approved_revision_id ? "" : "disabled"}>Validate</button>
-        <button type="button" data-action="analyze-content-quality" ${final.approved_revision_id ? "" : "disabled"}>Analyze content</button>
-        <button class="primary" type="button" data-action="fact-check-final" ${final.approved_revision_id ? "" : "disabled"}>Fact-check</button>
+      ${viewHeader(t("quality.title"), t("quality.subtitle"), `
+        <button type="button" data-action="validate-final" ${final.approved_revision_id ? "" : "disabled"}>${escapeHtml(t("quality.validate"))}</button>
+        <button type="button" data-action="analyze-content-quality" ${final.approved_revision_id ? "" : "disabled"}>${escapeHtml(t("quality.analyze"))}</button>
+        <button class="primary" type="button" data-action="fact-check-final" ${final.approved_revision_id ? "" : "disabled"}>${escapeHtml(t("quality.fact_check"))}</button>
       `)}
       <div class="panel">
         <div class="panel-heading">
-          <h2>Validation</h2>
-          ${badge(qualityStatus(validation))}
+          <h2>${escapeHtml(t("quality.validation"))}</h2>
+          ${badge(translateStatus(qualityStatus(validation)))}
         </div>
         ${qualityDetails(validation)}
       </div>
       <div class="panel">
         <div class="panel-heading">
-          <h2>Content quality</h2>
-          ${badge(qualityStatus(content))}
+          <h2>${escapeHtml(t("quality.content"))}</h2>
+          ${badge(translateStatus(qualityStatus(content)))}
         </div>
         ${contentQualityDetails(content)}
       </div>
       <div class="panel">
         <div class="panel-heading">
-          <h2>Fact-check</h2>
-          ${badge(qualityStatus(facts))}
+          <h2>${escapeHtml(t("quality.facts"))}</h2>
+          ${badge(translateStatus(qualityStatus(facts)))}
         </div>
         ${qualityDetails(facts)}
       </div>
@@ -836,15 +957,15 @@ function qualityStatus(summary) {
 }
 
 function qualityDetails(summary) {
-  if (!summary.available) return '<div class="empty-state">No report</div>';
+  if (!summary.available) return `<div class="empty-state">${escapeHtml(t("quality.empty"))}</div>`;
   return `
     <div class="metrics" style="margin-top: 14px">
       ${Object.entries(summary.metrics || {}).slice(0, 4).map(([key, value]) => metric(key.replaceAll("_", " "), value)).join("")}
     </div>
-    ${summary.stale ? `<div class="warning-banner">Report is bound to an older revision: ${escapeHtml(summary.stale_reason)}</div>` : ""}
+    ${summary.stale ? `<div class="warning-banner">${escapeHtml(t("quality.stale_report"))}</div>` : ""}
     ${(summary.errors || []).length ? `<div class="error-banner">${summary.errors.map(escapeHtml).join("<br>")}</div>` : ""}
     ${(summary.warnings || []).length ? `<div class="warning-banner">${summary.warnings.map(escapeHtml).join("<br>")}</div>` : ""}
-    <div class="timestamp">Revision ${escapeHtml(summary.revision_id || "-")} / ${formatDate(summary.created_at || summary.timestamp)}</div>`;
+    <details class="technical-details"><summary>${escapeHtml(t("overview.technical_details"))}</summary><div class="timestamp">${escapeHtml(t("metric.revision"))} ${escapeHtml(summary.revision_id || "-")} / ${escapeHtml(formatLocalizedDate(summary.created_at || summary.timestamp))}</div></details>`;
 }
 
 export function renderHistory(workspace, history) {
@@ -1751,6 +1872,7 @@ function renderActiveRender(job) {
         <button type="button" data-action="show-render-log" data-job-id="${escapeHtml(job.job_id)}">Logs</button>
         <button type="button" data-action="cancel-render-job" data-job-id="${escapeHtml(job.job_id)}" ${job.status === "cancelling" ? "disabled" : ""}>Cancel</button>
       </div>
+      <details class="technical-details"><summary>${escapeHtml(t("overview.technical_details"))}</summary><span class="mono">${escapeHtml(item.scene_id)}</span></details>
     </div>`;
 }
 
@@ -1782,7 +1904,7 @@ function renderMediaValidation(validation) {
 }
 
 function contentQualityDetails(summary) {
-  if (!summary.available) return '<div class="empty-state">No content quality report</div>';
+  if (!summary.available) return `<div class="empty-state">${escapeHtml(t("quality.empty.content"))}</div>`;
   const metrics = summary.metrics || {};
   const evidence = summary.evidence || [];
   const rubric = summary.editorial_rubric || {};
@@ -1792,17 +1914,17 @@ function contentQualityDetails(summary) {
   const savedReview = editorialReview.review || null;
   return `
     <div class="metrics" style="margin-top: 14px">
-      ${metric("Words", metrics.word_count)}
-      ${metric("Scenes", metrics.scene_count)}
-      ${metric("Duration", formatDuration(metrics.estimated_duration_sec))}
-      ${metric("Target", formatDuration(metrics.target_duration_sec))}
-      ${metric("Repeated sentences", metrics.repeated_sentence_count)}
-      ${metric("Repeated n-grams", metrics.repeated_ngram_count)}
-      ${metric("Unsupported claims", metrics.unsupported_claim_count)}
-      ${metric("Contradictions", metrics.contradicted_claim_count)}
-      ${metric("Source anchors", sourceAnchors.length)}
+      ${metric(t("metric.words"), metrics.word_count)}
+      ${metric(t("quality.metric.scenes"), metrics.scene_count)}
+      ${metric(t("quality.metric.duration"), formatDuration(metrics.estimated_duration_sec))}
+      ${metric(t("quality.metric.target"), formatDuration(metrics.target_duration_sec))}
+      ${metric(t("quality.metric.repeated_sentences"), metrics.repeated_sentence_count)}
+      ${metric(t("quality.metric.repeated_ngrams"), metrics.repeated_ngram_count)}
+      ${metric(t("quality.metric.unsupported"), metrics.unsupported_claim_count)}
+      ${metric(t("quality.metric.contradictions"), metrics.contradicted_claim_count)}
+      ${metric(t("quality.metric.sources"), sourceAnchors.length)}
     </div>
-    ${summary.stale ? `<div class="warning-banner">Report is bound to an older revision: ${escapeHtml(summary.stale_reason)}</div>` : ""}
+    ${summary.stale ? `<div class="warning-banner">${escapeHtml(t("quality.stale_report"))}</div>` : ""}
     ${(summary.blockers || []).length ? `<div class="error-banner"><strong>Blockers</strong><br>${summary.blockers.map(escapeHtml).join("<br>")}</div>` : ""}
     ${(summary.warnings || []).length ? `<div class="warning-banner"><strong>Warnings</strong><br>${summary.warnings.map(escapeHtml).join("<br>")}</div>` : ""}
     ${(summary.recommendations || []).length ? `<div class="info-banner"><strong>Recommendations</strong><br>${summary.recommendations.map(escapeHtml).join("<br>")}</div>` : ""}
@@ -1997,91 +2119,158 @@ function firstRunGuide(diagnostics, migrationRequired) {
     </section>`;
 }
 
-export function renderAppSettings(snapshot, qualification = null) {
+export function renderAppSettings(
+  snapshot,
+  qualification = null,
+  activeTab = "basic",
+  diagnostics = null,
+) {
   const settings = snapshot.settings;
   const secrets = snapshot.secret_status;
   const secretStore = snapshot.secret_store || {};
   const privacy = snapshot.provider_privacy || {};
   const pricing = snapshot.pricing || {};
+  const paths = snapshot.resolved_paths || {};
+  const textQualification = (qualification?.providers || []).find((item) => item.kind === "text");
+  const ffmpegCheck = (diagnostics?.checks || []).find((item) => item.key === "ffmpeg");
+  const remote = privacy.remote_consent_required === true;
   return `
-    <section class="view wide">
-      ${viewHeader("Application Settings", "Local defaults; secrets remain redacted", `
-        <button class="primary" type="button" data-action="save-app-settings">Save settings</button>
+    <section class="view wide settings-view">
+      ${viewHeader(t("settings.title"), t("settings.subtitle"), `
+        <button class="primary" type="button" data-action="save-app-settings">${escapeHtml(t("settings.save"))}</button>
       `)}
-      ${privacy.migration_required ? '<div class="error-banner"><strong>Legacy remote endpoint is blocked.</strong> Change Provider to remote_http, review the hostname, check consent, and save before generation.</div>' : ""}
-      <div class="settings-section">
-        <h2>Runtime directories</h2>
-        <div class="field-grid">
-          ${[
-            ["data_dir", "Data directory"],
-            ["output_dir", "Output directory"],
-            ["export_dir", "Export directory"],
-            ["backup_dir", "Backup directory"],
-          ].map(([field, label]) => `<label>${label}<input id="setting-${field.replaceAll("_", "-")}" value="${escapeHtml(settings[field])}"></label>`).join("")}
+      <nav class="settings-tabs segmented" aria-label="${escapeHtml(t("settings.tabs.label"))}">
+        ${settingsTabButton("basic", activeTab)}
+        ${settingsTabButton("advanced", activeTab)}
+        ${settingsTabButton("privacy", activeTab)}
+      </nav>
+      ${privacy.migration_required ? `<div class="error-banner"><strong>${escapeHtml(t("settings.remote.legacy.title"))}</strong> ${escapeHtml(t("settings.remote.legacy.body"))}</div>` : ""}
+
+      <section class="settings-tab-panel" data-settings-panel="basic" ${activeTab === "basic" ? "" : "hidden"}>
+        <div class="settings-readiness-grid">
+          ${settingsReadinessCard("text", textQualification?.state || (settings.text_provider === "mock" ? "NOT_TESTED" : "NOT_CONFIGURED"))}
+          ${settingsReadinessCard("narration", settings.tts_provider === "not_configured" ? "NOT_CONFIGURED" : "NOT_TESTED")}
+          ${settingsReadinessCard("video", ffmpegCheck?.status === "PASS" ? "READY" : "NOT_CONFIGURED")}
         </div>
-      </div>
-      <div class="settings-section">
-        <h2>Text generation defaults</h2>
-        <div class="field-grid three">
-          <label>Provider
-            <select id="setting-text-provider">
-              ${["mock", "local_http", "remote_http", "openai"].map((value) => `<option value="${value}" ${settings.text_provider === value ? "selected" : ""}>${value}</option>`).join("")}
-            </select>
-          </label>
-          <label>Model<input id="setting-text-model" value="${escapeHtml(settings.text_model)}"></label>
-          <label>Timeout (seconds)<input id="setting-text-timeout-sec" type="number" min="1" max="3600" value="${settings.text_timeout_sec}"></label>
-          <label class="full-span">Endpoint<input id="setting-text-endpoint" value="${escapeHtml(settings.text_endpoint)}"></label>
-          <label class="full-span"><input id="setting-text-remote-consent" type="checkbox" ${privacy.remote_consent_recorded ? "checked" : ""} ${privacy.remote_consent_required ? "" : "disabled"}> I understand that prompts and source context will be sent to remote host <strong id="setting-remote-host-preview">${escapeHtml(privacy.hostname || "shown in Endpoint")}</strong>.</label>
-          <label>Retry count<input id="setting-retry-count" type="number" min="0" max="10" value="${settings.retry_count}"></label>
-          <label>Default language<input id="setting-default-language" value="${escapeHtml(settings.default_language)}"></label>
-          <label>Default channel style<input id="setting-default-channel-style" value="${escapeHtml(settings.default_channel_style)}"></label>
-          <label>Default duration (minutes)<input id="setting-default-duration" type="number" min="1" max="360" value="${Math.round(settings.default_target_duration_sec / 60)}"></label>
-          <label>Text API key (${secrets.text_api_key ? "configured" : "not configured"})<input id="setting-text-api-key" type="password" autocomplete="new-password" placeholder="Leave blank to keep current value"></label>
-          ${secrets.text_api_key ? '<label><input id="setting-clear-text-api-key" type="checkbox"> Delete stored text key</label>' : ""}
+        <div class="settings-section">
+          <div class="settings-section-heading"><div><span class="eyebrow">${escapeHtml(t("settings.basic"))}</span><h2>${escapeHtml(t("settings.defaults.title"))}</h2></div></div>
+          <div class="field-grid three">
+            <label>${escapeHtml(t("settings.interface_language"))}
+              <select id="setting-interface-language"><option value="en" ${document.documentElement.lang === "en" ? "selected" : ""}>${escapeHtml(t("language.english"))}</option><option value="ru" ${document.documentElement.lang === "ru" ? "selected" : ""}>${escapeHtml(t("language.russian"))}</option></select>
+            </label>
+            <label>${escapeHtml(t("field_help.default_language.label"))}${renderFieldHelp("default_language")}
+              <select id="setting-default-language"><option value="English" ${settings.default_language === "English" ? "selected" : ""}>${escapeHtml(t("language.english"))}</option><option value="Russian" ${settings.default_language === "Russian" ? "selected" : ""}>${escapeHtml(t("language.russian"))}</option></select>
+            </label>
+            <label>${escapeHtml(t("field_help.channel_style.label"))}${renderFieldHelp("channel_style")}
+              <select id="setting-default-channel-style">${["documentary", "cinematic_documentary", "educational", "historical", "science", "mystery", "true_crime"].map((value) => `<option value="${value}" ${settings.default_channel_style === value ? "selected" : ""}>${escapeHtml(t(`style.${value}`))}</option>`).join("")}</select>
+            </label>
+            <label>${escapeHtml(t("field_help.default_duration.label"))}${renderFieldHelp("default_duration")}<input id="setting-default-duration" type="number" min="1" max="360" value="${Math.round(settings.default_target_duration_sec / 60)}"></label>
+          </div>
         </div>
-      </div>
-      <div class="settings-section">
-        <h2>Local tools and media limits</h2>
-        <div class="field-grid three">
-          <label>Application port<input id="setting-application-port" type="number" min="1024" max="65535" value="${settings.application_port}"></label>
-          <label>FFmpeg path<input id="setting-ffmpeg-path" value="${escapeHtml(settings.ffmpeg_path)}"></label>
-          <label>Asset size limit (MB)<input id="setting-max-asset-size" type="number" min="1" max="2048" value="${settings.max_asset_size_mb}"></label>
-          <label>TTS provider<select id="setting-tts-provider">${["not_configured", "mock", "manual", "elevenlabs"].map((value) => `<option value="${value}" ${settings.tts_provider === value ? "selected" : ""}>${value}</option>`).join("")}</select></label>
-          <label>TTS model<input id="setting-tts-model" value="${escapeHtml(settings.tts_model)}"></label>
-          <label>TTS voice<input id="setting-tts-voice" value="${escapeHtml(settings.tts_voice)}"></label>
-          <label>TTS endpoint<input id="setting-tts-endpoint" value="${escapeHtml(settings.tts_endpoint)}"></label>
-          <label>TTS timeout (seconds)<input id="setting-tts-timeout-sec" type="number" min="1" max="3600" value="${settings.tts_timeout_sec}"></label>
-          <label>TTS API key (${secrets.tts_api_key ? "configured" : "not configured"})<input id="setting-tts-api-key" type="password" autocomplete="new-password" placeholder="Leave blank to keep current value"></label>
-          ${secrets.tts_api_key ? '<label><input id="setting-clear-tts-api-key" type="checkbox"> Delete stored TTS key</label>' : ""}
+        <div class="settings-section">
+          <h2>${escapeHtml(t("settings.text.title"))}</h2>
+          <div class="field-grid three">
+            <label>${escapeHtml(t("field_help.text_provider.label"))}${renderFieldHelp("text_provider")}
+              <select id="setting-text-provider">${["mock", "local_http", "remote_http", "openai"].map((value) => `<option value="${value}" ${settings.text_provider === value ? "selected" : ""}>${escapeHtml(providerLabel(value))}</option>`).join("")}</select>
+            </label>
+            <label>${escapeHtml(t("field_help.model.label"))}${renderFieldHelp("model")}<input id="setting-text-model" value="${escapeHtml(settings.text_model)}"></label>
+          </div>
         </div>
-      </div>
-      <div class="settings-section">
-        <h2>Provider qualification</h2>
-        <p>Real provider checks never run automatically. A configured provider remains NOT TESTED until an explicitly authorized, cost-capped canary has current saved evidence.</p>
-        <div class="check-list">
-          ${(qualification?.providers || []).map((provider) => `
-            <div class="check-item">
-              <strong>${escapeHtml(provider.kind)} / ${escapeHtml(provider.provider)}</strong>
-              <span>${provider.configured ? "Configured" : "Not configured"}</span>
-              ${badge(provider.state)}
-            </div>`).join("") || '<div class="empty-state">Qualification state unavailable.</div>'}
+        <div class="settings-section">
+          <h2>${escapeHtml(t("settings.narration.title"))}</h2>
+          <div class="field-grid three">
+            <label>${escapeHtml(t("field_help.tts_provider.label"))}${renderFieldHelp("tts_provider")}<select id="setting-tts-provider">${["not_configured", "mock", "manual", "elevenlabs"].map((value) => `<option value="${value}" ${settings.tts_provider === value ? "selected" : ""}>${escapeHtml(providerLabel(value))}</option>`).join("")}</select></label>
+            <label>${escapeHtml(t("field_help.tts_voice.label"))}${renderFieldHelp("tts_voice")}<input id="setting-tts-voice" value="${escapeHtml(settings.tts_voice)}"></label>
+          </div>
         </div>
-      </div>
-      <div class="settings-section">
-        <h2>Pricing provenance</h2>
-        <p>Catalog ${escapeHtml(pricing.catalog_version || "unavailable")}. Estimates are separate from actual provider usage.</p>
-        <div class="check-list">
-          ${[pricing.text, pricing.tts].filter(Boolean).map((estimate) => `
-            <div class="check-item">
-              <strong>${escapeHtml(estimate.provider)} / ${escapeHtml(estimate.model)}</strong>
-              <span>${estimate.status === "CURRENT" ? "Current verified catalog entry" : escapeHtml(estimate.reason || "Price unknown")}</span>
-              ${badge(estimate.status)}
-            </div>`).join("") || '<div class="empty-state">No priced remote provider is selected.</div>'}
+        <div class="settings-section">
+          <div class="settings-section-heading"><div><h2>${escapeHtml(t("field_help.provider_qualification.label"))}</h2><p>${escapeHtml(t("field_help.provider_qualification.short"))}</p></div></div>
+          <div class="check-list">${(qualification?.providers || []).map((provider) => `<div class="check-item"><strong>${escapeHtml(t(`settings.provider.kind.${provider.kind}`))}</strong><span>${escapeHtml(providerLabel(provider.provider))}</span>${badge(translateStatus(provider.state))}</div>`).join("") || `<div class="empty-state">${escapeHtml(t("settings.qualification.empty"))}</div>`}</div>
         </div>
-        ${(pricing.text?.acknowledgement_required || pricing.tts?.acknowledgement_required) ? '<div class="warning-banner">A selected provider price is UNKNOWN or EXPIRED. Do not rely on a cost estimate until the catalog is refreshed and acknowledged.</div>' : ""}
-      </div>
-      ${secretStore.portable_fallback_warning ? '<div class="warning-banner"><strong>Portable secret fallback is not encrypted.</strong> Continue only on a trusted single-user system. <label><input id="setting-portable-secret-consent" type="checkbox"> I accept this portable-storage risk.</label></div>' : `<div class="info-banner">Provider secrets are protected by ${escapeHtml(secretStore.backend || "the platform secret store")}. API responses expose metadata only.</div>`}
+      </section>
+
+      <section class="settings-tab-panel" data-settings-panel="advanced" ${activeTab === "advanced" ? "" : "hidden"}>
+        <div class="info-banner">${escapeHtml(t("settings.advanced.intro"))}</div>
+        <div class="settings-section">
+          <h2>${escapeHtml(t("settings.text.advanced"))}</h2>
+          <div class="field-grid three">
+            <label class="full-span">${escapeHtml(t("field_help.endpoint.label"))}${renderFieldHelp("endpoint", { detailed: true })}<input id="setting-text-endpoint" value="${escapeHtml(settings.text_endpoint)}"><span class="field-note">${escapeHtml(t("settings.remote.host_preview"))}: <strong id="setting-remote-host-preview">${escapeHtml(privacy.hostname || t("settings.remote.host_unknown"))}</strong></span></label>
+            <label>${escapeHtml(t("field_help.timeout.label"))}${renderFieldHelp("timeout", { detailed: true })}<input id="setting-text-timeout-sec" type="number" min="1" max="3600" value="${settings.text_timeout_sec}"></label>
+            <label>${escapeHtml(t("field_help.retry_count.label"))}${renderFieldHelp("retry_count", { detailed: true })}<input id="setting-retry-count" type="number" min="0" max="10" value="${settings.retry_count}"></label>
+            <label>${escapeHtml(t("field_help.text_api_key.label"))}${renderFieldHelp("text_api_key", { detailed: true })}<input id="setting-text-api-key" type="password" autocomplete="new-password" placeholder="${escapeHtml(t("settings.secret.placeholder"))}"></label>
+            ${secrets.text_api_key ? `<label><input id="setting-clear-text-api-key" type="checkbox"> ${escapeHtml(t("settings.secret.delete_text"))}</label>` : ""}
+          </div>
+        </div>
+        <div class="settings-section">
+          <h2>${escapeHtml(t("settings.engine.title"))}</h2>
+          <div class="field-grid three">
+            <label>${escapeHtml(t("field_help.application_port.label"))}${renderFieldHelp("application_port", { detailed: true })}<input id="setting-application-port" type="number" min="1024" max="65535" value="${settings.application_port}"></label>
+            <label>${escapeHtml(t("field_help.ffmpeg_path.label"))}${renderFieldHelp("ffmpeg_path", { detailed: true })}<input id="setting-ffmpeg-path" value="${escapeHtml(settings.ffmpeg_path)}"></label>
+            <label>${escapeHtml(t("field_help.ffprobe_path.label"))}${renderFieldHelp("ffprobe_path", { detailed: true })}<input value="${escapeHtml(t("settings.ffprobe.auto"))}" disabled></label>
+            <label>${escapeHtml(t("field_help.asset_size_limit.label"))}${renderFieldHelp("asset_size_limit", { detailed: true })}<input id="setting-max-asset-size" type="number" min="1" max="2048" value="${settings.max_asset_size_mb}"></label>
+            <label>${escapeHtml(t("settings.scheduler"))}<input value="${escapeHtml(t("settings.scheduler.auto"))}" disabled></label>
+          </div>
+        </div>
+        <div class="settings-section">
+          <h2>${escapeHtml(t("settings.narration.advanced"))}</h2>
+          <div class="field-grid three">
+            <label>${escapeHtml(t("field_help.tts_model.label"))}${renderFieldHelp("tts_model", { detailed: true })}<input id="setting-tts-model" value="${escapeHtml(settings.tts_model)}"></label>
+            <label>${escapeHtml(t("field_help.tts_endpoint.label"))}${renderFieldHelp("tts_endpoint", { detailed: true })}<input id="setting-tts-endpoint" value="${escapeHtml(settings.tts_endpoint)}"></label>
+            <label>${escapeHtml(t("field_help.tts_timeout.label"))}${renderFieldHelp("tts_timeout", { detailed: true })}<input id="setting-tts-timeout-sec" type="number" min="1" max="3600" value="${settings.tts_timeout_sec}"></label>
+            <label>${escapeHtml(t("field_help.tts_api_key.label"))}${renderFieldHelp("tts_api_key", { detailed: true })}<input id="setting-tts-api-key" type="password" autocomplete="new-password" placeholder="${escapeHtml(t("settings.secret.placeholder"))}"></label>
+            ${secrets.tts_api_key ? `<label><input id="setting-clear-tts-api-key" type="checkbox"> ${escapeHtml(t("settings.secret.delete_tts"))}</label>` : ""}
+          </div>
+        </div>
+        <div class="settings-section">
+          <h2>${escapeHtml(t("field_help.pricing_information.label"))}</h2>
+          <p>${escapeHtml(t("field_help.pricing_information.short"))}</p>
+          <div class="check-list">${[pricing.text, pricing.tts].filter(Boolean).map((estimate) => `<div class="check-item"><strong>${escapeHtml(providerLabel(estimate.provider))} / ${escapeHtml(estimate.model)}</strong><span>${escapeHtml(estimate.status === "CURRENT" ? t("settings.pricing.current") : t("settings.pricing.unknown"))}</span>${badge(translateStatus(estimate.status))}</div>`).join("") || `<div class="empty-state">${escapeHtml(t("settings.pricing.empty"))}</div>`}</div>
+          <details class="technical-details"><summary>${escapeHtml(t("overview.technical_details"))}</summary><span class="mono">${escapeHtml(pricing.catalog_version || t("settings.unavailable"))}</span></details>
+        </div>
+      </section>
+
+      <section class="settings-tab-panel" data-settings-panel="privacy" ${activeTab === "privacy" ? "" : "hidden"}>
+        <div class="privacy-hero panel"><div class="privacy-mark" aria-hidden="true">⌂</div><div><h2>${escapeHtml(t("settings.privacy.local.title"))}</h2><p>${escapeHtml(t("settings.privacy.local.body"))}</p></div></div>
+        <div class="storage-card-grid">
+          ${settingsFolderCard("projects", paths.data_dir)}
+          ${settingsFolderCard("outputs", paths.output_dir)}
+          ${settingsFolderCard("exports", paths.export_dir)}
+          ${settingsFolderCard("backups", paths.backup_dir)}
+          ${settingsFolderCard("logs", paths.logs_dir)}
+        </div>
+        <div class="settings-section">
+          <details><summary>${escapeHtml(t("settings.storage.change"))}</summary><div class="field-grid" style="margin-top:12px">
+            <label>${escapeHtml(t("field_help.data_dir.label"))}${renderFieldHelp("data_dir", { detailed: true })}<input id="setting-data-dir" value="${escapeHtml(settings.data_dir)}"></label>
+            <label>${escapeHtml(t("field_help.output_dir.label"))}${renderFieldHelp("output_dir", { detailed: true })}<input id="setting-output-dir" value="${escapeHtml(settings.output_dir)}"></label>
+            <label>${escapeHtml(t("field_help.export_dir.label"))}${renderFieldHelp("export_dir", { detailed: true })}<input id="setting-export-dir" value="${escapeHtml(settings.export_dir)}"></label>
+            <label>${escapeHtml(t("field_help.backup_dir.label"))}${renderFieldHelp("backup_dir", { detailed: true })}<input id="setting-backup-dir" value="${escapeHtml(settings.backup_dir)}"></label>
+          </div></details>
+        </div>
+        <div class="provider-privacy-card ${remote ? "remote" : "local"}">
+          <div><span class="eyebrow">${escapeHtml(t(remote ? "settings.remote" : "settings.local"))}</span><h2>${escapeHtml(t(remote ? "settings.remote.title" : "settings.local.title"))}</h2><p>${escapeHtml(t(remote ? "settings.remote.body" : "settings.local.body", { host: privacy.hostname || "" }))}</p></div>
+          ${remote ? `<label><input id="setting-text-remote-consent" type="checkbox" ${privacy.remote_consent_recorded ? "checked" : ""}> ${escapeHtml(t("settings.remote.consent", { host: privacy.hostname || "" }))}</label>` : `<input id="setting-text-remote-consent" type="checkbox" hidden disabled>`}
+        </div>
+        <div class="settings-section"><h2>${escapeHtml(t("settings.secrets.title"))}</h2><p>${escapeHtml(t("settings.secrets.body"))}</p>${secretStore.portable_fallback_warning ? `<div class="warning-banner"><strong>${escapeHtml(t("settings.secrets.portable.title"))}</strong><label><input id="setting-portable-secret-consent" type="checkbox"> ${escapeHtml(t("settings.secrets.portable.consent"))}</label></div>` : `<div class="info-banner">${escapeHtml(t("settings.secrets.protected", { backend: secretStore.backend || t("settings.secrets.platform") }))}</div>`}</div>
+      </section>
     </section>`;
+}
+
+function settingsTabButton(tab, activeTab) {
+  return `<button type="button" data-action="settings-tab" data-tab="${tab}" class="${activeTab === tab ? "active" : ""}" aria-selected="${activeTab === tab}">${escapeHtml(t(`settings.tab.${tab}`))}</button>`;
+}
+
+function settingsReadinessCard(kind, state) {
+  const ready = ["READY", "QUALIFIED"].includes(state);
+  return `<article class="settings-readiness-card ${ready ? "ready" : "needs-setup"}"><span class="settings-readiness-icon" aria-hidden="true">${ready ? "✓" : "!"}</span><div><strong>${escapeHtml(t(`settings.readiness.${kind}`))}</strong><p>${escapeHtml(t(ready ? "settings.readiness.ready" : "settings.readiness.setup"))}</p></div>${badge(translateStatus(state))}</article>`;
+}
+
+function settingsFolderCard(folder, path) {
+  return `<article class="storage-card"><span class="storage-icon" aria-hidden="true">⌂</span><div><strong>${escapeHtml(t(`settings.folder.${folder}`))}</strong><code>${escapeHtml(path || "—")}</code></div><button type="button" data-action="open-known-folder" data-folder="${folder}">${escapeHtml(t("settings.open_folder"))}</button></article>`;
+}
+
+function providerLabel(provider) {
+  const translated = t(`settings.provider.${provider}`);
+  return translated.startsWith("⟦") ? String(provider || "—") : translated;
 }
 
 export function renderBackups(backups, projects, selected = null) {
@@ -2130,48 +2319,56 @@ export function renderFailure(message, retryAction = "refresh") {
   return `
     <section class="view">
       <div class="error-banner">${escapeHtml(message)}</div>
-      <button type="button" data-action="${escapeHtml(retryAction)}">Retry</button>
+      <button type="button" data-action="${escapeHtml(retryAction)}">${escapeHtml(t("common.retry"))}</button>
     </section>`;
 }
 
 export function renderLoading() {
-  return '<div class="loading-state">Loading...</div>';
+  return `<div class="loading-state">${escapeHtml(t("common.loading"))}</div>`;
 }
 
 function renderArtifactVersions(revisions, summary, kind, artifactId) {
   return `
     <div class="panel">
       <div class="panel-heading">
-        <h2>Versions</h2>
-        <button type="button" data-action="load-inline-history" data-kind="${kind}" data-artifact-id="${escapeHtml(artifactId)}">Refresh</button>
+        <h2>${escapeHtml(t("history.versions"))}</h2>
+        <button type="button" data-action="load-inline-history" data-kind="${kind}" data-artifact-id="${escapeHtml(artifactId)}">${escapeHtml(t("prompt.history.refresh"))}</button>
       </div>
       <div class="revision-list" style="margin-top: 12px">
-        ${revisions.length ? revisions.slice().reverse().map((revision) => `
-          <div class="revision-item">
+        ${revisions.length ? revisions.slice().reverse().map((revision) => {
+          const revisionNumber = revisions.findIndex((item) => item.revision_id === revision.revision_id) + 1;
+          return `
+          <article class="revision-item friendly-revision">
             <div class="status-row">
-              ${badge(revision.status)}
-              ${badge(revision.source)}
+              <strong>${escapeHtml(t("prompt.history.revision", { number: revisionNumber }))}</strong>
+              ${badge(translateStatus(revision.status))}
             </div>
-            <strong class="mono">${escapeHtml(revision.revision_id)}</strong>
-            <span class="timestamp">${formatDate(revision.created_at)}</span>
+            <span class="timestamp">${escapeHtml(formatLocalizedDate(revision.created_at))}</span>
+            <span>${escapeHtml(t("prompt.history.created_by"))}: ${escapeHtml(localizeRevisionSource(revision.source))}</span>
             <div class="inline-actions">
               <button type="button" data-action="view-inline-revision"
                       data-kind="${kind}" data-artifact-id="${escapeHtml(artifactId)}"
-                      data-revision-id="${escapeHtml(revision.revision_id)}">View</button>
+                      data-revision-id="${escapeHtml(revision.revision_id)}">${escapeHtml(t("history.view"))}</button>
               <button type="button" data-action="restore-inline-revision"
                       data-kind="${kind}" data-artifact-id="${escapeHtml(artifactId)}"
                       data-revision-id="${escapeHtml(revision.revision_id)}"
-                      data-current-sha="${escapeHtml(summary.content_sha256 || "")}">Restore</button>
+                      data-current-sha="${escapeHtml(summary.content_sha256 || "")}">${escapeHtml(t("prompt.history.restore"))}</button>
             </div>
-          </div>`).join("") : '<div class="muted">Load revision history</div>'}
+            <details class="technical-details"><summary>${escapeHtml(t("common.details"))}</summary><span class="mono">${escapeHtml(revision.revision_id)}</span></details>
+          </article>`;
+        }).join("") : `<div class="muted">${escapeHtml(t("history.load"))}</div>`}
       </div>
     </div>`;
 }
 
 function staleBanner(summary) {
   if (!summary?.draft_stale && !summary?.approval_stale) return "";
-  const reason = summary.draft_stale_reason || summary.approval_stale_reason || "Upstream revision changed";
-  return `<div class="warning-banner">Downstream state is stale: ${escapeHtml(reason)}</div>`;
+  return `<div class="warning-banner"><strong>${escapeHtml(t("status.stale"))}.</strong> ${escapeHtml(t("status.stale.help"))}</div>`;
+}
+
+function localizeRevisionSource(source) {
+  const translated = t(`history.source.${String(source || "user").toLowerCase()}`);
+  return translated.startsWith("⟦") ? t("history.source.user") : translated;
 }
 
 function revisionOptions(revisions, selected) {
