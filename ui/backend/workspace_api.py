@@ -1013,6 +1013,148 @@ class WorkspaceApi:
         self.repurpose_handler = handler
         return handler
 
+    def _repurpose_support_diagnostics(self) -> dict[str, Any]:
+        """Return bounded Repurpose metadata without product/source copy or paths."""
+        service = self._repurpose_action_handler().service
+        try:
+            topic_ids = [
+                str(item["topic_id"])
+                for item in self.projects.list_projects()
+                if item.get("topic_id")
+            ]
+        except (OSError, UnicodeError, ValidationError, KeyError, TypeError):
+            topic_ids = []
+        try:
+            jobs = [
+                job
+                for job in service.jobs.job_service.list_jobs()
+                if job.operation.startswith("repurpose.")
+            ]
+        except (OSError, UnicodeError, ValidationError):
+            jobs = []
+
+        products: list[dict[str, Any]] = []
+        project_errors: list[dict[str, str]] = []
+        for topic_id in topic_ids:
+            try:
+                records = service.store.list_product_records(topic_id)
+            except (OSError, UnicodeError, ValidationError) as exc:
+                project_errors.append(
+                    {
+                        "topic_id": topic_id,
+                        "error_type": type(exc).__name__,
+                    }
+                )
+                continue
+            for record in records[:100]:
+                entry: dict[str, Any] = {
+                    "topic_id": topic_id,
+                    "product_id": record.product_id,
+                    "current_revision_id": record.current_revision_id,
+                    "approved_revision_id": record.approved_revision_id,
+                    "family": record.family.value,
+                    "export_ids": list(record.export_ids),
+                }
+                try:
+                    revision = service.store.load_product_revision(
+                        topic_id,
+                        record.product_id,
+                        record.current_revision_id,
+                    )
+                    entry.update(
+                        {
+                            "recipe": (
+                                f"{revision.recipe_id}.v{revision.recipe_version}"
+                            ),
+                            "marketplace_profile": (
+                                f"{revision.listing.marketplace}@"
+                                f"{revision.listing.profile_version}"
+                            ),
+                        }
+                    )
+                    validation = service.store.load_validation(
+                        topic_id,
+                        record.product_id,
+                        record.current_revision_id,
+                    )
+                    entry["validation"] = (
+                        {
+                            "valid": bool(validation.get("valid")),
+                            "codes": sorted(
+                                {
+                                    str(issue.get("code"))
+                                    for issue in validation.get("issues", [])
+                                    if isinstance(issue, dict) and issue.get("code")
+                                }
+                            ),
+                        }
+                        if validation
+                        else None
+                    )
+                    render_root = service.store.render_root(
+                        topic_id,
+                        record.product_id,
+                        record.current_revision_id,
+                    )
+                    render_summaries: list[dict[str, Any]] = []
+                    if render_root.is_dir():
+                        for manifest_path in sorted(
+                            render_root.glob("render_*/render_manifest.json")
+                        )[-3:]:
+                            try:
+                                value = json.loads(
+                                    manifest_path.read_text(encoding="utf-8")
+                                )
+                            except (
+                                OSError,
+                                UnicodeError,
+                                json.JSONDecodeError,
+                            ):
+                                continue
+                            if isinstance(value, dict):
+                                render_summaries.append(
+                                    {
+                                        "render_id": value.get("render_id"),
+                                        "renderer_version": value.get(
+                                            "renderer_version"
+                                        ),
+                                        "profiles": value.get("profiles", []),
+                                        "overflow_pages": value.get(
+                                            "overflow_pages", []
+                                        ),
+                                    }
+                                )
+                    entry["renders"] = render_summaries
+                except (
+                    FileNotFoundError,
+                    OSError,
+                    UnicodeError,
+                    ValidationError,
+                    KeyError,
+                    TypeError,
+                    ValueError,
+                ) as exc:
+                    entry["read_error_type"] = type(exc).__name__
+                entry["jobs"] = [
+                    {
+                        "job_id": job.job_id,
+                        "operation": job.operation,
+                        "status": job.status.value,
+                    }
+                    for job in jobs
+                    if job.topic_id == topic_id
+                    and job.metadata.get("product_id") == record.product_id
+                ][-10:]
+                products.append(entry)
+        return {
+            "schema_version": 1,
+            "product_count": len(products),
+            "products": products,
+            "project_errors": project_errors,
+            "content_excluded": True,
+            "paths_excluded": True,
+        }
+
     def _recovery_action(self, data: dict[str, Any]) -> dict[str, Any]:
         _reject_unknown_fields(
             data,
@@ -1148,17 +1290,41 @@ class WorkspaceApi:
                 params["product_id"],
                 params["export_id"],
             )
-            manifest = service.store.list_exports(
+            manifests = service.store.list_exports(
                 params["topic_id"], params["product_id"]
             )
-            if not any(
-                item.get("export_id") == params["export_id"]
-                and item.get("product_id") == params["product_id"]
-                for item in manifest
-            ):
+            manifest = next(
+                (
+                    item
+                    for item in manifests
+                    if item.get("export_id") == params["export_id"]
+                    and item.get("product_id") == params["product_id"]
+                ),
+                None,
+            )
+            if manifest is None:
                 raise FileNotFoundError("repurpose export not found")
+            package = query.get("package", ["customer"])[0]
+            if package not in {"customer", "marketplace"}:
+                raise ValidationError("export package must be customer or marketplace")
+            archive_name = (
+                manifest.get("marketplace_archive", "marketplace_package.zip")
+                if package == "marketplace"
+                else manifest.get("customer_archive", "customer_download.zip")
+            )
+            if not isinstance(archive_name, str) or archive_name not in {
+                "customer_download.zip",
+                "marketplace_package.zip",
+            }:
+                raise ValidationError("invalid repurpose export archive")
             write_file_response(
-                handler, root / "customer_download.zip", "application/zip"
+                handler,
+                root / archive_name,
+                "application/zip",
+                download_name=service.exporter.download_filename(
+                    manifest,
+                    package,
+                ),
             )
             return True
         if route.action in {
@@ -1294,11 +1460,14 @@ class WorkspaceApi:
                 "include_diagnostics",
                 True,
             )
+            diagnostics = self.diagnostics.run() if include_diagnostics else None
+            if diagnostics is not None:
+                diagnostics["repurpose"] = self._repurpose_support_diagnostics()
             return self.logs.export_support_bundle(
                 include_diagnostics=include_diagnostics,
                 include_logs=_default_bool(data, "include_logs", True),
                 anonymize_paths=_default_bool(data, "anonymize_paths", True),
-                diagnostics=(self.diagnostics.run() if include_diagnostics else None),
+                diagnostics=diagnostics,
             ), 201
         if action == "operator_settings":
             return self.operator_settings.get_settings(), 200

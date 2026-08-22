@@ -13,14 +13,19 @@ from core.application.repurpose.ids import new_repurpose_id
 from core.application.repurpose.product_service import ProductService
 from core.application.repurpose.rendering_service import RepurposeRenderingService
 from core.domain.artifacts.errors import ArtifactConflictError
-from core.domain.repurpose import ProductFamily, ProductRevision, get_marketplace_profile
+from core.domain.repurpose import (
+    ProductFamily,
+    ProductRevision,
+    get_marketplace_profile,
+    get_recipe,
+)
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.atomic import atomic_publish_directory
 from core.infrastructure.storage.repurpose_store import RepurposeStore
 from exceptions.validation import ValidationError
 
 
-REPURPOSE_EXPORTER_VERSION = "repurpose-export/1"
+REPURPOSE_EXPORTER_VERSION = "repurpose-export/3"
 _SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
@@ -85,6 +90,7 @@ class RepurposeExportService:
             self._write_readme(revision, staging)
             self._write_internal(revision, validation, render_manifest, staging)
             _write_customer_zip(staging)
+            _write_marketplace_zip(staging)
             inventory = _inventory(staging)
             profile = get_marketplace_profile(
                 revision.listing.marketplace,
@@ -105,6 +111,7 @@ class RepurposeExportService:
                 "member_exports": member_manifests,
                 "files": inventory,
                 "customer_archive": "customer_download.zip",
+                "marketplace_archive": "marketplace_package.zip",
                 "immutable": True,
             }
             (staging / "internal" / "export_manifest.json").write_text(
@@ -175,8 +182,13 @@ class RepurposeExportService:
             source_root = self.store.export_root(
                 revision.topic_id, product_id, member_export_id
             )
+            member_revision = ProductRevision.from_dict(product["revision"])
+            recipe_name = get_recipe(
+                member_revision.recipe_id,
+                member_revision.recipe_version,
+            ).display_name
             folder = _unique_name(
-                f"{index:02d}_{_safe_name(product['record']['title'])}", used_names
+                f"{index:02d}_{_safe_name(recipe_name)}", used_names
             )
             destination = staging / "customer_files" / "members" / folder
             shutil.copytree(source_root / "customer_files", destination)
@@ -217,12 +229,21 @@ class RepurposeExportService:
         (staging / "listing" / "listing.txt").write_text(text, encoding="utf-8")
 
     def _write_readme(self, revision: ProductRevision, staging: Path) -> None:
-        body = (
-            f"{revision.title}\n\n"
-            "Choose the PDF that matches your paper size and print at actual size. "
-            "Individual PNG files are 300 DPI where included. Colors are sRGB and "
-            "intended for home printing. This package is a digital download.\n"
-        )
+        if revision.language.casefold().startswith("ru"):
+            body = (
+                f"{revision.title}\n\n"
+                "\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 PDF \u043f\u043e\u0434 \u0440\u0430\u0437\u043c\u0435\u0440 \u0432\u0430\u0448\u0435\u0439 \u0431\u0443\u043c\u0430\u0433\u0438 \u0438 \u043f\u0435\u0447\u0430\u0442\u0430\u0439\u0442\u0435 \u0432 "
+                "\u0438\u0441\u0445\u043e\u0434\u043d\u043e\u043c \u043c\u0430\u0441\u0448\u0442\u0430\u0431\u0435. \u041e\u0442\u0434\u0435\u043b\u044c\u043d\u044b\u0435 PNG-\u043a\u0430\u0440\u0442\u043e\u0447\u043a\u0438, \u0435\u0441\u043b\u0438 \u043e\u043d\u0438 \u0435\u0441\u0442\u044c, "
+                "\u043f\u043e\u0434\u0433\u043e\u0442\u043e\u0432\u043b\u0435\u043d\u044b \u0432 300 DPI. \u0426\u0432\u0435\u0442\u0430 sRGB \u0440\u0430\u0441\u0441\u0447\u0438\u0442\u0430\u043d\u044b \u043d\u0430 \u0434\u043e\u043c\u0430\u0448\u043d\u044e\u044e \u043f\u0435\u0447\u0430\u0442\u044c. "
+                "\u042d\u0442\u043e \u0446\u0438\u0444\u0440\u043e\u0432\u0430\u044f \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0430.\n"
+            )
+        else:
+            body = (
+                f"{revision.title}\n\n"
+                "Choose the PDF that matches your paper size and print at actual size. "
+                "Individual PNG files are 300 DPI where included. Colors are sRGB and "
+                "intended for home printing. This package is a digital download.\n"
+            )
         (staging / "customer_files" / "README.txt").write_text(body, encoding="utf-8")
 
     def _write_internal(
@@ -248,10 +269,44 @@ class RepurposeExportService:
             return self._id_factory(prefix)
         return new_repurpose_id(prefix)
 
+    @staticmethod
+    def download_filename(manifest: dict[str, Any], package: str) -> str:
+        """Return a stable, customer-readable name for an HTTP download."""
+        if package not in {"customer", "marketplace"}:
+            raise ValidationError("export package must be customer or marketplace")
+        recipe_value = str(manifest.get("recipe", "")).rsplit(".v", 1)[0]
+        try:
+            label = get_recipe(recipe_value).display_name
+        except ValidationError:
+            label = "Repurpose Product"
+        suffix = "Customer_Files" if package == "customer" else "Etsy_Package"
+        return f"{_safe_name(label)}_{suffix}.zip"
+
 
 def _write_customer_zip(staging: Path) -> None:
     archive = staging / "customer_download.zip"
-    roots = [staging / "customer_files", staging / "listing", staging / "previews"]
+    roots = [staging / "customer_files"]
+    _write_archive(staging, archive, roots=roots)
+
+
+def _write_marketplace_zip(staging: Path) -> None:
+    archive = staging / "marketplace_package.zip"
+    roots = [staging / "listing", staging / "previews"]
+    _write_archive(
+        staging,
+        archive,
+        roots=roots,
+        extra=((staging / "customer_download.zip", PurePosixPath("customer_download.zip")),),
+    )
+
+
+def _write_archive(
+    staging: Path,
+    archive: Path,
+    *,
+    roots: list[Path],
+    extra: tuple[tuple[Path, PurePosixPath], ...] = (),
+) -> None:
     entries: list[tuple[Path, PurePosixPath]] = []
     for root in roots:
         if not root.exists():
@@ -260,6 +315,7 @@ def _write_customer_zip(staging: Path) -> None:
             relative = PurePosixPath(path.relative_to(staging).as_posix())
             _safe_relative(relative.as_posix())
             entries.append((path, relative))
+    entries.extend(extra)
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as output:
         for path, relative in entries:
             info = zipfile.ZipInfo(relative.as_posix(), date_time=(2000, 1, 1, 0, 0, 0))

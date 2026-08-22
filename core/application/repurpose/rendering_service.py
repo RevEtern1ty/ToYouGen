@@ -26,7 +26,7 @@ from core.infrastructure.storage.repurpose_store import RepurposeStore
 from exceptions.validation import ValidationError
 
 
-REPURPOSE_RENDERER_VERSION = "repurpose-pillow-fpdf/1"
+REPURPOSE_RENDERER_VERSION = "repurpose-pillow-fpdf/2"
 PRINT_DPI = 300
 PAGE_PIXELS = {
     "A4_PDF": (2480, 3508),
@@ -69,6 +69,7 @@ class RepurposeRenderingService:
         *,
         revision_id: str | None = None,
         profile: str = "A4_PDF",
+        page: int = 1,
     ) -> dict[str, Any]:
         if profile not in PAGE_PIXELS:
             raise ValidationError("preview profile must be A4_PDF or US_LETTER_PDF")
@@ -76,13 +77,16 @@ class RepurposeRenderingService:
         revision = ProductRevision.from_dict(product["revision"])
         if revision.family == ProductFamily.BUNDLE:
             raise ValidationError("bundles do not have rendered page previews")
-        width, height = PAGE_PIXELS[profile]
-        image, overflow = self._render_page(revision, 0, width, height)
+        page_count = self._page_count(revision)
+        if isinstance(page, bool) or not isinstance(page, int) or not 1 <= page <= page_count:
+            raise ValidationError(f"preview page must be between 1 and {page_count}")
+        width, height = _profile_pixels(profile, revision.design.orientation)
+        image, overflow = self._render_page(revision, page - 1, width, height)
         preview_width = 960
         preview_height = round(height * preview_width / width)
         preview = image.resize((preview_width, preview_height), _resampling())
         path = self.store.preview_path(
-            topic_id, product_id, revision.revision_id, profile, 1
+            topic_id, product_id, revision.revision_id, profile, page
         )
         atomic_write_bytes(path, _png_bytes(preview, dpi=144))
         log(
@@ -94,7 +98,8 @@ class RepurposeRenderingService:
             "product_id": product_id,
             "revision_id": revision.revision_id,
             "profile": profile,
-            "page": 1,
+            "page": page,
+            "page_count": page_count,
             "width": preview_width,
             "height": preview_height,
             "overflow": overflow,
@@ -143,12 +148,24 @@ class RepurposeRenderingService:
             overflow_pages: list[str] = []
             for profile in requested:
                 if profile in PAGE_PIXELS:
-                    width, height = PAGE_PIXELS[profile]
+                    width, height = _profile_pixels(
+                        profile, revision.design.orientation
+                    )
                     page_dir = staging / "internal" / profile
                     pages = self._write_pages(revision, page_dir, width, height)
-                    output = staging / "customer_files" / f"{profile.lower()}.pdf"
+                    filename = (
+                        "printable-a4.pdf"
+                        if profile == "A4_PDF"
+                        else "printable-us-letter.pdf"
+                    )
+                    output = staging / "customer_files" / filename
                     output.parent.mkdir(parents=True, exist_ok=True)
-                    _write_pdf(output, pages, profile)
+                    _write_pdf(
+                        output,
+                        pages,
+                        profile,
+                        revision=revision,
+                    )
                     files.append(_file_entry(output, staging, profile, PRINT_DPI))
                     overflow_pages.extend(
                         f"{profile}:{index + 1}"
@@ -156,13 +173,13 @@ class RepurposeRenderingService:
                         if page.overflow
                     )
                 elif profile == "INDIVIDUAL_PNG":
-                    card_dir = staging / "customer_files" / "individual_png"
+                    card_dir = staging / "customer_files" / "individual-cards"
                     card_dir.mkdir(parents=True, exist_ok=True)
                     for index, slot in enumerate(
                         (item for item in revision.content_slots if item.enabled), start=1
                     ):
                         image, overflow = self._render_card(revision, slot, *CARD_PIXELS)
-                        output = card_dir / f"card_{index:03d}.png"
+                        output = card_dir / f"card-{index:03d}.png"
                         output.write_bytes(_png_bytes(image, dpi=PRINT_DPI))
                         files.append(
                             _file_entry(output, staging, profile, PRINT_DPI)
@@ -170,10 +187,12 @@ class RepurposeRenderingService:
                         if overflow:
                             overflow_pages.append(f"{profile}:{index}")
                 elif profile == "PREVIEW_PNG":
-                    width, height = PAGE_PIXELS["A4_PDF"]
+                    width, height = _profile_pixels(
+                        "A4_PDF", revision.design.orientation
+                    )
                     image, overflow = self._render_page(revision, 0, width, height)
                     image.thumbnail((1200, 1600), _resampling())
-                    output = staging / "previews" / "listing_preview_001.png"
+                    output = staging / "previews" / "print-preview-page-001.png"
                     output.parent.mkdir(parents=True, exist_ok=True)
                     output.write_bytes(_png_bytes(image, dpi=144))
                     files.append(_file_entry(output, staging, profile, 144))
@@ -263,19 +282,60 @@ class RepurposeRenderingService:
             outline=colors["border"],
             width=max(2, int(template.tokens.get("border_width", 2))),
         )
-        title_font = _font(max(44, round(width * 0.035 * revision.design.typography_scale)), True)
-        body_font = _font(max(28, round(width * 0.018 * revision.design.typography_scale)))
-        small_font = _font(max(22, round(width * 0.013 * revision.design.typography_scale)))
+        density_font = {"airy": 1.04, "comfortable": 1.0, "compact": 0.9}[
+            revision.design.text_density
+        ]
+        spacing_scale = float(template.tokens.get("spacing_scale", 1.0)) * {
+            "airy": 1.16,
+            "comfortable": 1.0,
+            "compact": 0.84,
+        }[revision.design.text_density]
+        title_font = _font(
+            max(
+                44,
+                round(
+                    width
+                    * 0.035
+                    * revision.design.typography_scale
+                    * density_font
+                    * float(template.tokens.get("title_scale", 1.0))
+                ),
+            ),
+            True,
+        )
+        body_font = _font(
+            max(
+                28,
+                round(
+                    width
+                    * 0.018
+                    * revision.design.typography_scale
+                    * density_font
+                    * float(template.tokens.get("body_scale", 1.0))
+                ),
+            )
+        )
+        small_font = _font(
+            max(22, round(width * 0.013 * revision.design.typography_scale))
+        )
         title_y = margin + 70
-        draw.text((margin + 80, title_y), revision.title, font=title_font, fill=colors["text"])
-        content_top = title_y + _line_height(title_font) + 65
-        content_bottom = height - margin - 100
+        title_bottom = title_y + max(130, round(height * 0.065))
+        overflow = _draw_fitted_text(
+            draw,
+            revision.title,
+            (margin + 80, title_y, width - margin - 80, title_bottom),
+            title_font,
+            colors["text"],
+            min_size=26,
+        )
+        content_top = title_bottom + round(45 * spacing_scale)
+        footer_height = 100 if revision.design.footer else 35
+        content_bottom = height - margin - footer_height
         enabled = [slot for slot in revision.content_slots if slot.enabled]
-        overflow = False
 
         if revision.family == ProductFamily.CARD:
             page_slots = enabled[page_index * 4 : page_index * 4 + 4]
-            gap = 45
+            gap = max(24, round(45 * spacing_scale))
             cell_width = (width - 2 * margin - 160 - gap) // 2
             cell_height = (content_bottom - content_top - gap) // 2
             for index, slot in enumerate(page_slots):
@@ -332,20 +392,36 @@ class RepurposeRenderingService:
                 )
                 overflow = _draw_fitted_text(
                     draw,
-                    slot.original_body,
+                    slot.body,
                     (margin + 100, content_top + 300, width - margin - 100, content_bottom),
                     body_font,
                     colors["text"],
                     min_size=22,
                 ) or overflow
         elif revision.family == ProductFamily.ACTIVITY:
-            heading = "Answer key" if page_index else "Questions"
-            draw.text((margin + 80, content_top), heading, font=title_font, fill=colors["accent"])
+            russian = revision.language.casefold().startswith("ru")
+            heading = (
+                ("\u041e\u0442\u0432\u0435\u0442\u044b" if russian else "Answer key")
+                if page_index
+                else ("\u0412\u043e\u043f\u0440\u043e\u0441\u044b" if russian else "Questions")
+            )
+            overflow = _draw_fitted_text(
+                draw,
+                heading,
+                (margin + 80, content_top, width - margin - 80, content_top + 120),
+                title_font,
+                colors["accent"],
+                min_size=26,
+            ) or overflow
             y = content_top + 150
             for index, slot in enumerate(enabled, start=1):
                 value = slot.answer if page_index else slot.title
                 if page_index and not value:
-                    value = "[Missing answer]"
+                    value = (
+                        "[\u041e\u0442\u0432\u0435\u0442 \u043d\u0435 \u0443\u043a\u0430\u0437\u0430\u043d]"
+                        if russian
+                        else "[Missing answer]"
+                    )
                 box_height = max(110, (content_bottom - y) // max(1, len(enabled) - index + 1))
                 overflow = _draw_fitted_text(
                     draw,
@@ -357,12 +433,14 @@ class RepurposeRenderingService:
                 ) or overflow
                 y += box_height
         if revision.design.footer:
-            draw.text(
-                (margin + 80, height - margin - 65),
+            overflow = _draw_fitted_text(
+                draw,
                 revision.design.footer,
-                font=small_font,
-                fill=colors["muted_text"],
-            )
+                (margin + 80, height - margin - 78, width - margin - 80, height - margin - 18),
+                small_font,
+                colors["muted_text"],
+                min_size=16,
+            ) or overflow
         return image, overflow
 
     def _render_card(self, revision: ProductRevision, slot, width: int, height: int):
@@ -437,11 +515,16 @@ class RepurposeRenderingService:
                         source.load()
                         source = ImageOps.exif_transpose(source).convert("RGB")
                         size = (max(1, box[2] - box[0]), max(1, box[3] - box[1]))
-                        fitted = (
-                            ImageOps.contain(source, size, _resampling())
-                            if crop == "contain"
-                            else ImageOps.fit(source, size, _resampling())
-                        )
+                        if crop in {"contain", "none"}:
+                            fitted = ImageOps.contain(source, size, _resampling())
+                            if (
+                                crop == "none"
+                                and source.width <= size[0]
+                                and source.height <= size[1]
+                            ):
+                                fitted = source.copy()
+                        else:
+                            fitted = ImageOps.fit(source, size, _resampling())
                         x = box[0] + (size[0] - fitted.width) // 2
                         y = box[1] + (size[1] - fitted.height) // 2
                         draw._image.paste(fitted, (x, y))
@@ -548,20 +631,78 @@ def _font_path(bold: bool) -> Path:
     raise RuntimeError("a Unicode TrueType font is required for Repurpose rendering")
 
 
-def _write_pdf(path: Path, pages: list[RenderedPage], profile: str) -> None:
-    from fpdf import FPDF
+def _write_pdf(
+    path: Path,
+    pages: list[RenderedPage],
+    profile: str,
+    *,
+    revision: ProductRevision,
+) -> None:
+    from fpdf import FPDF, TextMode
 
     page_format = "A4" if profile == "A4_PDF" else "Letter"
-    pdf = FPDF(unit="mm", format=page_format)
+    pdf = FPDF(
+        orientation=("L" if revision.design.orientation == "landscape" else "P"),
+        unit="mm",
+        format=page_format,
+    )
     pdf.set_auto_page_break(False)
     pdf.set_creator("ToYouGen Repurpose Studio")
     pdf.set_producer(REPURPOSE_RENDERER_VERSION)
     pdf.set_title(path.stem)
     pdf.set_creation_date(datetime(2000, 1, 1, tzinfo=timezone.utc))
-    for page in pages:
+    pdf.add_font("RepurposeText", fname=str(_font_path(False)))
+    for page_index, page in enumerate(pages):
         pdf.add_page()
         pdf.image(str(page.path), x=0, y=0, w=pdf.w, h=pdf.h)
+        pdf.set_font("RepurposeText", size=7)
+        pdf.text_mode = TextMode.INVISIBLE
+        pdf.set_xy(4, 4)
+        pdf.multi_cell(
+            pdf.w - 8,
+            3.2,
+            _page_accessibility_text(revision, page_index),
+        )
     pdf.output(str(path))
+
+
+def _page_accessibility_text(
+    revision: ProductRevision,
+    page_index: int,
+) -> str:
+    enabled = [slot for slot in revision.content_slots if slot.enabled]
+    values = [revision.title]
+    if revision.family == ProductFamily.CARD:
+        slots = enabled[page_index * 4 : page_index * 4 + 4]
+        values.extend(
+            f"{slot.title}\n{slot.body}"
+            for slot in slots
+        )
+    elif revision.family == ProductFamily.POSTER:
+        values.extend(
+            f"{slot.provenance.get('date_label') or index + 1} - {slot.title}"
+            for index, slot in enumerate(enabled)
+        )
+    elif revision.family == ProductFamily.DOCUMENT:
+        if page_index == 0:
+            values.append(revision.listing.short_summary)
+        else:
+            slot = enabled[page_index - 1]
+            values.extend((slot.title, slot.body))
+    elif revision.family == ProductFamily.ACTIVITY:
+        russian = revision.language.casefold().startswith("ru")
+        values.append(
+            ("\u041e\u0442\u0432\u0435\u0442\u044b" if russian else "Answer key")
+            if page_index
+            else ("\u0412\u043e\u043f\u0440\u043e\u0441\u044b" if russian else "Questions")
+        )
+        values.extend(
+            f"{index}. {slot.answer if page_index else slot.title}"
+            for index, slot in enumerate(enabled, start=1)
+        )
+    if revision.design.footer:
+        values.append(revision.design.footer)
+    return "\n\n".join(str(value) for value in values if value)
 
 
 def _png_bytes(image, *, dpi: int) -> bytes:
@@ -576,6 +717,11 @@ def _resampling():
     from PIL import Image
 
     return Image.Resampling.LANCZOS
+
+
+def _profile_pixels(profile: str, orientation: str) -> tuple[int, int]:
+    width, height = PAGE_PIXELS[profile]
+    return (height, width) if orientation == "landscape" else (width, height)
 
 
 def _file_entry(path: Path, root: Path, profile: str, dpi: int) -> dict[str, Any]:

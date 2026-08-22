@@ -82,7 +82,10 @@ class RepurposeHandler:
         if action in direct:
             return direct[action], body_loader() if action not in {"repurpose_overview", "repurpose_recommendations", "repurpose_recipes"} else {}
         if action == "repurpose_knowledge":
-            return "knowledge.list", _query_payload(query, {"item_type", "review_state", "offset", "limit"})
+            return "knowledge.list", _query_payload(
+                query,
+                {"item_type", "review_state", "query", "offset", "limit"},
+            )
         if action == "repurpose_knowledge_add":
             return "knowledge.add", body_loader()
         if action == "repurpose_knowledge_review":

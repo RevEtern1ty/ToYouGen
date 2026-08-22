@@ -72,9 +72,17 @@ def write_file_response(
     handler: BaseHTTPRequestHandler,
     path: Path,
     content_type: str,
+    *,
+    download_name: str | None = None,
 ) -> None:
     """Stream one local file with single-range support for HTML media controls."""
     selected = Path(path)
+    if download_name is not None and (
+        not download_name
+        or Path(download_name).name != download_name
+        or any(character in download_name for character in ('"', "\r", "\n"))
+    ):
+        raise ValueError("download_name must be a safe filename")
     size = selected.stat().st_size
     range_header = handler.headers.get("Range")
     try:
@@ -99,6 +107,11 @@ def write_file_response(
     handler.send_header("Content-Type", content_type)
     handler.send_header("Content-Length", str(length))
     handler.send_header("Accept-Ranges", "bytes")
+    if download_name is not None:
+        handler.send_header(
+            "Content-Disposition",
+            f'attachment; filename="{download_name}"',
+        )
     if status == 206:
         handler.send_header("Content-Range", f"bytes {start}-{end}/{size}")
     _write_security_headers(handler)

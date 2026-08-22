@@ -70,6 +70,7 @@ class RepurposeValidationService:
         self._check_freshness(product, issues, checks)
         self._check_content(revision, issues, checks)
         self._check_listing(revision, issues, checks)
+        self._check_design(revision, issues, checks)
         self._check_visuals(revision, issues, checks)
         if revision.family == ProductFamily.BUNDLE:
             self._check_bundle(revision, issues, checks)
@@ -271,7 +272,7 @@ class RepurposeValidationService:
                 )
                 safe_size = actual_width * actual_height <= MAX_IMAGE_PIXELS
                 target_width_in = (
-                    revision.design.card_width_in
+                    CARD_PIXELS[0] / PRINT_DPI
                     if revision.family == ProductFamily.CARD
                     else 7.2
                 )
@@ -340,6 +341,44 @@ class RepurposeValidationService:
                     )
                 )
         checks.append({"id": "visual_rights_and_quality", "passed": passed, "visuals": details})
+
+    def _check_design(
+        self,
+        revision: ProductRevision,
+        issues: list[ValidationIssue],
+        checks: list[dict[str, Any]],
+    ) -> None:
+        unsupported: list[str] = []
+        if revision.design.accent_theme != "default":
+            unsupported.append("accent_theme")
+        if revision.design.bleed_in != 0.0:
+            unsupported.append("bleed_in")
+        if revision.design.crop_marks:
+            unsupported.append("crop_marks")
+        if revision.design.card_columns != 2:
+            unsupported.append("card_columns")
+        if revision.family == ProductFamily.CARD and (
+            revision.design.card_width_in != CARD_PIXELS[0] / PRINT_DPI
+            or revision.design.card_height_in != CARD_PIXELS[1] / PRINT_DPI
+        ):
+            unsupported.append("card_dimensions")
+        checks.append(
+            {
+                "id": "supported_design_settings",
+                "passed": not unsupported,
+                "settings": unsupported,
+            }
+        )
+        for setting in unsupported:
+            issues.append(
+                ValidationIssue(
+                    "unsupported_design_setting",
+                    "blocker",
+                    f"Design setting is not supported by this renderer: {setting}.",
+                    target=setting,
+                    remediation="Restore the supported default before approval.",
+                )
+            )
 
     def _check_render(
         self,
