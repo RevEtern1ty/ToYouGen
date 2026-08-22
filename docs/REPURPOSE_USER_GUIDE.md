@@ -43,7 +43,7 @@ effective DPI, render integrity, or listing requirements before approval and exp
 ## Export and reopen
 
 An export contains customer files, listing files, previews, and separated internal
-evidence. Use the UI action to open the configured exports folder. Product history,
+evidence. Download any immutable export ZIP from its entry in the Export tab. Product history,
 manual edits, approvals, rights confirmations, collections, and listing edits persist
 across restart.
 

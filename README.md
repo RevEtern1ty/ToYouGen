@@ -79,10 +79,16 @@ This project is developed with **three clear purposes**:
 - Versioned scene TTS with mock, manual, and ElevenLabs provider paths
 - Versioned scene visuals, manual image/video import, and thumbnail approval
 - Deterministic local FFmpeg rendering with resumable jobs and media validation
+- Local-first Repurpose Studio with traceable project knowledge, versioned product
+  recipes, print rendering, Etsy listing drafts, immutable exports, and bundles
 - Persistent local generation jobs for HTTP polling
 - Full pipeline execution report in JSON
 - Controlled and observable error handling
 - Isolated and reproducible tests
+
+Repurpose Studio is an optional post-production workspace; it does not add a gate to
+the canonical video workflow. See the [Repurpose Studio overview](docs/REPURPOSE_STUDIO.md)
+and [user guide](docs/REPURPOSE_USER_GUIDE.md).
 
 ---
 

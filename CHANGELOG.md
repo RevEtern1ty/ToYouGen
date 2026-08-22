@@ -3,6 +3,38 @@
 All material ToYouGen changes are documented here. Versions follow Semantic
 Versioning and this document follows Keep a Changelog.
 
+## [Unreleased]
+
+### Added
+
+- A project-scoped Repurpose Studio for deriving traceable knowledge from approved
+  ToYouGen artifacts and turning it into versioned digital products.
+- Versioned card, poster, document, activity, and bundle recipes; five tokenized
+  design presets; deterministic A4, US Letter, individual-card, and preview renders.
+- An offline Etsy marketplace profile with editable listing drafts, validation,
+  immutable customer ZIPs, separated internal provenance, and browser downloads.
+- EN/RU product workflow, resumable first-use guide, and Help Center coverage for
+  knowledge, recommendations, products, rights, print quality, exports, and stale data.
+
+### Security
+
+- Fail-closed factual, rights, stale-revision, cross-project, path-containment, image
+  signature, decompression-bomb, and effective-DPI checks for product publication.
+
+### Compatibility
+
+- Existing `--product etsy` and `--product all` CLI behavior remains unchanged; the
+  historical Markdown/PDF producers are retained as legacy compatibility adapters.
+- Step 21 projects require no destructive migration because Repurpose data uses an
+  additive, self-versioned project namespace.
+
+### Verified
+
+- Complete local browser journey at 1280x720 and 390x844, including persistence,
+  immutable revision history, stale propagation, rebuild, ZIP download, EN/RU,
+  keyboard focus, long titles, and responsive layout.
+- Full repository suite: 798 passed and 5 skipped on 2026-08-22.
+
 ## [1.0.0-rc.1] - 2026-08-08
 
 ### Added
