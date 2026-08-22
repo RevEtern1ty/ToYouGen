@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import struct
 import time
 import zlib
@@ -30,6 +31,7 @@ from core.domain.repurpose import (
     canonical_sha256,
 )
 from core.infrastructure.storage.repurpose_store import RepurposeStore
+from core.infrastructure.storage.topic_registry import load_registry, save_registry
 from core.domain.artifacts.errors import ArtifactConflictError
 from ui.backend.repurpose_handler import RepurposeHandler
 from ui.backend.workspace_api import WorkspaceApi
@@ -40,7 +42,11 @@ STAMP = "2026-08-22T12:00:00Z"
 
 
 class Context:
+    def __init__(self) -> None:
+        self.calls = 0
+
     def current_context(self, topic_id: str):
+        self.calls += 1
         return {"upstream_bindings": {"final_script_revision": "revision_1"}}
 
 
@@ -219,7 +225,9 @@ def test_scale_inventory_pagination_and_25_products(tmp_path: Path) -> None:
         for _ in range(25)
     ]
     elapsed = time.perf_counter() - started
+    products.extractor.calls = 0  # type: ignore[attr-defined]
     assert len(products.list_products("scale")) == 25
+    assert products.extractor.calls == 1  # type: ignore[attr-defined]
     assert len(created[0]["revision"]["content_slots"]) == 12
     assert elapsed < 8.0
 
@@ -232,6 +240,68 @@ def test_scale_inventory_pagination_and_25_products(tmp_path: Path) -> None:
     page = knowledge.list_items("scale", offset=100, limit=75)
     assert page["total"] == 500
     assert len(page["items"]) == 75
+
+
+def test_knowledge_query_duplicate_signal_and_manual_type_requirements(
+    tmp_path: Path,
+) -> None:
+    from core.application.repurpose.knowledge_service import KnowledgeService
+
+    store, _ = _services(tmp_path)
+    knowledge = KnowledgeService(
+        extractor=Context(),  # type: ignore[arg-type]
+        store=store,
+        id_factory=Ids(),
+    )
+    current = store.load_current_catalog("scale")
+    with pytest.raises(ValidationError, match="explicit answer"):
+        knowledge.add_manual_item(
+            "scale",
+            expected_catalog_revision_id=current.revision_id,
+            item_type="question",
+            title="Question without an answer",
+            body="What happened during the deterministic campaign event?",
+            short_body="What happened?",
+            language="en",
+        )
+    with pytest.raises(ValidationError, match="date label"):
+        knowledge.add_manual_item(
+            "scale",
+            expected_catalog_revision_id=current.revision_id,
+            item_type="event",
+            title="Event without a date",
+            body="A deterministic campaign event happened during the campaign.",
+            short_body="Campaign event",
+            language="en",
+        )
+
+    first = knowledge.add_manual_item(
+        "scale",
+        expected_catalog_revision_id=current.revision_id,
+        item_type="fact",
+        title="Supply route fact",
+        body="The northern supply route supported the documented campaign advance.",
+        short_body="The northern supply route supported the advance.",
+        language="en",
+    )
+    second = knowledge.add_manual_item(
+        "scale",
+        expected_catalog_revision_id=first.revision_id,
+        item_type="fact",
+        title="Similar supply route fact",
+        body="The northern supply route supported the documented campaign advance.",
+        short_body="The northern supply route supported the advance.",
+        language="en",
+    )
+    page = knowledge.list_items(
+        "scale", query="northern supply", review_state="needs_review"
+    )
+    assert page["total"] == 2
+    duplicate = next(
+        item for item in page["items"] if item.get("near_duplicate_of")
+    )
+    assert duplicate["near_duplicate_score"] == 1.0
+    assert second.revision_id == store.load_current_catalog("scale").revision_id
 
 
 def test_large_card_and_twenty_page_guide_layouts_are_bounded(tmp_path: Path) -> None:
@@ -371,7 +441,8 @@ def test_backup_includes_repurpose_source_and_optional_exports(tmp_path: Path) -
     export_manifest.parent.mkdir(parents=True)
     export_manifest.write_text('{"fixture": true}', encoding="utf-8")
 
-    created = BackupService(settings, topics_file=topics_file).create_project_backup(
+    backups = BackupService(settings, topics_file=topics_file)
+    created = backups.create_project_backup(
         "repurpose_backup", include_exports=True
     )
     from zipfile import ZipFile
@@ -386,6 +457,21 @@ def test_backup_includes_repurpose_source_and_optional_exports(tmp_path: Path) -
         "projects/repurpose_backup/exports/repurpose/product_1/export_1/"
         "internal/export_manifest.json"
     ) in names
+
+    rehearsal = backups.rehearse_restore(created["backup_id"])
+    assert rehearsal["status"] == "PASSED"
+    assert rehearsal["runtime_modified"] is False
+
+    for root_name in ("data", "output", "exports"):
+        shutil.rmtree(tmp_path / root_name / "repurpose_backup")
+    registry = load_registry(topics_file)
+    del registry["repurpose_backup"]
+    save_registry(registry, topics_file)
+
+    restored = backups.restore_project(created["backup_id"])
+    assert restored["duplicate"] is False
+    assert product_revision.read_text(encoding="utf-8") == '{"fixture": true}'
+    assert export_manifest.read_text(encoding="utf-8") == '{"fixture": true}'
 
 
 def test_workspace_api_success_malformed_cross_project_and_conflict(tmp_path: Path) -> None:

@@ -75,3 +75,27 @@ def test_write_file_response_returns_416_without_content(tmp_path: Path) -> None
     assert handler.status == 416
     assert handler.response_headers["Content-Range"] == "bytes */10"
     assert handler.wfile.getvalue() == b""
+
+
+def test_write_file_response_sets_safe_download_filename(tmp_path: Path) -> None:
+    path = tmp_path / "customer_download.zip"
+    path.write_bytes(b"PK fixture")
+    handler = _Handler(range_header=None)
+
+    write_file_response(
+        handler,
+        path,
+        "application/zip",
+        download_name="customer_download.zip",
+    )
+
+    assert handler.response_headers["Content-Disposition"] == (
+        'attachment; filename="customer_download.zip"'
+    )
+    with pytest.raises(ValueError, match="safe filename"):
+        write_file_response(
+            _Handler(range_header=None),
+            path,
+            "application/zip",
+            download_name="../unsafe.zip",
+        )

@@ -19,12 +19,46 @@ def test_product_editor_exposes_immutable_history_visuals_and_downloads() -> Non
 
     for contract in (
         'data-action="repurpose-select-revision"',
-        "visualSelect(slot.visual_revision_id)",
+        "visualSelect(slot.visual_revision_id, disabled)",
         "collectRightsConfirmations()",
         "/exports/${encodeURIComponent(item.export_id)}/download",
+        "?package=customer",
+        "?package=marketplace",
         'banner("warning", "repurpose.historical")',
     ):
         assert contract in source
+
+    assert 'data-dirty="true"' in source
+    assert 'data-action="repurpose-preview-page"' in source
+    assert 'data-action="repurpose-restore-slot"' in source
+    assert 'body.value = slot.dataset.originalBody || ""' in source
+    assert 'class="technical-details"' in source
+    assert 'loading="lazy" decoding="async"' in source
+
+
+def test_dirty_state_is_cleared_only_after_a_discarding_action_succeeds() -> None:
+    source = _read("ui/frontend/repurpose.js")
+    handler = source[
+        source.index("export async function handleRepurposeAction") :
+        source.index("function overviewPanel")
+    ]
+
+    guard_block = handler[
+        handler.index("if (discardsDirtyForm)") : handler.index('if (action === "repurpose-tab")')
+    ]
+    assert "if (!guard()) return true" in guard_block
+    assert "markClean()" not in guard_block
+    assert "await render();\n  if (discardsDirtyForm) markClean();" in handler
+
+
+def test_global_action_runner_blocks_double_clicks_and_exposes_busy_state() -> None:
+    source = _read("ui/frontend/app.js")
+    runner = source[source.index("async function runAction") : source.index("function errorMessage")]
+
+    assert "button.disabled = true" in runner
+    assert 'button.setAttribute("aria-busy", "true")' in runner
+    assert "button.disabled = wasDisabled" in runner
+    assert 'button.removeAttribute("aria-busy")' in runner
 
 
 def test_tutorial_progress_is_resumable_without_polluting_project_state() -> None:
@@ -34,6 +68,15 @@ def test_tutorial_progress_is_resumable_without_polluting_project_state() -> Non
     assert "resumableTutorialStep()" in source
     assert "localStorage.getItem(TUTORIAL_KEY)" in source
     assert "localStorage.setItem(TUTORIAL_KEY" in source
+
+
+def test_switching_projects_clears_repurpose_catalog_and_filters() -> None:
+    source = _read("ui/frontend/repurpose.js")
+    topic_switch = source[source.index("if (model.topicId !== topicId)") :]
+
+    assert "model.knowledge = null" in topic_switch
+    assert "model.selected = null" in topic_switch
+    assert 'model.knowledgeFilters = { query: "", itemType: "", reviewState: "", offset: 0 }' in topic_switch
 
 
 def test_help_center_and_locales_cover_the_repurpose_lifecycle() -> None:
@@ -76,10 +119,15 @@ def test_repurpose_layout_has_narrow_viewport_guards() -> None:
     assert ".repurpose-slot > *" in styles
     assert ".repurpose-hero" in styles
     assert "min-width: 0" in styles
+    assert "flex-wrap: wrap" in styles
+    assert "@media (max-width: 1080px)" in styles
+    assert ".repurpose-design-presets" in styles
 
 
 def test_workspace_api_streams_only_the_selected_immutable_export() -> None:
     source = _read("ui/backend/workspace_api.py")
 
     assert 'r"(?P<product_id>[^/]+)/exports/(?P<export_id>[^/]+)/download"' in source
-    assert 'root / "customer_download.zip", "application/zip"' in source
+    assert "root / archive_name" in source
+    assert "download_name=service.exporter.download_filename" in source
+    assert 'package not in {"customer", "marketplace"}' in source

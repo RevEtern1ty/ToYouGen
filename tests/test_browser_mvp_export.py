@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+from zipfile import ZipFile
 
 import pytest
 
@@ -530,6 +531,13 @@ def test_operator_api_settings_backup_and_recovery_are_local(
     assert status == 201
     assert support["contains_secrets"] is False
     assert Path(support["path"]).is_file()
+    with ZipFile(support["path"]) as archive:
+        support_diagnostics = json.loads(
+            archive.read("diagnostics.json").decode("utf-8")
+        )
+    assert support_diagnostics["repurpose"]["content_excluded"] is True
+    assert support_diagnostics["repurpose"]["paths_excluded"] is True
+    assert isinstance(support_diagnostics["repurpose"]["products"], list)
 
     status, initial = _http_json(base_url, "GET", "/api/operator/settings")
     assert status == 200

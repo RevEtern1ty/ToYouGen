@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -196,4 +196,62 @@ def test_tier_one_recommendations_are_explainable_and_strong(tmp_path: Path) -> 
     ):
         assert by_id[recipe_id]["fit"] == "strong"
         assert by_id[recipe_id]["reasons"]
+        assert by_id[recipe_id]["reason_details"]
+        assert all(
+            isinstance(reason["code"], str)
+            for reason in by_id[recipe_id]["reason_details"]
+        )
         assert by_id[recipe_id]["rule_version"] == "repurpose-recommendations/1"
+
+
+def test_question_copy_uses_claim_language_when_workspace_metadata_is_missing(
+    tmp_path: Path,
+) -> None:
+    workspace = WorkspaceFixture(tmp_path / "output")
+    workspace.value["topic_metadata"] = {}
+    report = _report()
+    for claim in report.details["claims"]:
+        claim["language"] = "ru-RU"
+    store = RepurposeStore(output_dir=workspace.output_dir)
+    extractor = KnowledgeExtractor(
+        workspace_service=workspace,  # type: ignore[arg-type]
+        visual_service=VisualFixture(),  # type: ignore[arg-type]
+        quality_store=QualityFixture(report),  # type: ignore[arg-type]
+        store=store,
+        clock=lambda: NOW,
+        id_factory=lambda prefix: f"{prefix}_ru_0001",
+    )
+
+    catalog = extractor.analyze("napoleon_1812")
+    questions = [item for item in catalog.items if item.type == KnowledgeType.QUESTION]
+
+    assert questions
+    assert all(item.language == "ru-RU" for item in questions)
+    assert all(item.title.startswith("\u041a\u0430\u043a\u043e\u0439 \u0444\u0430\u043a\u0442") for item in questions)
+    assert all(item.body.startswith("\u0417\u0430\u043f\u0438\u0448\u0438\u0442\u0435") for item in questions)
+
+
+def test_reanalysis_at_a_later_time_does_not_age_unchanged_knowledge(
+    tmp_path: Path,
+) -> None:
+    workspace = WorkspaceFixture(tmp_path / "output")
+    store = RepurposeStore(output_dir=workspace.output_dir)
+    current_time = [NOW]
+    counter = iter(range(1, 20))
+    extractor = KnowledgeExtractor(
+        workspace_service=workspace,  # type: ignore[arg-type]
+        visual_service=VisualFixture(),  # type: ignore[arg-type]
+        quality_store=QualityFixture(_report()),  # type: ignore[arg-type]
+        store=store,
+        clock=lambda: current_time[0],
+        id_factory=lambda prefix: f"{prefix}_{next(counter):04d}",
+    )
+    first = extractor.analyze("napoleon_1812")
+    current_time[0] = NOW + timedelta(days=1)
+
+    second = extractor.analyze("napoleon_1812")
+
+    assert second.revision_id == first.revision_id
+    assert [item.updated_at for item in second.items] == [
+        item.updated_at for item in first.items
+    ]
