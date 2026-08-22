@@ -1,0 +1,325 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import shutil
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path, PurePosixPath
+from typing import Any, Callable
+from uuid import uuid4
+
+from core.application.repurpose.product_service import ProductService
+from core.application.repurpose.rendering_service import RepurposeRenderingService
+from core.domain.artifacts.errors import ArtifactConflictError
+from core.domain.repurpose import ProductFamily, ProductRevision, get_marketplace_profile
+from core.infrastructure.logging.logger import log
+from core.infrastructure.storage.atomic import atomic_publish_directory
+from core.infrastructure.storage.repurpose_store import RepurposeStore
+from exceptions.validation import ValidationError
+
+
+REPURPOSE_EXPORTER_VERSION = "repurpose-export/1"
+_SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+class RepurposeExportService:
+    """Publish immutable, self-contained customer packages from approved revisions."""
+
+    def __init__(
+        self,
+        *,
+        store: RepurposeStore | None = None,
+        products: ProductService | None = None,
+        renderer: RepurposeRenderingService | None = None,
+        clock: Callable[[], datetime] | None = None,
+        id_factory: Callable[[str], str] | None = None,
+    ) -> None:
+        self.store = store or RepurposeStore()
+        self.products = products or ProductService(store=self.store)
+        self.renderer = renderer or RepurposeRenderingService(
+            store=self.store, products=self.products
+        )
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._id_factory = id_factory
+
+    def export(
+        self,
+        topic_id: str,
+        product_id: str,
+        *,
+        expected_revision_id: str,
+    ) -> dict[str, Any]:
+        product = self.products.get_product(topic_id, product_id)
+        record = product["record"]
+        if record["current_revision_id"] != expected_revision_id:
+            raise ArtifactConflictError("repurpose product changed since it was loaded")
+        if record["approved_revision_id"] != expected_revision_id:
+            raise ValidationError("the current product revision must be approved")
+        if product["stale"]:
+            raise ValidationError("stale products cannot be exported")
+        validation = product.get("validation")
+        if not validation or not validation.get("valid"):
+            raise ValidationError("a passing current validation report is required")
+        revision = ProductRevision.from_dict(product["revision"])
+        export_id = self._new_id("export")
+        created_at = _timestamp(self._clock())
+        root = self.store.export_root(topic_id, product_id, export_id)
+
+        def build(staging: Path) -> None:
+            for name in ("customer_files", "listing", "previews", "internal"):
+                (staging / name).mkdir(parents=True, exist_ok=True)
+            if revision.family == ProductFamily.BUNDLE:
+                member_manifests = self._copy_bundle_members(revision, staging)
+                render_manifest = None
+            else:
+                render_manifest = self.renderer.render_full(
+                    topic_id,
+                    product_id,
+                    revision_id=revision.revision_id,
+                )
+                member_manifests = []
+                self._copy_render(topic_id, revision, render_manifest, staging)
+            self._write_listing(revision, staging)
+            self._write_readme(revision, staging)
+            self._write_internal(revision, validation, render_manifest, staging)
+            _write_customer_zip(staging)
+            inventory = _inventory(staging)
+            profile = get_marketplace_profile(
+                revision.listing.marketplace,
+                revision.listing.profile_version,
+            )
+            manifest = {
+                "schema_version": 1,
+                "exporter_version": REPURPOSE_EXPORTER_VERSION,
+                "export_id": export_id,
+                "topic_id": topic_id,
+                "product_id": product_id,
+                "revision_id": revision.revision_id,
+                "revision_sha256": revision.revision_sha256,
+                "created_at": created_at,
+                "marketplace_profile": profile.to_dict(),
+                "product_family": revision.family.value,
+                "recipe": f"{revision.recipe_id}.v{revision.recipe_version}",
+                "member_exports": member_manifests,
+                "files": inventory,
+                "customer_archive": "customer_download.zip",
+                "immutable": True,
+            }
+            (staging / "internal" / "export_manifest.json").write_text(
+                json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8"
+            )
+
+        atomic_publish_directory(root, build, replace_existing=False)
+        self.store.register_export(
+            topic_id, product_id, export_id, updated_at=created_at
+        )
+        manifest = _read_object(root / "internal" / "export_manifest.json")
+        log(
+            "[REPURPOSE] export published | "
+            f"Topic={topic_id} | Product={product_id} | Export={export_id} | "
+            f"Files={len(manifest['files'])}"
+        )
+        return manifest
+
+    def _copy_render(
+        self,
+        topic_id: str,
+        revision: ProductRevision,
+        manifest: dict[str, Any],
+        staging: Path,
+    ) -> None:
+        render_root = (
+            self.store.render_root(topic_id, revision.product_id, revision.revision_id)
+            / manifest["render_id"]
+        )
+        for item in manifest.get("files", []):
+            relative = _safe_relative(item.get("path"))
+            source = render_root.joinpath(*relative.parts)
+            if not source.is_file() or _sha256_file(source) != item.get("sha256"):
+                raise ValidationError("rendered file failed export integrity check")
+            if relative.parts[0] == "customer_files":
+                destination = staging.joinpath(*relative.parts)
+            elif relative.parts[0] == "previews":
+                destination = staging.joinpath(*relative.parts)
+            else:
+                continue
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+
+    def _copy_bundle_members(
+        self,
+        revision: ProductRevision,
+        staging: Path,
+    ) -> list[dict[str, str]]:
+        bindings: list[dict[str, str]] = []
+        used_names: set[str] = set()
+        for index, member in enumerate(revision.member_revisions, start=1):
+            product_id = member["product_id"]
+            revision_id = member["revision_id"]
+            product = self.products.get_product(
+                revision.topic_id, product_id, revision_id
+            )
+            if not product["approved"] or product["stale"]:
+                raise ValidationError(f"bundle member is no longer ready: {product_id}")
+            manifests = [
+                item
+                for item in product["exports"]
+                if item.get("revision_id") == revision_id
+            ]
+            if not manifests:
+                raise ValidationError(f"bundle member has no bound export: {product_id}")
+            manifest = manifests[0]
+            member_export_id = str(manifest["export_id"])
+            source_root = self.store.export_root(
+                revision.topic_id, product_id, member_export_id
+            )
+            folder = _unique_name(
+                f"{index:02d}_{_safe_name(product['record']['title'])}", used_names
+            )
+            destination = staging / "customer_files" / "members" / folder
+            shutil.copytree(source_root / "customer_files", destination)
+            listing_source = source_root / "listing"
+            if listing_source.is_dir():
+                shutil.copytree(
+                    listing_source,
+                    staging / "listing" / "members" / folder,
+                )
+            bindings.append(
+                {
+                    "product_id": product_id,
+                    "revision_id": revision_id,
+                    "export_id": member_export_id,
+                    "folder": folder,
+                }
+            )
+        return bindings
+
+    def _write_listing(self, revision: ProductRevision, staging: Path) -> None:
+        listing = revision.listing.to_dict()
+        (staging / "listing" / "listing.json").write_text(
+            json.dumps(listing, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        text = "\n\n".join(
+            (
+                listing["title"],
+                listing["short_summary"],
+                listing["description"],
+                "Tags: " + ", ".join(listing["tags"]),
+                "Contents:\n- " + "\n- ".join(listing["contents"]),
+                "File formats: " + ", ".join(listing["file_formats"]),
+                "Printing:\n" + listing["printing_instructions"],
+                "Usage:\n" + listing["usage_notes"],
+                "AI disclosure:\n" + listing["ai_disclosure"],
+            )
+        )
+        (staging / "listing" / "listing.txt").write_text(text, encoding="utf-8")
+
+    def _write_readme(self, revision: ProductRevision, staging: Path) -> None:
+        body = (
+            f"{revision.title}\n\n"
+            "Choose the PDF that matches your paper size and print at actual size. "
+            "Individual PNG files are 300 DPI where included. Colors are sRGB and "
+            "intended for home printing. This package is a digital download.\n"
+        )
+        (staging / "customer_files" / "README.txt").write_text(body, encoding="utf-8")
+
+    def _write_internal(
+        self,
+        revision: ProductRevision,
+        validation: dict[str, Any],
+        render_manifest: dict[str, Any] | None,
+        staging: Path,
+    ) -> None:
+        (staging / "internal" / "product_revision.json").write_text(
+            json.dumps(revision.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        (staging / "internal" / "validation_report.json").write_text(
+            json.dumps(validation, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        if render_manifest:
+            (staging / "internal" / "render_manifest.json").write_text(
+                json.dumps(render_manifest, indent=2, ensure_ascii=False), encoding="utf-8"
+            )
+
+    def _new_id(self, prefix: str) -> str:
+        if self._id_factory:
+            return self._id_factory(prefix)
+        return f"{prefix}_{self._clock().strftime('%Y%m%dT%H%M%SZ')}_{uuid4().hex[:8]}"
+
+
+def _write_customer_zip(staging: Path) -> None:
+    archive = staging / "customer_download.zip"
+    roots = [staging / "customer_files", staging / "listing", staging / "previews"]
+    entries: list[tuple[Path, PurePosixPath]] = []
+    for root in roots:
+        if not root.exists():
+            continue
+        for path in sorted(item for item in root.rglob("*") if item.is_file()):
+            relative = PurePosixPath(path.relative_to(staging).as_posix())
+            _safe_relative(relative.as_posix())
+            entries.append((path, relative))
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as output:
+        for path, relative in entries:
+            info = zipfile.ZipInfo(relative.as_posix(), date_time=(2000, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o100644 << 16
+            output.writestr(info, path.read_bytes())
+
+
+def _inventory(root: Path) -> list[dict[str, Any]]:
+    return [
+        {
+            "path": path.relative_to(root).as_posix(),
+            "size_bytes": path.stat().st_size,
+            "sha256": _sha256_file(path),
+        }
+        for path in sorted(item for item in root.rglob("*") if item.is_file())
+    ]
+
+
+def _safe_relative(value: Any) -> PurePosixPath:
+    if not isinstance(value, str) or not value:
+        raise ValidationError("export path must be a non-empty string")
+    path = PurePosixPath(value)
+    if path.is_absolute() or ".." in path.parts or any(part in {"", "."} for part in path.parts):
+        raise ValidationError("unsafe export path")
+    return path
+
+
+def _safe_name(value: str) -> str:
+    compact = _SAFE_NAME_RE.sub("_", value.strip()).strip("._-")
+    return compact[:80] or "product"
+
+
+def _unique_name(value: str, used: set[str]) -> str:
+    candidate = value
+    suffix = 2
+    while candidate.casefold() in used:
+        candidate = f"{value}_{suffix}"
+        suffix += 1
+    used.add(candidate.casefold())
+    return candidate
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _read_object(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ValidationError(f"invalid export manifest: {exc}") from exc
+    if not isinstance(value, dict):
+        raise ValidationError("invalid export manifest")
+    return value
+
+
+def _timestamp(value: datetime) -> str:
+    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")

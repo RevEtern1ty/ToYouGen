@@ -81,6 +81,7 @@ instance/
 
 # Virtual environment
 .venv/
+.runtime-*-deps/
 env/
 venv/
 
