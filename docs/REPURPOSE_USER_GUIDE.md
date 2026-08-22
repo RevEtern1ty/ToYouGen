@@ -7,6 +7,9 @@ knowledge catalog from current approved and reviewed material. Counts are derive
 persisted evidence; open an item to see its claim, source, scene, script revision, and
 visual references.
 
+Use search, type and review filters to work through large catalogs. The list is paged;
+possible near-duplicates are flagged for review and are never merged automatically.
+
 Verified means the existing version-bound fact report supports the claim. Needs review
 means deterministic extraction found a possible reusable item but cannot establish its
 meaning with sufficient certainty.
@@ -31,7 +34,8 @@ revision; the studio does not make a legal judgement for you.
 
 ## Preview, listing, and validation
 
-Use the fast preview while editing, then request a full render before approval. The Etsy
+Save the current revision, use the fast page-by-page preview, then request a full render
+before approval. Leaving an edited Repurpose form prompts before discarding it. The Etsy
 Listing editor creates deterministic copy from the manifest. Edit the title, summary,
 description, tags, contents, formats, print instructions, usage notes, and origin
 disclosure as needed.
@@ -42,10 +46,10 @@ effective DPI, render integrity, or listing requirements before approval and exp
 
 ## Export and reopen
 
-An export contains customer files, listing files, previews, and separated internal
-evidence. Download any immutable export ZIP from its entry in the Export tab. Product history,
-manual edits, approvals, rights confirmations, collections, and listing edits persist
-across restart.
+An export keeps customer files, listing files, previews, and internal evidence in
+separate areas. Download the buyer-only ZIP or the marketplace package from its entry in
+the Export tab. Product history, manual edits, approvals, rights confirmations,
+collections, and listing edits persist across restart.
 
 If an approved script, fact report, source binding, or selected visual changes, the
 dependent current product becomes Outdated and a new export is blocked until review.
@@ -57,7 +61,7 @@ Create and approve products separately, then create a bundle by selecting their 
 revisions. The bundle contains existing customer files and a contents list; it does not
 regenerate answers or product copy independently.
 
-## Intentionally unsupported in Step 22
+## Intentionally unsupported
 
 The studio does not connect to Etsy, publish listings, scrape competitors, process
 orders, provide sales analytics, perform print-on-demand fulfillment, offer a freeform

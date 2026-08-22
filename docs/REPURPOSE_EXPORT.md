@@ -2,7 +2,7 @@
 
 ## Package structure
 
-Each immutable marketplace package has four separated areas:
+Each immutable export root has four separated areas:
 
 ```text
 customer_files/
@@ -15,6 +15,15 @@ Customer files contain printable PDFs and/or individual PNGs. Listing files cont
 plain text plus a structured listing manifest. Preview files are honest digital
 previews. Internal files contain product, source-map, validation, provenance, and hash
 manifests and are never mixed into the buyer-facing ZIP.
+
+Two downloads are published from that root:
+
+- the customer ZIP contains only `customer_files/`;
+- the marketplace package contains `listing/`, `previews/`, and the customer ZIP.
+
+HTTP downloads use a recipe-based portable name such as
+`Quiz_and_Answer_Key_Customer_Files.zip`. The fixed internal archive names remain an
+implementation detail. Range requests are supported for resumable local downloads.
 
 ## Immutability
 
@@ -33,8 +42,9 @@ local filesystem paths, logs, secrets, provider payloads, or source documents.
 ## Bundle exports
 
 Bundles select exact approved product revisions, copy customer-facing files once, and
-include a clear contents manifest. A stale member blocks a new bundle export. Previously
-published bundles remain unchanged.
+include a clear contents manifest. Member directories use recipe names rather than
+user-entered titles, so non-Latin titles cannot collapse into ambiguous paths. A stale
+member blocks a new bundle export. Previously published bundles remain unchanged.
 
 ## Backup and cleanup
 

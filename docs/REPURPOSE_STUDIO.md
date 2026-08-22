@@ -21,7 +21,7 @@ The Step 21 inputs used by the studio are:
 | Runtime paths | operator settings and path policy | containment, long paths, and isolation |
 | Backup/storage | existing project/output/export traversal | preservation and cleanup protection |
 
-The Step 22 command flow is:
+The command flow is:
 
 `HTTP/UI -> Repurpose command adapter -> application service -> domain service -> store/renderer`
 
@@ -32,17 +32,22 @@ browser code.
 ## Workspace flow
 
 1. Analyze the project.
-2. Review the derived knowledge inventory and its provenance.
-3. Choose a recommendation with an explicit reason.
-4. Create and edit a product revision.
+2. Review or search the paged knowledge inventory and its provenance.
+3. Choose an available recommendation with localized, explicit reasons.
+4. Create and edit a product revision, optionally applying a collection preset.
 5. Select a design preset and print profile.
-6. Render a bounded preview.
-7. edit the deterministic Etsy listing draft.
-8. Validate and approve the current revision.
-9. Create an immutable export package.
+6. Render and page through the bounded preview.
+7. Edit the deterministic Etsy listing draft.
+8. Follow actionable validation issues, then approve the exact current revision.
+9. Create an immutable export and choose either the customer or marketplace download.
 10. Combine approved current product revisions into a bundle when useful.
 
 The UI hides managed paths. Advanced provenance and render details remain inspectable.
+Product forms use explicit Save with an unsaved-state marker and navigation guard;
+there is no silent Repurpose autosave. Historical revisions are read-only.
+
+Support bundles include bounded Repurpose product, validation, render, export, and job
+metadata. Product copy, source text, secrets, and local paths are deliberately excluded.
 
 ## Product families and initial recipes
 
@@ -63,9 +68,9 @@ consent; it may never silently replace manual edits.
 
 ## Operational boundaries
 
-Step 22 does not publish to Etsy, require Etsy credentials, scrape listings, judge
-copyright, or claim knowledge of live marketplace ranking. The Etsy profile is an
-offline versioned validation profile.
+Repurpose Studio does not publish to Etsy, require Etsy credentials, scrape listings,
+judge copyright, or claim knowledge of live marketplace ranking. The Etsy profile is
+an offline versioned validation profile.
 
 See also:
 
