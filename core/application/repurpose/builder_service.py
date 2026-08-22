@@ -8,8 +8,10 @@ from core.domain.repurpose import (
     ListingDraft,
     OriginType,
     ProductContentSlot,
+    ProductFamily,
     ProductRecipe,
     VerificationStatus,
+    canonical_sha256,
 )
 from exceptions.validation import ValidationError
 
@@ -66,12 +68,19 @@ class ProductBuilderService:
                 original_body=item.body,
                 enabled=True,
                 order=index,
-                visual_revision_id=(item.visual_refs[0] if item.visual_refs else None),
+                visual_revision_id=(
+                    item.visual_refs[0]
+                    if item.visual_refs and recipe.family != ProductFamily.ACTIVITY
+                    else None
+                ),
                 origin=OriginType.DETERMINISTIC,
                 provenance={
                     "knowledge_id": item.knowledge_id,
                     "language": item.language,
                     "origin_hash": item.origin_hash,
+                    "knowledge_snapshot_sha256": canonical_sha256(
+                        item.to_dict()
+                    ),
                     "source_refs": list(item.source_refs),
                     "claim_refs": list(item.claim_refs),
                     "scene_refs": list(item.scene_refs),
@@ -97,13 +106,10 @@ class ProductBuilderService:
         formats = _formats(output_profiles)
         count = len(enabled)
         description, summary, printing, usage, disclosure = _listing_copy(
-            language, recipe.display_name, count
+            language, product_title, count
         )
         tags = _tags(product_title, recipe.display_name)
-        contents = (
-            f"{count} content items",
-            *tuple(f"{profile.replace('_', ' ')} output" for profile in output_profiles),
-        )
+        contents = _contents(language, count, output_profiles)
         return ListingDraft(
             title=product_title[:140],
             short_summary=summary,
@@ -120,7 +126,9 @@ class ProductBuilderService:
 
 
 def _tags(title: str, recipe_name: str) -> tuple[str, ...]:
-    words = re.findall(r"[A-Za-z0-9]+", f"{title} {recipe_name}".casefold())
+    words = re.findall(
+        r"[^\W_]+", f"{title} {recipe_name}".casefold(), re.UNICODE
+    )
     values: list[str] = []
     for value in (
         recipe_name.casefold(),
@@ -144,12 +152,41 @@ def _formats(profiles: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(values)
 
 
+def _contents(
+    language: str,
+    count: int,
+    profiles: tuple[str, ...],
+) -> tuple[str, ...]:
+    russian = language.casefold().startswith("ru")
+    labels = {
+        "A4_PDF": "PDF A4",
+        "US_LETTER_PDF": "PDF US Letter",
+        "INDIVIDUAL_PNG": (
+            "\u041e\u0442\u0434\u0435\u043b\u044c\u043d\u044b\u0435 PNG-\u043a\u0430\u0440\u0442\u043e\u0447\u043a\u0438"
+            if russian
+            else "Individual PNG cards"
+        ),
+        "PREVIEW_PNG": (
+            "PNG-\u043f\u0440\u0435\u0434\u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440"
+            if russian
+            else "Print preview PNG"
+        ),
+        "ZIP": "ZIP",
+    }
+    first = (
+        f"\u042d\u043b\u0435\u043c\u0435\u043d\u0442\u043e\u0432 \u0441\u043e\u0434\u0435\u0440\u0436\u0430\u043d\u0438\u044f: {count}"
+        if russian
+        else f"{count} content items"
+    )
+    return (first, *(labels.get(profile, profile) for profile in profiles))
+
+
 def _listing_copy(
     language: str,
     recipe_name: str,
     count: int,
 ) -> tuple[str, str, str, str, str]:
-    if language == "ru":
+    if language.casefold().startswith("ru"):
         return (
             f"\u041f\u0435\u0447\u0430\u0442\u043d\u044b\u0439 \u043c\u0430\u0442\u0435\u0440\u0438\u0430\u043b {recipe_name} \u0441 {count} \u043f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u043d\u044b\u043c\u0438 \u044d\u043b\u0435\u043c\u0435\u043d\u0442\u0430\u043c\u0438 \u0438\u0437 \u043f\u0440\u043e\u0435\u043a\u0442\u0430 ToYouGen. \u0410\u0440\u0445\u0438\u0432 \u0441\u043e\u0434\u0435\u0440\u0436\u0438\u0442 \u043f\u043e\u043d\u044f\u0442\u043d\u043e \u043d\u0430\u0437\u0432\u0430\u043d\u043d\u044b\u0435 \u0444\u0430\u0439\u043b\u044b \u0438 \u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0446\u0438\u044e \u043f\u043e \u043f\u0435\u0447\u0430\u0442\u0438.",
             f"\u041f\u0435\u0447\u0430\u0442\u043d\u044b\u0439 {recipe_name}: {count} \u044d\u043b\u0435\u043c\u0435\u043d\u0442\u043e\u0432.",

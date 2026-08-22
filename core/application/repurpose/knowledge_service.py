@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timezone
+import re
 from typing import Any, Callable
 
 from core.application.repurpose.knowledge_extractor import KnowledgeExtractor
@@ -38,6 +39,7 @@ class KnowledgeService:
         *,
         item_type: str | None = None,
         review_state: str | None = None,
+        query: str | None = None,
         offset: int = 0,
         limit: int = 100,
     ) -> dict[str, Any]:
@@ -49,6 +51,24 @@ class KnowledgeService:
             items = [item for item in items if item.type == expected]
         if review_state:
             items = [item for item in items if item.approval_status == review_state]
+        if query:
+            normalized_query = " ".join(query.casefold().split())
+            if len(normalized_query) > 160:
+                raise ValidationError("knowledge query must be at most 160 characters")
+            items = [
+                item
+                for item in items
+                if normalized_query
+                in " ".join(
+                    (
+                        item.title,
+                        item.body,
+                        item.answer or "",
+                        item.date_label or "",
+                    )
+                ).casefold()
+            ]
+        duplicates = _near_duplicates(catalog.items)
         total = len(items)
         page = items[offset : offset + limit]
         return {
@@ -59,7 +79,11 @@ class KnowledgeService:
             "limit": limit,
             "total": total,
             "items": [
-                {**item.to_dict(), "stale": stale or item.stale}
+                {
+                    **item.to_dict(),
+                    "stale": stale or item.stale,
+                    **duplicates.get(item.knowledge_id, {}),
+                }
                 for item in page
             ],
         }
@@ -142,6 +166,15 @@ class KnowledgeService:
         answer: str | None = None,
         date_label: str | None = None,
     ) -> KnowledgeCatalogRevision:
+        expected_type = KnowledgeType(item_type)
+        if expected_type == KnowledgeType.QUESTION and not (
+            isinstance(answer, str) and answer.strip()
+        ):
+            raise ValidationError("manual question requires an explicit answer")
+        if expected_type == KnowledgeType.EVENT and not (
+            isinstance(date_label, str) and date_label.strip()
+        ):
+            raise ValidationError("manual event requires a date label")
         catalog = self.store.load_current_catalog(topic_id)
         if catalog.revision_id != expected_catalog_revision_id:
             from core.domain.artifacts.errors import ArtifactConflictError
@@ -161,7 +194,7 @@ class KnowledgeService:
         )
         item = KnowledgeItem(
             knowledge_id=f"kn_{origin_hash[:20]}",
-            type=KnowledgeType(item_type),
+            type=expected_type,
             title=title,
             body=body,
             short_body=short_body,
@@ -228,3 +261,30 @@ def _edited_text(value: str | None, current: str, field: str) -> str:
 
 def _timestamp(value: datetime) -> str:
     return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _near_duplicates(items: tuple[KnowledgeItem, ...]) -> dict[str, dict[str, Any]]:
+    result: dict[str, dict[str, Any]] = {}
+    previous: list[tuple[KnowledgeItem, set[str]]] = []
+    for item in items:
+        tokens = {
+            token
+            for token in re.findall(r"[^\W_]+", item.body.casefold(), re.UNICODE)
+            if len(token) > 1
+        }
+        if len(tokens) < 4:
+            previous.append((item, tokens))
+            continue
+        for candidate, candidate_tokens in previous:
+            if candidate.type != item.type or candidate.language != item.language:
+                continue
+            union = tokens | candidate_tokens
+            score = len(tokens & candidate_tokens) / len(union) if union else 0.0
+            if score >= 0.84:
+                result[item.knowledge_id] = {
+                    "near_duplicate_of": candidate.knowledge_id,
+                    "near_duplicate_score": round(score, 3),
+                }
+                break
+        previous.append((item, tokens))
+    return result

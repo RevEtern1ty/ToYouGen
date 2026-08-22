@@ -151,13 +151,18 @@ class RepurposeCommandService:
                 status=201,
             )
         if name == "knowledge.list":
-            _reject_unknown(data, {"item_type", "review_state", "offset", "limit"}, name)
+            _reject_unknown(
+                data,
+                {"item_type", "review_state", "query", "offset", "limit"},
+                name,
+            )
             return self._result(
                 command,
                 self.knowledge.list_items(
                     topic,
                     item_type=_optional_string(data, "item_type"),
                     review_state=_optional_string(data, "review_state"),
+                    query=_optional_string(data, "query"),
                     offset=_integer(data, "offset", 0, 0, 1_000_000),
                     limit=_integer(data, "limit", 100, 1, 500),
                 ),
@@ -329,7 +334,11 @@ class RepurposeCommandService:
                 ),
             )
         if name == "products.preview":
-            _reject_unknown(data, {"product_id", "revision_id", "profile"}, name)
+            _reject_unknown(
+                data,
+                {"product_id", "revision_id", "profile", "page"},
+                name,
+            )
             return self._job_result(
                 command,
                 "repurpose.product.preview",
@@ -468,11 +477,13 @@ class RepurposeCommandService:
             _required_string(data, "product_id"),
             revision_id=_optional_string(data, "revision_id"),
             profile=str(data.get("profile") or "A4_PDF"),
+            page=_integer(data, "page", 1, 1, 999),
         )
         value.pop("cache_path", None)
         value["content_url"] = (
             f"/api/topics/{topic}/repurpose/products/{value['product_id']}/"
-            f"previews/{value['revision_id']}/{value['profile']}/1/content"
+            f"previews/{value['revision_id']}/{value['profile']}/"
+            f"{value['page']}/content"
         )
         checkpoint("preview_ready", 95)
         return value

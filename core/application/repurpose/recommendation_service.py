@@ -70,6 +70,13 @@ class RecommendationService:
             candidate_count = sum(candidates[item] for item in allowed)
             label = "/".join(allowed) + " items"
         reasons = [f"{available} verified {label} available"]
+        reason_details: list[dict[str, Any]] = [
+            {
+                "code": "verified_items",
+                "count": available,
+                "label": label,
+            }
+        ]
         blockers: list[str] = []
         if recipe.requires_approved_script:
             reasons.append(
@@ -77,10 +84,22 @@ class RecommendationService:
                 if approved_script
                 else "Approved script is required"
             )
+            reason_details.append(
+                {
+                    "code": (
+                        "approved_script_available"
+                        if approved_script
+                        else "approved_script_required"
+                    )
+                }
+            )
             if not approved_script:
                 blockers.append("approved_script")
         if recipe.family.value in {"card", "poster", "document"}:
             reasons.append(f"{reusable_visual_count} reusable visuals available")
+            reason_details.append(
+                {"code": "reusable_visuals", "count": reusable_visual_count}
+            )
         if available >= recipe.recommended_items and not blockers:
             fit = "strong"
         elif available >= recipe.minimum_items and not blockers:
@@ -90,12 +109,25 @@ class RecommendationService:
             reasons.append(
                 f"{candidate_count - available} additional candidates require review"
             )
+            reason_details.append(
+                {
+                    "code": "candidates_require_review",
+                    "count": candidate_count - available,
+                }
+            )
         else:
             fit = "unavailable"
             if available < recipe.minimum_items:
                 blockers.append("minimum_items")
                 reasons.append(
                     f"At least {recipe.minimum_items} verified {label} are required"
+                )
+                reason_details.append(
+                    {
+                        "code": "minimum_items_required",
+                        "count": recipe.minimum_items,
+                        "label": label,
+                    }
                 )
         return {
             "recipe_id": recipe.recipe_id,
@@ -105,6 +137,7 @@ class RecommendationService:
             "description": recipe.description,
             "fit": fit,
             "reasons": reasons,
+            "reason_details": reason_details,
             "blockers": sorted(set(blockers)),
             "available_items": available,
             "candidate_items": candidate_count,

@@ -85,6 +85,9 @@ class KnowledgeExtractor:
                 claim_text = str(result.get("claim") or claim.get("text") or "").strip()
                 if not claim_text:
                     continue
+                claim_language = _normalized_language(
+                    claim.get("language") or language
+                )
                 verified = result.get("verdict") == "supported"
                 source_refs = _source_refs(result)
                 scene_refs = tuple(sorted(scene_by_claim.get(claim_id, ())))
@@ -105,7 +108,7 @@ class KnowledgeExtractor:
                     title=_short_title(claim_text),
                     body=claim_text,
                     short_body=_short_body(claim_text),
-                    language=str(claim.get("language") or language),
+                    language=claim_language,
                     source_refs=source_refs,
                     claim_refs=(claim_id,) if claim_id else (),
                     scene_refs=scene_refs,
@@ -135,7 +138,7 @@ class KnowledgeExtractor:
                                 title=_short_title(claim_text),
                                 body=claim_text,
                                 short_body=_short_body(claim_text),
-                                language=str(claim.get("language") or language),
+                                language=claim_language,
                                 source_refs=source_refs,
                                 claim_refs=(claim_id,) if claim_id else (),
                                 scene_refs=scene_refs,
@@ -161,10 +164,10 @@ class KnowledgeExtractor:
                     items.append(
                         self._item(
                             KnowledgeType.QUESTION,
-                            title=_question_title(claim_text, language),
-                            body=_question_body(language),
-                            short_body=_question_body(language),
-                            language=str(claim.get("language") or language),
+                            title=_question_title(claim_text, claim_language),
+                            body=_question_body(claim_language),
+                            short_body=_question_body(claim_language),
+                            language=claim_language,
                             source_refs=source_refs,
                             claim_refs=(claim_id,) if claim_id else (),
                             scene_refs=scene_refs,
@@ -450,7 +453,7 @@ class KnowledgeExtractor:
             evidence_strength=evidence_strength,
             approval_status=approval_status,
             created_at=(previous.created_at if previous else created_at),
-            updated_at=created_at,
+            updated_at=(previous.updated_at if previous else created_at),
             origin_hash=origin_hash,
             stale=False,
             answer=answer,
@@ -598,8 +601,16 @@ def _source_refs(result: Mapping[str, Any]) -> tuple[str, ...]:
 
 def _project_language(workspace: Mapping[str, Any]) -> str:
     metadata = workspace.get("topic_metadata", {})
-    raw = str(metadata.get("language") or "und")
-    return {"English": "en", "Russian": "ru", "Ukrainian": "uk"}.get(raw, raw)
+    return _normalized_language(metadata.get("language") or "und")
+
+
+def _normalized_language(value: Any) -> str:
+    raw = str(value).strip() or "und"
+    return {
+        "english": "en",
+        "russian": "ru",
+        "ukrainian": "uk",
+    }.get(raw.casefold(), raw)
 
 
 def _short_title(value: str) -> str:
@@ -619,17 +630,19 @@ def _short_body(value: str, limit: int = 240) -> str:
 
 def _question_title(fact: str, language: str) -> str:
     title = _short_title(fact)
-    if language == "ru":
+    normalized = language.casefold()
+    if normalized.startswith("ru"):
         return f"\u041a\u0430\u043a\u043e\u0439 \u0444\u0430\u043a\u0442 \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u0435\u0442\u0441\u044f \u043e: {title}"
-    if language == "uk":
+    if normalized.startswith("uk"):
         return f"\u042f\u043a\u0438\u0439 \u0444\u0430\u043a\u0442 \u043f\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0436\u0435\u043d\u043e \u0449\u043e\u0434\u043e: {title}"
     return f"What fact is supported about: {title}"
 
 
 def _question_body(language: str) -> str:
-    if language == "ru":
+    normalized = language.casefold()
+    if normalized.startswith("ru"):
         return "\u0417\u0430\u043f\u0438\u0448\u0438\u0442\u0435 \u0443\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043d\u0438\u0435, \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043d\u043d\u043e\u0435 \u043c\u0430\u0442\u0435\u0440\u0438\u0430\u043b\u0430\u043c\u0438 \u043f\u0440\u043e\u0435\u043a\u0442\u0430."
-    if language == "uk":
+    if normalized.startswith("uk"):
         return "\u0417\u0430\u043f\u0438\u0448\u0456\u0442\u044c \u0442\u0432\u0435\u0440\u0434\u0436\u0435\u043d\u043d\u044f, \u043f\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0436\u0435\u043d\u0435 \u043c\u0430\u0442\u0435\u0440\u0456\u0430\u043b\u0430\u043c\u0438 \u043f\u0440\u043e\u0454\u043a\u0442\u0443."
     return "Write the supported statement from the project evidence."
 
@@ -646,7 +659,7 @@ def _deduplicate_items(items: list[KnowledgeItem]) -> list[KnowledgeItem]:
     unique: dict[str, KnowledgeItem] = {}
     for item in items:
         unique.setdefault(item.knowledge_id, item)
-    return sorted(unique.values(), key=lambda item: (item.type.value, item.knowledge_id))
+    return sorted(unique.values(), key=lambda item: item.type.value)
 
 
 def _timestamp(value: datetime) -> str:

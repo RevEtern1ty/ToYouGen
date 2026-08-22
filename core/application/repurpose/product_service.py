@@ -18,6 +18,8 @@ from core.domain.repurpose import (
     ProductRecord,
     ProductRevision,
     ProductStatus,
+    VerificationStatus,
+    canonical_sha256,
     get_design_template,
     get_recipe,
 )
@@ -66,20 +68,58 @@ class ProductService:
             catalog,
             selected_knowledge_ids=selected_knowledge_ids,
         )
+        if len(slots) < recipe.minimum_items:
+            raise ValidationError(
+                f"{recipe.display_name} requires at least "
+                f"{recipe.minimum_items} reviewed knowledge items"
+            )
+        context = self.extractor.current_context(topic_id)
+        approved_script = bool(
+            context.get("workspace", {})
+            .get("final_script", {})
+            .get("summary", {})
+            .get("approved_revision_id")
+            or context.get("upstream_bindings", {}).get("final_script_revision")
+        )
+        if recipe.requires_approved_script and not approved_script:
+            raise ValidationError(
+                f"{recipe.display_name} requires an approved final script"
+            )
+        collection = self._collection(topic_id, collection_id)
         product_id = self._new_id("product")
         revision_id = self._new_id("product_revision")
         now = _timestamp(self._clock())
-        product_title = _required_title(title or recipe.display_name)
         product_language = _required_language(
             language or _dominant_language(slots) or "und"
         )
-        design = DesignConfiguration(template_id=recipe.default_design_template)
+        product_title = _required_title(
+            title
+            or _default_product_title(
+                recipe.recipe_id,
+                recipe.display_name,
+                product_language,
+                context,
+            )
+        )
+        design = DesignConfiguration(
+            template_id=(
+                collection.design_template_id
+                if collection
+                else recipe.default_design_template
+            ),
+            footer=(collection.footer if collection else ""),
+        )
         get_design_template(design.template_id)
+        output_profiles = (
+            _collection_output_profiles(recipe.supported_formats, collection)
+            if collection
+            else recipe.supported_formats
+        )
         listing = self.builder.listing(
             product_title=product_title,
             recipe=recipe,
             slots=slots,
-            output_profiles=recipe.supported_formats,
+            output_profiles=output_profiles,
             language=product_language,
         )
         revision = ProductRevision(
@@ -98,7 +138,7 @@ class ProductService:
             upstream_bindings=_product_bindings(catalog),
             content_slots=slots,
             design=design,
-            output_profiles=recipe.supported_formats,
+            output_profiles=output_profiles,
             listing=listing,
             rights_confirmations={},
             validation={},
@@ -141,6 +181,7 @@ class ProductService:
         collection_id: str | None = None,
     ) -> dict[str, Any]:
         recipe = get_recipe("learning_pack_bundle")
+        collection = self._collection(topic_id, collection_id)
         member_ids = tuple(dict.fromkeys(member_product_ids))
         if not recipe.minimum_items <= len(member_ids) <= recipe.recommended_items:
             raise ValidationError(
@@ -188,7 +229,14 @@ class ProductService:
             knowledge_catalog_revision_id=catalog.revision_id,
             upstream_bindings=_product_bindings(catalog),
             content_slots=(),
-            design=DesignConfiguration(template_id=recipe.default_design_template),
+            design=DesignConfiguration(
+                template_id=(
+                    collection.design_template_id
+                    if collection
+                    else recipe.default_design_template
+                ),
+                footer=(collection.footer if collection else ""),
+            ),
             output_profiles=recipe.supported_formats,
             listing=listing,
             rights_confirmations={},
@@ -228,6 +276,14 @@ class ProductService:
     ) -> list[dict[str, Any]]:
         expected_family = ProductFamily(family) if family else None
         values: list[dict[str, Any]] = []
+        try:
+            catalog = self.store.load_current_catalog(topic_id)
+            current_bindings = self.extractor.current_context(topic_id)[
+                "upstream_bindings"
+            ]
+        except FileNotFoundError:
+            catalog = None
+            current_bindings = None
         for record in self.store.list_product_records(topic_id):
             if expected_family and record.family != expected_family:
                 continue
@@ -236,7 +292,13 @@ class ProductService:
             revision = self.store.load_product_revision(
                 topic_id, record.product_id, record.current_revision_id
             )
-            summary = self._product_payload(record, revision, include_revision=False)
+            summary = self._product_payload(
+                record,
+                revision,
+                include_revision=False,
+                catalog=catalog,
+                current_bindings=current_bindings,
+            )
             if status and summary["effective_status"] != status:
                 continue
             values.append(summary)
@@ -285,9 +347,20 @@ class ProductService:
             if content_slots is not None
             else current.content_slots
         )
+        selected_collection = (
+            self._collection(topic_id, collection_id)
+            if collection_id is not None
+            else None
+        )
         updated_design = (
             DesignConfiguration.from_dict(design)
             if design is not None
+            else replace(
+                current.design,
+                template_id=selected_collection.design_template_id,
+                footer=selected_collection.footer,
+            )
+            if selected_collection is not None
             else current.design
         )
         get_design_template(updated_design.template_id)
@@ -299,10 +372,21 @@ class ProductService:
         profiles = (
             _profiles(output_profiles)
             if output_profiles is not None
+            else _collection_output_profiles(
+                get_recipe(
+                    current.recipe_id, current.recipe_version
+                ).supported_formats,
+                selected_collection,
+            )
+            if selected_collection is not None
             else current.output_profiles
         )
         recipe = get_recipe(current.recipe_id, current.recipe_version)
         unsupported = sorted(set(profiles) - set(recipe.supported_formats))
+        if not profiles:
+            raise ValidationError(
+                "collection has no output profile supported by this recipe"
+            )
         if unsupported:
             raise ValidationError(
                 f"unsupported output profiles: {', '.join(unsupported)}"
@@ -368,19 +452,38 @@ class ProductService:
         source = self.store.load_product_revision(
             topic_id, product_id, source_record.current_revision_id
         )
+        default_title = title or _duplicate_title(
+            source.title,
+            source.language,
+            rebuilt=self.product_is_stale(topic_id, source),
+        )
         if source.family == ProductFamily.BUNDLE:
             return self.create_bundle(
                 topic_id,
-                title=title or f"{source.title} Copy",
+                title=default_title,
                 member_product_ids=(item["product_id"] for item in source.member_revisions),
                 collection_id=source.collection_id,
             )
+        current_knowledge_ids = {
+            item.knowledge_id
+            for item in self.store.load_current_catalog(topic_id).items
+        }
+        available_selected = [
+            slot.knowledge_id
+            for slot in source.content_slots
+            if slot.enabled and slot.knowledge_id in current_knowledge_ids
+        ]
+        recipe = get_recipe(source.recipe_id, source.recipe_version)
         created = self.create_product(
             topic_id,
             recipe_id=source.recipe_id,
-            title=title or f"{source.title} Copy",
+            title=default_title,
             language=source.language,
-            selected_knowledge_ids=(slot.knowledge_id for slot in source.content_slots),
+            selected_knowledge_ids=(
+                available_selected
+                if len(available_selected) >= recipe.minimum_items
+                else None
+            ),
             collection_id=source.collection_id,
         )
         duplicate = ProductRevision.from_dict(created["revision"])
@@ -392,28 +495,14 @@ class ProductService:
             created["record"]["product_id"],
             expected_revision_id=duplicate.revision_id,
             content_slots=[
-                {
-                    "slot_id": new_slot.slot_id,
-                    "title": source_by_knowledge[new_slot.knowledge_id].title,
-                    "body": source_by_knowledge[new_slot.knowledge_id].body,
-                    "enabled": source_by_knowledge[new_slot.knowledge_id].enabled,
-                    "order": source_by_knowledge[new_slot.knowledge_id].order,
-                    "visual_revision_id": source_by_knowledge[
-                        new_slot.knowledge_id
-                    ].visual_revision_id,
-                    "factual_override_confirmed": bool(
-                        source_by_knowledge[new_slot.knowledge_id].provenance.get(
-                            "explicit_factual_override"
-                        )
-                    ),
-                }
+                _duplicate_slot_update(new_slot, source_by_knowledge)
                 for new_slot in duplicate.content_slots
             ],
             design=source.design.to_dict(),
             output_profiles=source.output_profiles,
             listing=replace(
                 source.listing,
-                title=(title or f"{source.title} Copy")[:140],
+                title=default_title[:140],
                 origin=OriginType.HUMAN_EDITED,
             ).to_dict(),
             rights_confirmations=source.rights_confirmations,
@@ -478,17 +567,55 @@ class ProductService:
         self.store.save_collection(collection)
         return collection
 
-    def product_is_stale(self, topic_id: str, revision: ProductRevision) -> bool:
+    def product_is_stale(
+        self,
+        topic_id: str,
+        revision: ProductRevision,
+        *,
+        catalog: Any | None = None,
+        current_bindings: Mapping[str, str] | None = None,
+    ) -> bool:
         try:
-            catalog = self.store.load_current_catalog(topic_id)
-            current_bindings = self.extractor.current_context(topic_id)[
-                "upstream_bindings"
-            ]
+            catalog = catalog or self.store.load_current_catalog(topic_id)
+            current_bindings = current_bindings or self.extractor.current_context(
+                topic_id
+            )["upstream_bindings"]
         except FileNotFoundError:
             return True
-        return (
-            revision.knowledge_catalog_revision_id != catalog.revision_id
-            or revision.upstream_bindings != _product_bindings(catalog, current_bindings)
+        by_id = {item.knowledge_id: item for item in catalog.items}
+        for slot in revision.content_slots:
+            if not slot.enabled:
+                continue
+            current = by_id.get(slot.knowledge_id)
+            if current is None or current.stale or current.approval_status == "rejected":
+                return True
+            if current.verification_status not in {
+                VerificationStatus.VERIFIED,
+                VerificationStatus.OVERRIDDEN,
+            }:
+                return True
+            snapshot = slot.provenance.get("knowledge_snapshot_sha256")
+            if snapshot:
+                if snapshot != canonical_sha256(current.to_dict()):
+                    return True
+            elif slot.provenance.get("origin_hash") != current.origin_hash:
+                return True
+        relevant = {
+            "final_script_revision",
+            "final_script_sha256",
+            "fact_report_id",
+            "fact_report_sha256",
+            "scene_plan_sha256",
+        }
+        relevant.update(
+            f"visual:{slot.visual_revision_id}"
+            for slot in revision.content_slots
+            if slot.enabled and slot.visual_revision_id
+        )
+        return any(
+            revision.upstream_bindings.get(key) != current_bindings.get(key)
+            for key in relevant
+            if key in revision.upstream_bindings or key in current_bindings
         )
 
     def _product_payload(
@@ -497,8 +624,15 @@ class ProductService:
         revision: ProductRevision,
         *,
         include_revision: bool,
+        catalog: Any | None = None,
+        current_bindings: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
-        stale = self.product_is_stale(record.topic_id, revision)
+        stale = self.product_is_stale(
+            record.topic_id,
+            revision,
+            catalog=catalog,
+            current_bindings=current_bindings,
+        )
         is_current = revision.revision_id == record.current_revision_id
         is_approved = revision.revision_id == record.approved_revision_id
         validation = self.store.load_validation(
@@ -538,6 +672,18 @@ class ProductService:
             return self._id_factory(prefix)
         return new_repurpose_id(prefix)
 
+    def _collection(
+        self,
+        topic_id: str,
+        collection_id: str | None,
+    ) -> CollectionPreset | None:
+        if collection_id is None:
+            return None
+        for collection in self.store.list_collections(topic_id):
+            if collection.collection_id == collection_id:
+                return collection
+        raise ValidationError(f"collection not found: {collection_id}")
+
 
 def _product_bindings(
     catalog: Any,
@@ -547,6 +693,59 @@ def _product_bindings(
         **dict(upstream_bindings or catalog.upstream_bindings),
         "knowledge_catalog_revision": catalog.revision_id,
         "knowledge_catalog_sha256": catalog.content_sha256,
+    }
+
+
+def _collection_output_profiles(
+    supported: tuple[str, ...],
+    collection: CollectionPreset,
+) -> tuple[str, ...]:
+    selected = tuple(
+        profile for profile in collection.output_profiles if profile in supported
+    )
+    page_profiles = {"A4_PDF", "US_LETTER_PDF"}
+    if page_profiles.intersection(supported) and not page_profiles.intersection(selected):
+        raise ValidationError(
+            "collection has no page output profile supported by this recipe"
+        )
+    derived = tuple(
+        profile
+        for profile in supported
+        if profile not in page_profiles and profile not in selected
+    )
+    output_profiles = (*selected, *derived)
+    if not output_profiles:
+        raise ValidationError(
+            "collection has no output profile supported by this recipe"
+        )
+    return output_profiles
+
+
+def _duplicate_slot_update(
+    new_slot: ProductContentSlot,
+    source_by_knowledge: Mapping[str, ProductContentSlot],
+) -> dict[str, Any]:
+    source = source_by_knowledge.get(new_slot.knowledge_id)
+    if source is None:
+        return {
+            "slot_id": new_slot.slot_id,
+            "title": new_slot.title,
+            "body": new_slot.body,
+            "enabled": new_slot.enabled,
+            "order": new_slot.order,
+            "visual_revision_id": new_slot.visual_revision_id,
+            "factual_override_confirmed": False,
+        }
+    return {
+        "slot_id": new_slot.slot_id,
+        "title": source.title,
+        "body": source.body,
+        "enabled": source.enabled,
+        "order": source.order,
+        "visual_revision_id": source.visual_revision_id,
+        "factual_override_confirmed": bool(
+            source.provenance.get("explicit_factual_override")
+        ),
     }
 
 
@@ -641,6 +840,40 @@ def _required_language(value: Any) -> str:
     if not isinstance(value, str) or not value.strip() or len(value) > 32:
         raise ValidationError("language must be a non-empty short string")
     return value.strip()
+
+
+def _default_product_title(
+    recipe_id: str,
+    fallback: str,
+    language: str,
+    context: Mapping[str, Any],
+) -> str:
+    russian = {
+        "fact_card_set": "\u041a\u0430\u0440\u0442\u043e\u0447\u043a\u0438 \u0441 \u0444\u0430\u043a\u0442\u0430\u043c\u0438",
+        "timeline_card_set": "\u041a\u0430\u0440\u0442\u043e\u0447\u043a\u0438 \u0445\u0440\u043e\u043d\u043e\u043b\u043e\u0433\u0438\u0438",
+        "timeline_poster": "\u041f\u043b\u0430\u043a\u0430\u0442-\u0445\u0440\u043e\u043d\u043e\u043b\u043e\u0433\u0438\u044f",
+        "illustrated_mini_guide": "\u0418\u043b\u043b\u044e\u0441\u0442\u0440\u0438\u0440\u043e\u0432\u0430\u043d\u043d\u044b\u0439 \u043c\u0438\u043d\u0438-\u0433\u0438\u0434",
+        "quiz_answer_key": "\u0422\u0435\u0441\u0442 \u0441 \u043e\u0442\u0432\u0435\u0442\u0430\u043c\u0438",
+        "person_card_set": "\u041a\u0430\u0440\u0442\u043e\u0447\u043a\u0438 \u043f\u0435\u0440\u0441\u043e\u043d",
+        "one_page_reference": "\u041e\u0434\u043d\u043e\u0441\u0442\u0440\u0430\u043d\u0438\u0447\u043d\u0430\u044f \u043f\u0430\u043c\u044f\u0442\u043a\u0430",
+        "study_guide": "\u0423\u0447\u0435\u0431\u043d\u043e\u0435 \u043f\u043e\u0441\u043e\u0431\u0438\u0435",
+        "matching_activity": "\u0417\u0430\u0434\u0430\u043d\u0438\u0435 \u043d\u0430 \u0441\u043e\u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0438\u0435",
+    }
+    label = russian.get(recipe_id, fallback) if language.startswith("ru") else fallback
+    project_title = str(
+        context.get("workspace", {}).get("topic_metadata", {}).get("title") or ""
+    ).strip()
+    value = f"{project_title} - {label}" if project_title else label
+    return value[:160].rstrip(" -")
+
+
+def _duplicate_title(title: str, language: str, *, rebuilt: bool) -> str:
+    russian = language.casefold().startswith("ru")
+    if russian:
+        suffix = " - \u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u043e" if rebuilt else " - \u043a\u043e\u043f\u0438\u044f"
+    else:
+        suffix = " - Rebuilt" if rebuilt else " - Copy"
+    return f"{title}{suffix}"[:160].rstrip(" -")
 
 
 def _timestamp(value: datetime) -> str:
