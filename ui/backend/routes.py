@@ -41,6 +41,7 @@ STATIC_FILES = {
     "/frontend/i18n.js": ("i18n.js", "application/javascript; charset=utf-8"),
     "/frontend/help-content.js": ("help-content.js", "application/javascript; charset=utf-8"),
     "/frontend/tutorial.js": ("tutorial.js", "application/javascript; charset=utf-8"),
+    "/frontend/repurpose.js": ("repurpose.js", "application/javascript; charset=utf-8"),
     "/frontend/field-help.js": ("field-help.js", "application/javascript; charset=utf-8"),
     "/frontend/i18n/en.json": ("i18n/en.json", "application/json; charset=utf-8"),
     "/frontend/i18n/ru.json": ("i18n/ru.json", "application/json; charset=utf-8"),

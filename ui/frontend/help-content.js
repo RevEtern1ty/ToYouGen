@@ -13,6 +13,7 @@ export const HELP_SECTIONS = Object.freeze([
   "providers",
   "audio",
   "visuals",
+  "repurpose",
   "ffmpeg",
   "revisions",
   "approval",

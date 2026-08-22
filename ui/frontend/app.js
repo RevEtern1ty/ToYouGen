@@ -59,6 +59,11 @@ import {
   restartTutorial,
   writeTutorialProgress,
 } from "./tutorial.js";
+import {
+  handleRepurposeAction,
+  loadRepurposeStudio,
+  renderRepurposeStudio,
+} from "./repurpose.js";
 
 const elements = {
   projectList: document.querySelector("#project-list"),
@@ -489,6 +494,9 @@ async function renderCurrentView() {
       await refreshVisuals();
     } else if (state.view === "render") {
       await refreshRender();
+    } else if (state.view === "repurpose") {
+      await loadRepurposeStudio(state.topicId);
+      elements.main.innerHTML = renderRepurposeStudio();
     } else if (state.view === "history") {
       if (!cache.history) {
         const first = state.workspace.artifact_summaries[0];
@@ -684,7 +692,17 @@ async function handleAction(action, button) {
     "assembly-replace": replaceWithGeneratedAssembly,
   };
   const handler = actions[action];
-  if (handler) await handler();
+  if (handler) {
+    await handler();
+    return;
+  }
+  await handleRepurposeAction(action, button, {
+    render: async () => {
+      elements.main.innerHTML = renderRepurposeStudio();
+      renderChrome();
+    },
+    toast,
+  });
 }
 
 function showProjects() {

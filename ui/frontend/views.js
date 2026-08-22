@@ -54,7 +54,7 @@ export function renderNavigation(view, workspace, workflow) {
     <div class="workflow-stages" aria-label="${escapeHtml(t("workflow.title"))}">
     ${stages.map((stage, index) => {
       const status = navStatus(stage);
-      const active = currentStage.key === stage.key;
+      const active = view !== "repurpose" && currentStage.key === stage.key;
       const label = escapeHtml(t(`workflow.${stage.key}.title`));
       const statusLabel = escapeHtml(translateStatus(status));
       return `
@@ -85,7 +85,15 @@ export function renderNavigation(view, workspace, workflow) {
           </div>` : ""}
         </section>`;
     }).join("")}
-    </div>`;
+    </div>
+    <div class="nav-heading postproduction-heading">${escapeHtml(t("repurpose.nav.group"))}</div>
+    <button class="stage-button repurpose-nav ${view === "repurpose" ? "active" : ""}"
+            type="button" data-action="navigate" data-view="repurpose"
+            ${view === "repurpose" ? 'aria-current="page"' : ""}>
+      <span class="stage-index" aria-hidden="true">+</span>
+      <span class="stage-label">${escapeHtml(t("repurpose.title"))}</span>
+      <span class="stage-status"><span class="nav-dot READY" aria-hidden="true"></span><span>${escapeHtml(t("repurpose.nav.local"))}</span></span>
+    </button>`;
 }
 
 export function renderStageGuide(workflow, view) {

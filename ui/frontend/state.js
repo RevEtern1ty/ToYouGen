@@ -13,6 +13,7 @@ export const VIEW_LABELS = {
   audio: "Audio",
   visuals: "Visuals",
   render: "Render",
+  repurpose: "Repurpose Studio",
   history: "History",
   jobs: "Jobs",
   export: "Export",
