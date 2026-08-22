@@ -159,11 +159,16 @@ document.addEventListener("input", (event) => {
     persistRecoveryBuffer();
     scheduleAutosave();
   }
+  updateRepurposeListingCounters(event.target);
   if (event.target.id === "script-narration") updateLiveCounts(event.target.value);
   if (event.target.id === "final-editor") updateLiveCounts(event.target.value);
 });
 
 document.addEventListener("change", (event) => {
+  if (event.target.matches("[data-dirty='true']")) {
+    setDirty(true);
+    setSaveStatus(t("save.unsaved"), "unsaved");
+  }
   if (event.target.id === "setting-interface-language") {
     void runAction(() => changeLocale(event.target.value));
     return;
@@ -702,7 +707,30 @@ async function handleAction(action, button) {
       renderChrome();
     },
     toast,
+    guard: guardUnsaved,
+    markClean: markSaved,
+    markDirty: () => {
+      setDirty(true);
+      setSaveStatus(t("save.unsaved"), "unsaved");
+    },
   });
+}
+
+function updateRepurposeListingCounters(target) {
+  if (target?.id === "repurpose-listing-title") {
+    const counter = document.querySelector("#repurpose-listing-title-count");
+    if (counter) counter.textContent = `${target.value.length}/140`;
+  }
+  if (target?.id === "repurpose-listing-summary") {
+    const counter = document.querySelector("#repurpose-listing-summary-count");
+    if (counter) counter.textContent = `${target.value.length}/240`;
+  }
+  if (target?.id === "repurpose-listing-tags") {
+    const tags = target.value.split(",").map((item) => item.trim()).filter(Boolean);
+    const duplicates = tags.length - new Set(tags.map((item) => item.toLocaleLowerCase())).size;
+    const counter = document.querySelector("#repurpose-listing-tags-count");
+    if (counter) counter.textContent = `${t("repurpose.listing.tag_count", { count: tags.length, max: 13 })}${duplicates ? ` · ${t("repurpose.listing.duplicate_tags", { count: duplicates })}` : ""}`;
+  }
 }
 
 function showProjects() {

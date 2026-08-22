@@ -3141,10 +3141,10 @@ dialog {
 .repurpose-tabs,
 .repurpose-editor-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin: 18px 0;
   padding: 5px;
-  overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--panel);
@@ -3224,6 +3224,14 @@ dialog {
   gap: 12px;
 }
 
+.repurpose-knowledge-filters {
+  align-items: end;
+}
+
+.collection-picker {
+  max-width: 440px;
+}
+
 .repurpose-knowledge-item {
   display: grid;
   align-content: start;
@@ -3281,6 +3289,23 @@ dialog {
   gap: 12px;
 }
 
+.repurpose-visual-choice {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 6px;
+  margin: 0;
+}
+
+.repurpose-visual-choice img {
+  width: min(100%, 240px);
+  max-height: 160px;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
 .repurpose-slot .slot-order,
 .repurpose-slot details,
 .repurpose-slot .field-grid {
@@ -3298,9 +3323,16 @@ dialog {
   gap: 14px;
 }
 
-.preview-toolbar {
+.preview-toolbar,
+.preview-page-nav {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+
+.preview-page-nav {
+  justify-content: center;
 }
 
 .repurpose-preview {
@@ -3318,6 +3350,50 @@ dialog {
   height: auto;
   background: white;
   box-shadow: 0 12px 34px rgb(17 24 39 / 18%);
+}
+
+.repurpose-design-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.repurpose-design-preset {
+  display: grid;
+  min-height: 130px;
+  align-content: start;
+  gap: 7px;
+  padding: 12px;
+  text-align: left;
+  background: var(--panel);
+}
+
+.repurpose-design-preset.active {
+  border-color: var(--repurpose-accent);
+  box-shadow: 0 0 0 2px rgb(124 77 36 / 12%);
+}
+
+.design-swatch {
+  display: block;
+  height: 42px;
+  border: 2px solid var(--preset-border);
+  border-left: 14px solid var(--preset-accent);
+  border-radius: 7px;
+  background: var(--preset-bg);
+}
+
+.product-health,
+.export-summary {
+  display: grid;
+  gap: 8px;
+}
+
+.export-summary {
+  margin-top: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
 }
 
 .repurpose-tutorial {
@@ -3348,6 +3424,46 @@ dialog {
   padding: 28px;
 }
 
+@media (max-width: 1080px) {
+  .repurpose-hero {
+    display: grid;
+    gap: 14px;
+  }
+
+  .repurpose-hero .inline-actions,
+  .product-editor > .section-heading .inline-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .repurpose-library {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Keep the selected product within the first viewport on tablets and phones.
+     The library remains available directly below the editor. */
+  .repurpose-library > .product-editor {
+    order: -1;
+  }
+
+  .product-sidebar {
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  }
+
+  .repurpose-studio .field-grid,
+  .repurpose-studio .field-grid.three,
+  .repurpose-slot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .repurpose-slot > *,
+  .repurpose-slot .slot-order,
+  .repurpose-slot details,
+  .repurpose-slot .field-grid {
+    grid-column: 1;
+  }
+}
+
 @media (max-width: 720px) {
   .repurpose-metrics,
   .repurpose-library,
@@ -3364,6 +3480,30 @@ dialog {
 
   .repurpose-hero {
     padding: 16px;
+  }
+
+  .repurpose-tabs,
+  .repurpose-editor-tabs {
+    align-items: stretch;
+  }
+
+  .repurpose-tabs button,
+  .repurpose-editor-tabs button {
+    flex: 1 1 135px;
+    white-space: normal;
+  }
+
+  .repurpose-knowledge-list,
+  .collection-grid,
+  .repurpose-design-presets,
+  .product-sidebar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .preview-toolbar > *,
+  .preview-toolbar label,
+  .preview-toolbar select {
+    width: 100%;
   }
 
   .repurpose-nav {
