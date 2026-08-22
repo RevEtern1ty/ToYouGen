@@ -23,6 +23,7 @@ export async function loadRepurposeStudio(topicId, { force = false } = {}) {
     model.editorTab = "content";
     model.selected = null;
     model.preview = null;
+    model.tutorialStep = resumableTutorialStep();
     force = true;
   }
   if (force || !model.overview || !model.recipes) {
@@ -101,6 +102,9 @@ export async function handleRepurposeAction(action, button, { render, toast }) {
     model.selected = await request(productPath(button.dataset.productId));
     model.tab = "products";
     model.editorTab = "content";
+    model.preview = null;
+  } else if (action === "repurpose-select-revision") {
+    model.selected = await request(`${productPath(button.dataset.productId)}?revision_id=${encodeURIComponent(button.dataset.revisionId)}`);
     model.preview = null;
   } else if (action === "repurpose-save-product") {
     model.selected = await saveProduct();
@@ -256,30 +260,32 @@ function productEditor(products) {
   const tabs = ["content", "design", "preview", "listing", "validate", "export"];
   return `<div class="repurpose-library"><aside class="panel product-sidebar"><button type="button" data-action="repurpose-close-product">${h(t("common.back"))}</button><h2>${h(t("repurpose.products.title"))}</h2>${products.map(productButton).join("")}</aside>
     <section class="panel product-editor">
-      <div class="section-heading"><div><span class="eyebrow">${h(revision.recipe_id)} v${revision.recipe_version}</span><h2>${h(revision.title)}</h2><p class="mono">${h(revision.revision_id)}</p></div><div class="inline-actions"><span class="status-badge ${h(product.effective_status)}">${h(t(`repurpose.status.${product.effective_status}`))}</span><button type="button" data-action="repurpose-duplicate-product">${h(t("repurpose.duplicate"))}</button></div></div>
+      <div class="section-heading"><div><span class="eyebrow">${h(revision.recipe_id)} v${revision.recipe_version}</span><h2>${h(revision.title)}</h2><p class="mono">${h(revision.revision_id)}</p></div><div class="inline-actions"><span class="status-badge ${h(product.effective_status)}">${h(t(`repurpose.status.${product.effective_status}`))}</span><button type="button" data-action="repurpose-duplicate-product">${h(t(product.stale ? "repurpose.rebuild_current" : "repurpose.duplicate"))}</button></div></div>
+      <details class="revision-history"><summary>${h(t("repurpose.revisions"))} (${product.record.revision_ids.length})</summary><div class="inline-actions">${product.record.revision_ids.map((revisionId) => `<button type="button" data-action="repurpose-select-revision" data-product-id="${h(product.record.product_id)}" data-revision-id="${h(revisionId)}" class="${revisionId === revision.revision_id ? "active" : ""}">${h(revisionId)}</button>`).join("")}</div></details>
+      ${!product.current ? banner("warning", "repurpose.historical") : ""}
       ${product.stale ? banner("warning", "repurpose.stale.product") : ""}
       <nav class="repurpose-editor-tabs">${tabs.map((tab) => `<button type="button" data-action="repurpose-editor-tab" data-tab="${tab}" class="${model.editorTab === tab ? "active" : ""}">${h(t(`repurpose.editor.${tab}`))}</button>`).join("")}</nav>
-      ${model.editorTab === "content" ? contentEditor(revision) : ""}
-      ${model.editorTab === "design" ? designEditor(revision) : ""}
+      ${model.editorTab === "content" ? contentEditor(revision, product.current) : ""}
+      ${model.editorTab === "design" ? designEditor(revision, product.current) : ""}
       ${model.editorTab === "preview" ? previewEditor(revision) : ""}
-      ${model.editorTab === "listing" ? listingEditor(revision) : ""}
+      ${model.editorTab === "listing" ? listingEditor(revision, product.current) : ""}
       ${model.editorTab === "validate" ? validationPanel(product) : ""}
       ${model.editorTab === "export" ? exportPanel(product) : ""}
     </section></div>`;
 }
 
 
-function contentEditor(revision) {
+function contentEditor(revision, editable = true) {
   if (revision.family === "bundle") return `<section class="repurpose-panel-stack"><h3>${h(t("repurpose.bundle.members"))}</h3>${revision.member_revisions.map((item) => `<code>${h(item.product_id)} @ ${h(item.revision_id)}</code>`).join("")}</section>`;
   return `<div class="repurpose-panel-stack"><div class="field-grid"><label>${h(t("repurpose.field.title"))}<input id="repurpose-product-title" value="${h(revision.title)}" maxlength="160"></label><label>${h(t("repurpose.field.language"))}<input id="repurpose-product-language" value="${h(revision.language)}" maxlength="32"></label></div>
-    <div id="repurpose-slots">${revision.content_slots.map((slot) => `<article class="repurpose-slot" data-slot-id="${h(slot.slot_id)}" data-original-body="${h(slot.original_body)}"><div class="slot-order"><button type="button" data-action="repurpose-move-slot" data-direction="-1" aria-label="${h(t("repurpose.move_up"))}">↑</button><button type="button" data-action="repurpose-move-slot" data-direction="1" aria-label="${h(t("repurpose.move_down"))}">↓</button><label><input class="slot-enabled" type="checkbox" ${slot.enabled ? "checked" : ""}> ${h(t("repurpose.enabled"))}</label></div><label>${h(t("repurpose.field.title"))}<input class="slot-title" value="${h(slot.title)}"></label><label>${h(t("repurpose.field.body"))}<textarea class="slot-body" rows="3">${h(slot.body)}</textarea></label><div class="field-grid"><label>${h(t("repurpose.visual_revision"))}<input class="slot-visual" value="${h(slot.visual_revision_id || "")}" placeholder="asset_revision_id"></label><label><input class="slot-rights" type="checkbox" ${revision.rights_confirmations[slot.visual_revision_id] ? "checked" : ""}> ${h(t("repurpose.rights_confirm"))}</label><label><input class="slot-override" type="checkbox" ${slot.provenance.explicit_factual_override ? "checked" : ""}> ${h(t("repurpose.factual_override"))}</label></div><details><summary>${h(t("repurpose.provenance"))}</summary><code>${h(slot.knowledge_id)} · ${h((slot.provenance.claim_refs || []).join(", "))}</code></details></article>`).join("")}</div>
-    <button class="primary" type="button" data-action="repurpose-save-product">${h(t("common.save"))}</button></div>`;
+    <div id="repurpose-slots">${revision.content_slots.map((slot) => `<article class="repurpose-slot" data-slot-id="${h(slot.slot_id)}" data-original-body="${h(slot.original_body)}"><div class="slot-order"><button type="button" data-action="repurpose-move-slot" data-direction="-1" aria-label="${h(t("repurpose.move_up"))}">↑</button><button type="button" data-action="repurpose-move-slot" data-direction="1" aria-label="${h(t("repurpose.move_down"))}">↓</button><label><input class="slot-enabled" type="checkbox" ${slot.enabled ? "checked" : ""}> ${h(t("repurpose.enabled"))}</label></div><label>${h(t("repurpose.field.title"))}<input class="slot-title" value="${h(slot.title)}"></label><label>${h(t("repurpose.field.body"))}<textarea class="slot-body" rows="3">${h(slot.body)}</textarea></label><div class="field-grid"><label>${h(t("repurpose.visual_revision"))}${visualSelect(slot.visual_revision_id)}</label><label><input class="slot-rights" type="checkbox" ${revision.rights_confirmations[slot.visual_revision_id] ? "checked" : ""}> ${h(t("repurpose.rights_confirm"))}</label><label><input class="slot-override" type="checkbox" ${slot.provenance.explicit_factual_override ? "checked" : ""}> ${h(t("repurpose.factual_override"))}</label></div><details><summary>${h(t("repurpose.provenance"))}</summary><code>${h(slot.knowledge_id)} · ${h((slot.provenance.claim_refs || []).join(", "))}</code></details></article>`).join("")}</div>
+    ${editable ? `<button class="primary" type="button" data-action="repurpose-save-product">${h(t("common.save"))}</button>` : ""}</div>`;
 }
 
 
-function designEditor(revision) {
+function designEditor(revision, editable = true) {
   const design = revision.design;
-  return `<div class="repurpose-panel-stack"><div class="field-grid three"><label>${h(t("repurpose.design.template"))}<select id="repurpose-design-template">${model.recipes.design_templates.map((item) => `<option value="${h(item.template_id)}" ${item.template_id === design.template_id ? "selected" : ""}>${h(item.display_name)}</option>`).join("")}</select></label><label>${h(t("repurpose.design.page_size"))}<select id="repurpose-page-size"><option value="A4" ${design.page_size === "A4" ? "selected" : ""}>A4</option><option value="US_LETTER" ${design.page_size === "US_LETTER" ? "selected" : ""}>US Letter</option></select></label><label>${h(t("repurpose.design.text_density"))}<select id="repurpose-text-density">${["airy", "comfortable", "compact"].map((item) => `<option value="${item}" ${item === design.text_density ? "selected" : ""}>${h(t(`repurpose.density.${item}`))}</option>`).join("")}</select></label><label>${h(t("repurpose.design.typography"))}<input id="repurpose-typography-scale" type="number" min="0.75" max="1.35" step="0.05" value="${design.typography_scale}"></label><label>${h(t("repurpose.design.footer"))}<input id="repurpose-footer" maxlength="120" value="${h(design.footer)}"></label><label>${h(t("repurpose.design.image_crop"))}<select id="repurpose-image-crop">${["cover", "contain", "none"].map((item) => `<option value="${item}" ${item === design.image_crop ? "selected" : ""}>${h(t(`repurpose.crop.${item}`))}</option>`).join("")}</select></label></div><div class="info-banner">${h(t("repurpose.design.authoritative"))}</div><button class="primary" type="button" data-action="repurpose-save-product">${h(t("common.save"))}</button></div>`;
+  return `<div class="repurpose-panel-stack"><div class="field-grid three"><label>${h(t("repurpose.design.template"))}<select id="repurpose-design-template">${model.recipes.design_templates.map((item) => `<option value="${h(item.template_id)}" ${item.template_id === design.template_id ? "selected" : ""}>${h(item.display_name)}</option>`).join("")}</select></label><label>${h(t("repurpose.design.page_size"))}<select id="repurpose-page-size"><option value="A4" ${design.page_size === "A4" ? "selected" : ""}>A4</option><option value="US_LETTER" ${design.page_size === "US_LETTER" ? "selected" : ""}>US Letter</option></select></label><label>${h(t("repurpose.design.text_density"))}<select id="repurpose-text-density">${["airy", "comfortable", "compact"].map((item) => `<option value="${item}" ${item === design.text_density ? "selected" : ""}>${h(t(`repurpose.density.${item}`))}</option>`).join("")}</select></label><label>${h(t("repurpose.design.typography"))}<input id="repurpose-typography-scale" type="number" min="0.75" max="1.35" step="0.05" value="${design.typography_scale}"></label><label>${h(t("repurpose.design.footer"))}<input id="repurpose-footer" maxlength="120" value="${h(design.footer)}"></label><label>${h(t("repurpose.design.image_crop"))}<select id="repurpose-image-crop">${["cover", "contain", "none"].map((item) => `<option value="${item}" ${item === design.image_crop ? "selected" : ""}>${h(t(`repurpose.crop.${item}`))}</option>`).join("")}</select></label></div><div class="info-banner">${h(t("repurpose.design.authoritative"))}</div>${editable ? `<button class="primary" type="button" data-action="repurpose-save-product">${h(t("common.save"))}</button>` : ""}</div>`;
 }
 
 
@@ -288,9 +294,9 @@ function previewEditor() {
 }
 
 
-function listingEditor(revision) {
+function listingEditor(revision, editable = true) {
   const listing = revision.listing;
-  return `<div class="repurpose-panel-stack"><div class="info-banner">${h(t("repurpose.marketplace.offline"))}</div><label class="field-block">${h(t("repurpose.listing.title"))}<input id="repurpose-listing-title" maxlength="140" value="${h(listing.title)}"></label><label class="field-block">${h(t("repurpose.listing.summary"))}<input id="repurpose-listing-summary" value="${h(listing.short_summary)}"></label><label class="field-block">${h(t("repurpose.listing.description"))}<textarea id="repurpose-listing-description" rows="8">${h(listing.description)}</textarea></label><label class="field-block">${h(t("repurpose.listing.tags"))}<input id="repurpose-listing-tags" value="${h(listing.tags.join(", "))}"></label><label class="field-block">${h(t("repurpose.listing.disclosure"))}<textarea id="repurpose-listing-disclosure" rows="2">${h(listing.ai_disclosure)}</textarea></label><button class="primary" type="button" data-action="repurpose-save-product">${h(t("common.save"))}</button></div>`;
+  return `<div class="repurpose-panel-stack"><div class="info-banner">${h(t("repurpose.marketplace.offline"))}</div><label class="field-block">${h(t("repurpose.listing.title"))}<input id="repurpose-listing-title" maxlength="140" value="${h(listing.title)}"></label><label class="field-block">${h(t("repurpose.listing.summary"))}<input id="repurpose-listing-summary" value="${h(listing.short_summary)}"></label><label class="field-block">${h(t("repurpose.listing.description"))}<textarea id="repurpose-listing-description" rows="8">${h(listing.description)}</textarea></label><label class="field-block">${h(t("repurpose.listing.tags"))}<input id="repurpose-listing-tags" value="${h(listing.tags.join(", "))}"></label><label class="field-block">${h(t("repurpose.listing.disclosure"))}<textarea id="repurpose-listing-disclosure" rows="2">${h(listing.ai_disclosure)}</textarea></label>${editable ? `<button class="primary" type="button" data-action="repurpose-save-product">${h(t("common.save"))}</button>` : ""}</div>`;
 }
 
 
@@ -302,7 +308,7 @@ function validationPanel(product) {
 
 function exportPanel(product) {
   const ready = product.approved && product.validation?.valid && !product.stale;
-  return `<div class="repurpose-panel-stack">${!ready ? banner("warning", "repurpose.export.not_ready") : `<div class="success-banner">${h(t("repurpose.export.ready"))}</div>`}<div class="inline-actions"><button type="button" data-action="repurpose-render-product" ${product.stale ? "disabled" : ""}>${h(t("repurpose.render.full"))}</button><button class="primary" type="button" data-action="repurpose-export-product" ${ready ? "" : "disabled"}>${h(t("common.export"))}</button></div><section class="panel inset"><h3>${h(t("repurpose.export.history"))}</h3>${(product.exports || []).map((item) => `<div class="check-item"><strong>${h(item.export_id)}</strong><span>${h(item.created_at)}</span><span class="mono">${h(item.revision_id)}</span></div>`).join("") || `<p>${h(t("repurpose.export.empty"))}</p>`}</section></div>`;
+  return `<div class="repurpose-panel-stack">${!ready ? banner("warning", "repurpose.export.not_ready") : `<div class="success-banner">${h(t("repurpose.export.ready"))}</div>`}<div class="inline-actions"><button type="button" data-action="repurpose-render-product" ${product.stale ? "disabled" : ""}>${h(t("repurpose.render.full"))}</button><button class="primary" type="button" data-action="repurpose-export-product" ${ready ? "" : "disabled"}>${h(t("common.export"))}</button></div><section class="panel inset"><h3>${h(t("repurpose.export.history"))}</h3>${(product.exports || []).map((item) => `<div class="check-item"><strong>${h(item.export_id)}</strong><span>${h(item.created_at)}</span><span class="mono">${h(item.revision_id)}</span><a class="button" href="${h(productPath(currentProductId()))}/exports/${encodeURIComponent(item.export_id)}/download" download>${h(t("repurpose.export.download"))}</a></div>`).join("") || `<p>${h(t("repurpose.export.empty"))}</p>`}</section></div>`;
 }
 
 
@@ -341,7 +347,7 @@ async function saveProduct() {
       visual_revision_id: node.querySelector(".slot-visual").value.trim() || null,
       factual_override_confirmed: node.querySelector(".slot-override").checked,
     }));
-    body.rights_confirmations = Object.fromEntries([...document.querySelectorAll(".repurpose-slot")].map((node) => [node.querySelector(".slot-visual").value.trim(), node.querySelector(".slot-rights").checked]).filter(([key]) => key));
+    body.rights_confirmations = collectRightsConfirmations();
   }
   if (document.querySelector("#repurpose-design-template")) {
     body.design = { ...revision.design,
@@ -370,11 +376,13 @@ async function saveProduct() {
 
 
 async function addKnowledge() {
+  const title = document.querySelector("#repurpose-manual-title").value.trim();
   const body = document.querySelector("#repurpose-manual-body").value.trim();
+  if (!title || !body) throw new Error(t("repurpose.error.manual_required"));
   await post(topicPath(model.topicId, "/repurpose/knowledge"), {
     expected_catalog_revision_id: model.knowledge.catalog_revision_id,
     item_type: document.querySelector("#repurpose-manual-type").value,
-    title: document.querySelector("#repurpose-manual-title").value,
+    title,
     body,
     short_body: body.slice(0, 240),
     language: document.querySelector("#repurpose-manual-language").value,
@@ -418,5 +426,28 @@ function currentRevisionId() { return model.selected.revision.revision_id; }
 function post(path, body) { return request(path, { method: "POST", body }); }
 function metric(key, value) { return `<article><strong>${Number(value || 0)}</strong><span>${h(t(key))}</span></article>`; }
 function banner(kind, key) { return `<div class="${kind}-banner">${h(t(key))}</div>`; }
+function collectRightsConfirmations() {
+  const confirmations = {};
+  for (const node of document.querySelectorAll(".repurpose-slot")) {
+    const visualId = node.querySelector(".slot-visual").value.trim();
+    if (visualId) confirmations[visualId] = Boolean(confirmations[visualId] || node.querySelector(".slot-rights").checked);
+  }
+  return confirmations;
+}
+function visualSelect(current) {
+  const values = [...new Set((model.knowledge?.items || []).flatMap((item) => item.visual_refs || []))];
+  if (current && !values.includes(current)) values.unshift(current);
+  return `<select class="slot-visual"><option value="">${h(t("repurpose.visual.none"))}</option>${values.map((value) => `<option value="${h(value)}" ${value === current ? "selected" : ""}>${h(value)}</option>`).join("")}</select>`;
+}
 function h(value) { return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#039;"); }
 function writeTutorial(value) { localStorage.setItem(TUTORIAL_KEY, JSON.stringify(value)); }
+function resumableTutorialStep() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(TUTORIAL_KEY) || "null");
+    return saved && saved.completed === false && Number.isInteger(saved.step)
+      ? Math.max(0, Math.min(3, saved.step))
+      : null;
+  } catch {
+    return null;
+  }
+}

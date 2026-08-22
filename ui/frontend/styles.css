@@ -3234,6 +3234,7 @@ dialog {
   display: grid;
   grid-template-columns: minmax(210px, 280px) minmax(0, 1fr);
   gap: 16px;
+  align-items: start;
 }
 
 .product-list,
@@ -3252,6 +3253,26 @@ dialog {
 
 .product-editor {
   min-width: 0;
+}
+
+.product-editor > .section-heading {
+  flex-wrap: wrap;
+}
+
+.product-editor > .section-heading > :first-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.product-editor .mono,
+.revision-history {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.revision-history .inline-actions {
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .repurpose-slot {

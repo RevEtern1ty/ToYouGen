@@ -256,6 +256,12 @@ ROUTES = (
     _route(
         "GET",
         r"/api/topics/(?P<topic_id>[^/]+)/repurpose/products/"
+        r"(?P<product_id>[^/]+)/exports/(?P<export_id>[^/]+)/download",
+        "repurpose_export_download",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/products/"
         r"(?P<product_id>[^/]+)/exports",
         "repurpose_product_exports",
     ),
@@ -1134,6 +1140,26 @@ class WorkspaceApi:
                 int(params["page"]),
             )
             write_file_response(handler, path, "image/png")
+            return True
+        if route.action == "repurpose_export_download":
+            service = self._repurpose_action_handler().service
+            root = service.store.export_root(
+                params["topic_id"],
+                params["product_id"],
+                params["export_id"],
+            )
+            manifest = service.store.list_exports(
+                params["topic_id"], params["product_id"]
+            )
+            if not any(
+                item.get("export_id") == params["export_id"]
+                and item.get("product_id") == params["product_id"]
+                for item in manifest
+            ):
+                raise FileNotFoundError("repurpose export not found")
+            write_file_response(
+                handler, root / "customer_download.zip", "application/zip"
+            )
             return True
         if route.action in {
             "render_video_current",
