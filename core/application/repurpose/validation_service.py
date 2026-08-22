@@ -3,8 +3,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
-from uuid import uuid4
 
+from core.application.repurpose.ids import new_repurpose_id
 from core.application.repurpose.product_service import ProductService
 from core.application.repurpose.rendering_service import (
     CARD_PIXELS,
@@ -261,12 +261,21 @@ class RepurposeValidationService:
         for visual_id in visual_ids:
             try:
                 visual = self.visual_store.load_asset(revision.topic_id, visual_id)
+                path = self.visual_store.asset_path(revision.topic_id, visual)
+                actual_width, actual_height = _safe_image_dimensions(path)
                 documented = visual.license.is_documented
                 commercial = visual.license.commercial_use_allowed is True
                 confirmed = revision.rights_confirmations.get(visual_id) is True
-                approved = visual.approval_state == "approved"
-                safe_size = visual.width * visual.height <= MAX_IMAGE_PIXELS
-                effective_dpi = round(visual.width / revision.design.card_width_in)
+                approved = _visual_is_approved(
+                    self.visual_store, revision.topic_id, visual_id
+                )
+                safe_size = actual_width * actual_height <= MAX_IMAGE_PIXELS
+                target_width_in = (
+                    revision.design.card_width_in
+                    if revision.family == ProductFamily.CARD
+                    else 7.2
+                )
+                effective_dpi = effective_print_dpi(actual_width, target_width_in)
                 item_passed = all((documented, commercial, confirmed, approved, safe_size))
                 passed = passed and item_passed
                 details.append(
@@ -277,6 +286,8 @@ class RepurposeValidationService:
                         "rights_confirmed": confirmed,
                         "approved": approved,
                         "effective_dpi": effective_dpi,
+                        "actual_width": actual_width,
+                        "actual_height": actual_height,
                     }
                 )
                 for condition, code, message in (
@@ -419,7 +430,7 @@ class RepurposeValidationService:
     def _new_id(self, prefix: str) -> str:
         if self._id_factory:
             return self._id_factory(prefix)
-        return f"{prefix}_{self._clock().strftime('%Y%m%dT%H%M%SZ')}_{uuid4().hex[:8]}"
+        return new_repurpose_id(prefix)
 
 
 def _valid_signature(path: Path) -> bool:
@@ -434,6 +445,37 @@ def _valid_signature(path: Path) -> bool:
     return False
 
 
+def _safe_image_dimensions(path: Path) -> tuple[int, int]:
+    import warnings
+
+    from PIL import Image
+
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(path) as image:
+                width, height = image.size
+                if width < 1 or height < 1 or width * height > MAX_IMAGE_PIXELS:
+                    raise ValidationError("visual exceeds the safe pixel limit")
+                image.verify()
+    except (Image.DecompressionBombWarning, Image.DecompressionBombError) as exc:
+        raise ValidationError("visual exceeds the safe pixel limit") from exc
+    return width, height
+
+
+def _visual_is_approved(
+    store: VisualStore,
+    topic_id: str,
+    visual_id: str,
+) -> bool:
+    workspace = store.list_workspace(topic_id)
+    for scene in workspace.get("scenes", {}).values():
+        for selection in scene.get("slots", {}).values():
+            if selection.get("approved_revision_id") == visual_id:
+                return True
+    return False
+
+
 def _dimensions_match(item: dict[str, Any]) -> bool:
     profile = item.get("profile")
     if profile == "INDIVIDUAL_PNG":
@@ -441,6 +483,19 @@ def _dimensions_match(item: dict[str, Any]) -> bool:
     if profile == "PREVIEW_PNG":
         return int(item.get("width", 0)) <= 1200 and int(item.get("height", 0)) <= 1600
     return profile in PAGE_PIXELS
+
+
+def effective_print_dpi(width_px: int, target_width_in: float) -> int:
+    if (
+        isinstance(width_px, bool)
+        or not isinstance(width_px, int)
+        or width_px < 1
+        or isinstance(target_width_in, bool)
+        or not isinstance(target_width_in, (int, float))
+        or target_width_in <= 0
+    ):
+        raise ValidationError("effective DPI inputs must be positive")
+    return round(width_px / float(target_width_in))
 
 
 def _timestamp(value: datetime) -> str:

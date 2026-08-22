@@ -132,7 +132,9 @@ class RepurposeRenderingService:
         target = root / f"render_{render_key}"
         manifest_path = target / "render_manifest.json"
         if manifest_path.is_file():
-            return _read_json(manifest_path)
+            cached = _read_json(manifest_path)
+            if _manifest_files_valid(target, cached):
+                return cached
 
         created_at = _timestamp(self._clock())
 
@@ -202,7 +204,7 @@ class RepurposeRenderingService:
                 json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8"
             )
 
-        atomic_publish_directory(target, build, replace_existing=False)
+        atomic_publish_directory(target, build, replace_existing=True)
         manifest = _read_json(manifest_path)
         log(
             "[REPURPOSE] full render completed | "
@@ -415,6 +417,8 @@ class RepurposeRenderingService:
         return overflow
 
     def _draw_visual(self, draw, topic_id: str, revision_id: str, box, crop, colors):
+        import warnings
+
         from PIL import Image, ImageOps
 
         try:
@@ -424,18 +428,25 @@ class RepurposeRenderingService:
             if revision.width * revision.height > MAX_IMAGE_PIXELS:
                 raise ValidationError("visual exceeds safe pixel limit")
             path = self.visual_store.asset_path(topic_id, revision)
-            with Image.open(path) as source:
-                source.load()
-                source = ImageOps.exif_transpose(source).convert("RGB")
-                size = (max(1, box[2] - box[0]), max(1, box[3] - box[1]))
-                fitted = (
-                    ImageOps.contain(source, size, _resampling())
-                    if crop == "contain"
-                    else ImageOps.fit(source, size, _resampling())
-                )
-                x = box[0] + (size[0] - fitted.width) // 2
-                y = box[1] + (size[1] - fitted.height) // 2
-                draw._image.paste(fitted, (x, y))
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error", Image.DecompressionBombWarning)
+                    with Image.open(path) as source:
+                        if source.width * source.height > MAX_IMAGE_PIXELS:
+                            raise ValidationError("visual exceeds safe pixel limit")
+                        source.load()
+                        source = ImageOps.exif_transpose(source).convert("RGB")
+                        size = (max(1, box[2] - box[0]), max(1, box[3] - box[1]))
+                        fitted = (
+                            ImageOps.contain(source, size, _resampling())
+                            if crop == "contain"
+                            else ImageOps.fit(source, size, _resampling())
+                        )
+                        x = box[0] + (size[0] - fitted.width) // 2
+                        y = box[1] + (size[1] - fitted.height) // 2
+                        draw._image.paste(fitted, (x, y))
+            except (Image.DecompressionBombWarning, Image.DecompressionBombError) as exc:
+                raise ValidationError("visual exceeds safe pixel limit") from exc
         except (OSError, ValidationError, ValueError):
             draw.rectangle(box, fill=colors["background"], outline=colors["border"])
             draw.line((box[0], box[1], box[2], box[3]), fill=colors["border"], width=3)
@@ -600,6 +611,29 @@ def _read_json(path: Path) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ValidationError("invalid render manifest")
     return value
+
+
+def _manifest_files_valid(root: Path, manifest: dict[str, Any]) -> bool:
+    files = manifest.get("files")
+    if not isinstance(files, list) or not files:
+        return False
+    for item in files:
+        if not isinstance(item, dict):
+            return False
+        relative = item.get("path")
+        expected = item.get("sha256")
+        if (
+            not isinstance(relative, str)
+            or not relative
+            or ".." in Path(relative).parts
+            or Path(relative).is_absolute()
+            or not isinstance(expected, str)
+        ):
+            return False
+        path = root / relative
+        if not path.is_file() or _sha256_file(path) != expected:
+            return False
+    return True
 
 
 def _timestamp(value: datetime) -> str:

@@ -3,9 +3,9 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any, Callable
-from uuid import uuid4
 
 from core.application.repurpose.knowledge_extractor import KnowledgeExtractor
+from core.application.repurpose.ids import new_repurpose_id
 from core.domain.repurpose import (
     KnowledgeCatalogRevision,
     KnowledgeItem,
@@ -215,8 +215,7 @@ class KnowledgeService:
     def _new_id(self, prefix: str) -> str:
         if self._id_factory:
             return self._id_factory(prefix)
-        timestamp = self._clock().astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        return f"{prefix}_{timestamp}_{uuid4().hex[:8]}"
+        return new_repurpose_id(prefix)
 
 
 def _edited_text(value: str | None, current: str, field: str) -> str:

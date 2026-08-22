@@ -3,9 +3,9 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterable, Mapping
-from uuid import uuid4
 
 from core.application.repurpose.builder_service import ProductBuilderService
+from core.application.repurpose.ids import new_repurpose_id
 from core.application.repurpose.knowledge_extractor import KnowledgeExtractor
 from core.domain.artifacts.errors import ArtifactConflictError
 from core.domain.repurpose import (
@@ -80,6 +80,7 @@ class ProductService:
             recipe=recipe,
             slots=slots,
             output_profiles=recipe.supported_formats,
+            language=product_language,
         )
         revision = ProductRevision(
             revision_id=revision_id,
@@ -170,6 +171,7 @@ class ProductService:
             recipe=recipe,
             slots=(),
             output_profiles=recipe.supported_formats,
+            language=languages[0] if len(set(languages)) == 1 else "en",
         )
         revision = ProductRevision(
             revision_id=revision_id,
@@ -381,21 +383,31 @@ class ProductService:
             selected_knowledge_ids=(slot.knowledge_id for slot in source.content_slots),
             collection_id=source.collection_id,
         )
-        duplicate = created["revision"]
+        duplicate = ProductRevision.from_dict(created["revision"])
+        source_by_knowledge = {
+            slot.knowledge_id: slot for slot in source.content_slots
+        }
         return self.update_product(
             topic_id,
             created["record"]["product_id"],
-            expected_revision_id=duplicate["revision_id"],
+            expected_revision_id=duplicate.revision_id,
             content_slots=[
                 {
-                    "slot_id": slot.slot_id,
-                    "title": slot.title,
-                    "body": slot.body,
-                    "enabled": slot.enabled,
-                    "order": slot.order,
-                    "visual_revision_id": slot.visual_revision_id,
+                    "slot_id": new_slot.slot_id,
+                    "title": source_by_knowledge[new_slot.knowledge_id].title,
+                    "body": source_by_knowledge[new_slot.knowledge_id].body,
+                    "enabled": source_by_knowledge[new_slot.knowledge_id].enabled,
+                    "order": source_by_knowledge[new_slot.knowledge_id].order,
+                    "visual_revision_id": source_by_knowledge[
+                        new_slot.knowledge_id
+                    ].visual_revision_id,
+                    "factual_override_confirmed": bool(
+                        source_by_knowledge[new_slot.knowledge_id].provenance.get(
+                            "explicit_factual_override"
+                        )
+                    ),
                 }
-                for slot in source.content_slots
+                for new_slot in duplicate.content_slots
             ],
             design=source.design.to_dict(),
             output_profiles=source.output_profiles,
@@ -492,11 +504,15 @@ class ProductService:
         validation = self.store.load_validation(
             record.topic_id, record.product_id, revision.revision_id
         )
+        exports = self.store.list_exports(record.topic_id, record.product_id)
+        revision_exported = any(
+            item.get("revision_id") == revision.revision_id for item in exports
+        )
         effective_status = (
             ProductStatus.OUTDATED.value
             if stale
             else ProductStatus.EXPORTED.value
-            if is_approved and bool(record.export_ids)
+            if is_approved and revision_exported
             else ProductStatus.APPROVED.value
             if is_approved
             else ProductStatus.READY_TO_EXPORT.value
@@ -511,7 +527,7 @@ class ProductService:
             "stale": stale,
             "effective_status": effective_status,
             "validation": validation,
-            "exports": self.store.list_exports(record.topic_id, record.product_id),
+            "exports": exports,
         }
         if include_revision:
             payload["revision"] = revision.to_dict()
@@ -520,8 +536,7 @@ class ProductService:
     def _new_id(self, prefix: str) -> str:
         if self._id_factory:
             return self._id_factory(prefix)
-        timestamp = self._clock().astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        return f"{prefix}_{timestamp}_{uuid4().hex[:8]}"
+        return new_repurpose_id(prefix)
 
 
 def _product_bindings(

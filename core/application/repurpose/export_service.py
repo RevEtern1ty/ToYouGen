@@ -8,8 +8,8 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable
-from uuid import uuid4
 
+from core.application.repurpose.ids import new_repurpose_id
 from core.application.repurpose.product_service import ProductService
 from core.application.repurpose.rendering_service import RepurposeRenderingService
 from core.domain.artifacts.errors import ArtifactConflictError
@@ -246,7 +246,7 @@ class RepurposeExportService:
     def _new_id(self, prefix: str) -> str:
         if self._id_factory:
             return self._id_factory(prefix)
-        return f"{prefix}_{self._clock().strftime('%Y%m%dT%H%M%SZ')}_{uuid4().hex[:8]}"
+        return new_repurpose_id(prefix)
 
 
 def _write_customer_zip(staging: Path) -> None:

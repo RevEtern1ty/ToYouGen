@@ -275,6 +275,10 @@ class StoragePolicyService:
             if render_id in active_renders:
                 return "render_intermediate", True, "active_render"
             return "render_intermediate", False, None
+        if "repurpose" in lowered and "cache" in lowered:
+            return "cache", False, None
+        if "repurpose" in lowered and "renders" in lowered:
+            return "render_intermediate", False, None
         if "failure.json" in lowered or any(part.endswith(".log") for part in lowered):
             return "failure_diagnostic", False, None
         return "project_output", True, "project_history_or_current_output"

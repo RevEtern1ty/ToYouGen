@@ -697,7 +697,11 @@ def _optional_text(value: Any, name: str) -> None:
 
 
 def _safe_id(value: Any, name: str) -> str:
-    if not isinstance(value, str) or not _SAFE_ID_RE.fullmatch(value):
+    if (
+        not isinstance(value, str)
+        or len(value) > 128
+        or not _SAFE_ID_RE.fullmatch(value)
+    ):
         raise ValidationError(f"{name} must be storage-safe")
     return value
 

@@ -48,6 +48,20 @@ def ensure_within_root(path: Path, root: Path) -> Path:
     return path
 
 
+def filesystem_path(path: Path) -> Path:
+    """Use the Win32 extended form so nested immutable artifacts remain openable."""
+
+    candidate = Path(path)
+    if os.name != "nt":
+        return candidate
+    value = str(candidate.absolute())
+    if value.startswith("\\\\?\\"):
+        return candidate
+    if value.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + value[2:])
+    return Path("\\\\?\\" + value)
+
+
 def is_link_like(path: Path) -> bool:
     junction_check = getattr(path, "is_junction", None)
     if path.is_symlink() or bool(junction_check and junction_check()):

@@ -11,6 +11,7 @@ from core.domain.repurpose import (
     ProductRecipe,
     VerificationStatus,
 )
+from exceptions.validation import ValidationError
 
 
 class ProductBuilderService:
@@ -21,7 +22,10 @@ class ProductBuilderService:
         *,
         selected_knowledge_ids: Iterable[str] | None = None,
     ) -> tuple[ProductContentSlot, ...]:
-        selected = set(selected_knowledge_ids or ())
+        selected_sequence = tuple(dict.fromkeys(selected_knowledge_ids or ()))
+        if len(selected_sequence) > 100:
+            raise ValidationError("a product may select at most 100 knowledge items")
+        selected = set(selected_sequence)
         candidates = [
             item
             for item in catalog.items
@@ -35,12 +39,29 @@ class ProductBuilderService:
         ]
         if selected:
             candidates = [item for item in candidates if item.knowledge_id in selected]
-        candidates = candidates[: recipe.recommended_items]
+            selected_order = {
+                knowledge_id: index
+                for index, knowledge_id in enumerate(selected_sequence)
+            }
+            candidates.sort(
+                key=lambda item: selected_order.get(item.knowledge_id, len(selected_order))
+            )
+        if recipe.recipe_id in {"timeline_card_set", "timeline_poster"}:
+            candidates.sort(
+                key=lambda item: (item.date_label or "9999", item.knowledge_id)
+            )
+        limit = len(selected_sequence) if selected_sequence else recipe.recommended_items
+        candidates = candidates[:limit]
         return tuple(
             ProductContentSlot(
                 slot_id=f"slot_{index:03d}",
                 knowledge_id=item.knowledge_id,
-                title=item.title,
+                title=(
+                    f"{item.date_label} — {item.title}"
+                    if item.date_label
+                    and recipe.recipe_id in {"timeline_card_set", "timeline_poster"}
+                    else item.title
+                ),
                 body=item.short_body,
                 original_body=item.body,
                 enabled=True,
@@ -70,14 +91,13 @@ class ProductBuilderService:
         recipe: ProductRecipe,
         slots: tuple[ProductContentSlot, ...],
         output_profiles: tuple[str, ...],
+        language: str = "en",
     ) -> ListingDraft:
         enabled = [slot for slot in slots if slot.enabled]
         formats = _formats(output_profiles)
         count = len(enabled)
-        description = (
-            f"A printable {recipe.display_name.lower()} with {count} reviewed content "
-            "items derived from a ToYouGen project. The download includes clearly "
-            "named customer files and printing instructions."
+        description, summary, printing, usage, disclosure = _listing_copy(
+            language, recipe.display_name, count
         )
         tags = _tags(product_title, recipe.display_name)
         contents = (
@@ -86,21 +106,15 @@ class ProductBuilderService:
         )
         return ListingDraft(
             title=product_title[:140],
-            short_summary=f"Printable {recipe.display_name.lower()} with {count} items.",
+            short_summary=summary,
             description=description,
             tags=tags,
             keywords=tags,
             contents=contents,
             file_formats=formats or ("PDF",),
-            printing_instructions=(
-                "Open the PDF and print at actual size. Use the page-size file that "
-                "matches your paper. Colors are sRGB and intended for home printing."
-            ),
-            usage_notes=(
-                "Digital download only. Review your marketplace license and the included "
-                "rights notes before publishing or redistributing."
-            ),
-            ai_disclosure="Deterministically derived from reviewed project material.",
+            printing_instructions=printing,
+            usage_notes=usage,
+            ai_disclosure=disclosure,
             origin=OriginType.DETERMINISTIC,
         )
 
@@ -128,3 +142,29 @@ def _formats(profiles: tuple[str, ...]) -> tuple[str, ...]:
         if value not in values:
             values.append(value)
     return tuple(values)
+
+
+def _listing_copy(
+    language: str,
+    recipe_name: str,
+    count: int,
+) -> tuple[str, str, str, str, str]:
+    if language == "ru":
+        return (
+            f"\u041f\u0435\u0447\u0430\u0442\u043d\u044b\u0439 \u043c\u0430\u0442\u0435\u0440\u0438\u0430\u043b {recipe_name} \u0441 {count} \u043f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u043d\u044b\u043c\u0438 \u044d\u043b\u0435\u043c\u0435\u043d\u0442\u0430\u043c\u0438 \u0438\u0437 \u043f\u0440\u043e\u0435\u043a\u0442\u0430 ToYouGen. \u0410\u0440\u0445\u0438\u0432 \u0441\u043e\u0434\u0435\u0440\u0436\u0438\u0442 \u043f\u043e\u043d\u044f\u0442\u043d\u043e \u043d\u0430\u0437\u0432\u0430\u043d\u043d\u044b\u0435 \u0444\u0430\u0439\u043b\u044b \u0438 \u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0446\u0438\u044e \u043f\u043e \u043f\u0435\u0447\u0430\u0442\u0438.",
+            f"\u041f\u0435\u0447\u0430\u0442\u043d\u044b\u0439 {recipe_name}: {count} \u044d\u043b\u0435\u043c\u0435\u043d\u0442\u043e\u0432.",
+            "\u041e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 PDF \u0438 \u043f\u0435\u0447\u0430\u0442\u0430\u0439\u0442\u0435 \u0432 \u0438\u0441\u0445\u043e\u0434\u043d\u043e\u043c \u0440\u0430\u0437\u043c\u0435\u0440\u0435. \u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0444\u0430\u0439\u043b A4 \u0438\u043b\u0438 Letter \u043f\u043e\u0434 \u0432\u0430\u0448\u0443 \u0431\u0443\u043c\u0430\u0433\u0443. \u0426\u0432\u0435\u0442\u0430 sRGB \u043f\u0440\u0435\u0434\u043d\u0430\u0437\u043d\u0430\u0447\u0435\u043d\u044b \u0434\u043b\u044f \u0434\u043e\u043c\u0430\u0448\u043d\u0435\u0439 \u043f\u0435\u0447\u0430\u0442\u0438.",
+            "\u0422\u043e\u043b\u044c\u043a\u043e \u0446\u0438\u0444\u0440\u043e\u0432\u0430\u044f \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0430. \u041f\u0435\u0440\u0435\u0434 \u043f\u0443\u0431\u043b\u0438\u043a\u0430\u0446\u0438\u0435\u0439 \u043f\u0440\u043e\u0432\u0435\u0440\u044c\u0442\u0435 \u043f\u0440\u0430\u0432\u0438\u043b\u0430 \u043c\u0430\u0440\u043a\u0435\u0442\u043f\u043b\u0435\u0439\u0441\u0430 \u0438 \u043f\u0440\u0430\u0432\u0430 \u0438\u0437 \u043f\u0430\u043a\u0435\u0442\u0430.",
+            "\u041c\u0430\u0442\u0435\u0440\u0438\u0430\u043b \u0434\u0435\u0442\u0435\u0440\u043c\u0438\u043d\u0438\u0440\u043e\u0432\u0430\u043d\u043d\u043e \u0441\u043e\u0437\u0434\u0430\u043d \u0438\u0437 \u043f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u043d\u044b\u0445 \u043c\u0430\u0442\u0435\u0440\u0438\u0430\u043b\u043e\u0432 \u043f\u0440\u043e\u0435\u043a\u0442\u0430.",
+        )
+    return (
+        f"A printable {recipe_name.lower()} with {count} reviewed content items "
+        "derived from a ToYouGen project. The download includes clearly named "
+        "customer files and printing instructions.",
+        f"Printable {recipe_name.lower()} with {count} items.",
+        "Open the PDF and print at actual size. Use the page-size file that matches "
+        "your paper. Colors are sRGB and intended for home printing.",
+        "Digital download only. Review your marketplace license and the included "
+        "rights notes before publishing or redistributing.",
+        "Deterministically derived from reviewed project material.",
+    )

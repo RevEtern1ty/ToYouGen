@@ -4,8 +4,8 @@ import re
 from collections import Counter
 from datetime import datetime, timezone
 from typing import Any, Callable, Mapping
-from uuid import uuid4
 
+from core.application.repurpose.ids import new_repurpose_id
 from core.application.visuals import VisualWorkflowService
 from core.application.workspace import TopicWorkspaceService
 from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
@@ -467,8 +467,7 @@ class KnowledgeExtractor:
     def _new_id(self, prefix: str) -> str:
         if self._id_factory:
             return self._id_factory(prefix)
-        timestamp = self._clock().astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        return f"{prefix}_{timestamp}_{uuid4().hex[:8]}"
+        return new_repurpose_id(prefix)
 
 
 def knowledge_summary(

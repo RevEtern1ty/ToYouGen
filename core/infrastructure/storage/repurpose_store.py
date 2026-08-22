@@ -17,7 +17,12 @@ from core.domain.repurpose import (
 )
 from core.infrastructure.storage.artifact_paths import validate_storage_id
 from core.infrastructure.storage.atomic import atomic_publish_files, atomic_write_json
-from core.infrastructure.storage.paths import EXPORTS_DIR, OUTPUT_DIR, ensure_within_root
+from core.infrastructure.storage.paths import (
+    EXPORTS_DIR,
+    OUTPUT_DIR,
+    ensure_within_root,
+    filesystem_path,
+)
 from exceptions.validation import ValidationError
 
 
@@ -40,11 +45,13 @@ class RepurposeStore:
 
     def save_catalog(self, catalog: KnowledgeCatalogRevision) -> Path:
         root = self.knowledge_root(catalog.topic_id)
-        revision_path = ensure_within_root(
-            root / "revisions" / f"{catalog.revision_id}.json",
-            root,
+        revision_path = filesystem_path(
+            ensure_within_root(
+                root / "revisions" / f"{catalog.revision_id}.json",
+                root,
+            )
         )
-        pointer_path = ensure_within_root(root / "current.json", root)
+        pointer_path = filesystem_path(ensure_within_root(root / "current.json", root))
         with self._lock:
             if revision_path.exists():
                 raise FileExistsError(
@@ -73,9 +80,11 @@ class RepurposeStore:
         revision_id: str,
     ) -> KnowledgeCatalogRevision:
         root = self.knowledge_root(topic_id)
-        path = ensure_within_root(
-            root / "revisions" / f"{_safe_id(revision_id, 'revision_id')}.json",
-            root,
+        path = filesystem_path(
+            ensure_within_root(
+                root / "revisions" / f"{_safe_id(revision_id, 'revision_id')}.json",
+                root,
+            )
         )
         catalog = KnowledgeCatalogRevision.from_dict(
             _read_object(path, "knowledge catalog")
@@ -207,9 +216,11 @@ class RepurposeStore:
 
     def save_validation(self, report: RepurposeValidationReport) -> Path:
         root = self.product_root(report.topic_id, report.product_id)
-        path = ensure_within_root(
-            root / "validation" / f"{report.revision_id}.json",
-            root,
+        path = filesystem_path(
+            ensure_within_root(
+                root / "validation" / f"{report.revision_id}.json",
+                root,
+            )
         )
         return atomic_write_json(path, report.to_dict())
 
@@ -220,9 +231,11 @@ class RepurposeStore:
         revision_id: str,
     ) -> dict[str, Any] | None:
         root = self.product_root(topic_id, product_id)
-        path = ensure_within_root(
-            root / "validation" / f"{_safe_id(revision_id, 'revision_id')}.json",
-            root,
+        path = filesystem_path(
+            ensure_within_root(
+                root / "validation" / f"{_safe_id(revision_id, 'revision_id')}.json",
+                root,
+            )
         )
         if not path.is_file():
             return None
@@ -265,12 +278,14 @@ class RepurposeStore:
         if isinstance(page, bool) or not isinstance(page, int) or page < 1 or page > 999:
             raise ValidationError("preview page must be between 1 and 999")
         root = self.product_root(topic_id, product_id) / "cache" / "previews"
-        return ensure_within_root(
-            root
-            / _safe_id(revision_id, "revision_id")
-            / _safe_id(profile, "profile")
-            / f"page_{page:03d}.png",
-            root,
+        return filesystem_path(
+            ensure_within_root(
+                root
+                / _safe_id(revision_id, "revision_id")
+                / _safe_id(profile, "profile")
+                / f"page_{page:03d}.png",
+                root,
+            )
         )
 
     def render_root(
@@ -280,7 +295,9 @@ class RepurposeStore:
         revision_id: str,
     ) -> Path:
         root = self.product_root(topic_id, product_id) / "renders"
-        return ensure_within_root(root / _safe_id(revision_id, "revision_id"), root)
+        return filesystem_path(
+            ensure_within_root(root / _safe_id(revision_id, "revision_id"), root)
+        )
 
     def export_project_root(self, topic_id: str) -> Path:
         topic_id = validate_topic_id(topic_id)
@@ -289,9 +306,13 @@ class RepurposeStore:
 
     def export_root(self, topic_id: str, product_id: str, export_id: str) -> Path:
         root = self.export_project_root(topic_id)
-        return ensure_within_root(
-            root / _safe_id(product_id, "product_id") / _safe_id(export_id, "export_id"),
-            root,
+        return filesystem_path(
+            ensure_within_root(
+                root
+                / _safe_id(product_id, "product_id")
+                / _safe_id(export_id, "export_id"),
+                root,
+            )
         )
 
     def list_exports(self, topic_id: str, product_id: str) -> list[dict[str, Any]]:
@@ -356,14 +377,16 @@ class RepurposeStore:
         revision_id: str,
     ) -> Path:
         root = self.product_root(topic_id, product_id)
-        return ensure_within_root(
-            root / "revisions" / f"{_safe_id(revision_id, 'revision_id')}.json",
-            root,
+        return filesystem_path(
+            ensure_within_root(
+                root / "revisions" / f"{_safe_id(revision_id, 'revision_id')}.json",
+                root,
+            )
         )
 
 
 def _safe_id(value: Any, name: str) -> str:
-    if not isinstance(value, str):
+    if not isinstance(value, str) or len(value) > 128:
         raise ValidationError(f"{name} must be a string")
     try:
         return validate_storage_id(value, name)
