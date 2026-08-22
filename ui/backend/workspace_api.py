@@ -38,6 +38,7 @@ from core.application.operator import (
 )
 from core.application.pagination import paginate_records
 from core.application.production import ProductionCommandService
+from core.application.repurpose import RepurposeCommandService
 from core.application.workspace.artifact_editor import artifact_ref_from_api
 from core.application.workspace.dtos import (
     ApprovalRequest,
@@ -46,6 +47,7 @@ from core.application.workspace.dtos import (
 from core.domain.artifacts.errors import ArtifactConflictError
 from exceptions.validation import ValidationError
 from core.infrastructure.storage.paths import RUNTIME_ROOT
+from core.infrastructure.storage.repurpose_store import RepurposeStore
 from core.version import release_metadata
 from ui.backend.response import (
     json_response,
@@ -54,6 +56,7 @@ from ui.backend.response import (
     write_response,
 )
 from ui.backend.production_handler import PRODUCTION_ACTIONS, ProductionHandler
+from ui.backend.repurpose_handler import REPURPOSE_ACTIONS, RepurposeHandler
 
 
 MAX_JSON_BODY_BYTES = 1024 * 1024
@@ -181,6 +184,128 @@ ROUTES = (
         "GET",
         r"/api/topics/(?P<topic_id>[^/]+)/production",
         "production_snapshot",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose",
+        "repurpose_overview",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/analyze",
+        "repurpose_analyze",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/knowledge",
+        "repurpose_knowledge",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/knowledge",
+        "repurpose_knowledge_add",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/knowledge/"
+        r"(?P<knowledge_id>[^/]+)/review",
+        "repurpose_knowledge_review",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/recommendations",
+        "repurpose_recommendations",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/recipes",
+        "repurpose_recipes",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/products",
+        "repurpose_products",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/products",
+        "repurpose_product_create",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/bundles",
+        "repurpose_bundle_create",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/collections",
+        "repurpose_collections",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/collections",
+        "repurpose_collection_create",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/products/"
+        r"(?P<product_id>[^/]+)/previews/(?P<revision_id>[^/]+)/"
+        r"(?P<profile>[^/]+)/(?P<page>[0-9]+)/content",
+        "repurpose_preview_content",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/products/"
+        r"(?P<product_id>[^/]+)/exports",
+        "repurpose_product_exports",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/products/"
+        r"(?P<product_id>[^/]+)",
+        "repurpose_product",
+    ),
+    _route(
+        "PUT",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/products/"
+        r"(?P<product_id>[^/]+)",
+        "repurpose_product_update",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/products/"
+        r"(?P<product_id>[^/]+)/duplicate",
+        "repurpose_product_duplicate",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/products/"
+        r"(?P<product_id>[^/]+)/validate",
+        "repurpose_product_validate",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/products/"
+        r"(?P<product_id>[^/]+)/approve",
+        "repurpose_product_approve",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/products/"
+        r"(?P<product_id>[^/]+)/preview",
+        "repurpose_product_preview",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/products/"
+        r"(?P<product_id>[^/]+)/render",
+        "repurpose_product_render",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/products/"
+        r"(?P<product_id>[^/]+)/export",
+        "repurpose_product_export",
     ),
     _route(
         "GET",
@@ -734,6 +859,7 @@ class WorkspaceApi:
         visual_service: VisualWorkflowService | None = None,
         rendering_service: RenderWorkflowService | None = None,
         production_service: ProductionCommandService | None = None,
+        repurpose_service: RepurposeCommandService | None = None,
     ) -> None:
         operator_base_dir = (
             workspace_service.data_dir.parent
@@ -828,6 +954,16 @@ class WorkspaceApi:
             sources=self.sources,
         )
         self.production_handler = ProductionHandler(self.production)
+        repurpose_store = RepurposeStore(
+            output_dir=self.workspace.output_dir,
+            exports_dir=configured_exports_dir,
+        )
+        self.repurpose = repurpose_service or RepurposeCommandService(
+            workspace=self.workspace,
+            jobs=self.jobs,
+            store=repurpose_store,
+        )
+        self.repurpose_handler = RepurposeHandler(self.repurpose)
         self.diagnostics = diagnostics_service or DiagnosticsService(
             self.operator_settings
         )
@@ -853,6 +989,22 @@ class WorkspaceApi:
                 setattr(service, name, getattr(self, name))
         handler = ProductionHandler(service)
         self.production_handler = handler
+        return handler
+
+    def _repurpose_action_handler(self) -> RepurposeHandler:
+        handler = getattr(self, "repurpose_handler", None)
+        if handler is not None:
+            return handler
+        service = getattr(self, "repurpose", None)
+        if service is None:
+            service = RepurposeCommandService(
+                workspace=self.workspace,
+                jobs=self.jobs,
+                store=RepurposeStore(output_dir=self.workspace.output_dir),
+            )
+            self.repurpose = service
+        handler = RepurposeHandler(service)
+        self.repurpose_handler = handler
         return handler
 
     def _recovery_action(self, data: dict[str, Any]) -> dict[str, Any]:
@@ -971,6 +1123,17 @@ class WorkspaceApi:
                     preview=preview,
                 )
             write_response(handler, payload, content_type, 200)
+            return True
+        if route.action == "repurpose_preview_content":
+            service = self._repurpose_action_handler().service
+            path = service.store.preview_path(
+                params["topic_id"],
+                params["product_id"],
+                params["revision_id"],
+                params["profile"],
+                int(params["page"]),
+            )
+            write_file_response(handler, path, "image/png")
             return True
         if route.action in {
             "render_video_current",
@@ -1408,6 +1571,14 @@ class WorkspaceApi:
                 action,
                 topic_id=topic_id,
                 params=params,
+                body_loader=body_loader,
+            )
+        if action in REPURPOSE_ACTIONS:
+            return self._repurpose_action_handler().execute(
+                action,
+                topic_id=topic_id,
+                params=params,
+                query=query,
                 body_loader=body_loader,
             )
         if action == "workspace":
@@ -2370,6 +2541,10 @@ def handle_workspace_request(
             or message.startswith("source not found:")
             or message.startswith("export not found:")
             or message.startswith("generation job not found:")
+            or message.startswith("repurpose product not found:")
+            or message.startswith("repurpose recipe not found:")
+            or message.startswith("knowledge item not found:")
+            or message.startswith("visual asset not found:")
         )
         structured_error_response(
             handler,

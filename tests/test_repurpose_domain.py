@@ -14,6 +14,11 @@ from core.application.repurpose import (
     RepurposeRenderingService,
     RepurposeValidationService,
 )
+from core.application.repurpose.command_service import (
+    RepurposeCommand,
+    RepurposeCommandService,
+)
+from core.application.jobs import GenerationJobApplication
 from core.domain.repurpose import (
     DesignConfiguration,
     KnowledgeCatalogRevision,
@@ -26,6 +31,8 @@ from core.domain.repurpose import (
 )
 from core.infrastructure.storage.repurpose_store import RepurposeStore
 from exceptions.validation import ValidationError
+from ui.backend.repurpose_handler import RepurposeHandler
+from ui.backend.workspace_api import ROUTES
 
 
 NOW = datetime(2026, 8, 22, 12, 0, tzinfo=timezone.utc)
@@ -254,6 +261,44 @@ def test_quiz_has_answer_key_and_bundle_binds_exact_exports(repurpose) -> None:
     )
     assert len(manifest["member_exports"]) == 2
     assert all(item["revision_id"] for item in manifest["member_exports"])
+
+
+def test_command_handler_uses_persistent_jobs_and_routes(repurpose, tmp_path: Path) -> None:
+    store, products, renderer, validator, exporter = repurpose
+    service = object.__new__(RepurposeCommandService)
+    service.store = store
+    service.products = products
+    service.renderer = renderer
+    service.validator = validator
+    service.exporter = exporter
+    service.jobs = GenerationJobApplication(
+        data_dir=tmp_path / "data",
+        output_dir=tmp_path / "output",
+    )
+    handler = RepurposeHandler(service)
+    created, status = handler.execute(
+        "repurpose_product_create",
+        topic_id="napoleon",
+        params={"topic_id": "napoleon"},
+        query={},
+        body_loader=lambda: {"recipe_id": "fact_card_set"},
+    )
+    assert status == 201
+    product_id = created["record"]["product_id"]
+    revision_id = created["revision_id"]
+    validated = service.execute(
+        RepurposeCommand(
+            "products.validate",
+            "napoleon",
+            {"product_id": product_id, "revision_id": revision_id},
+        )
+    )
+    assert validated.payload["result"]["valid"] is True
+    job = validated.payload["job"]
+    assert job["status"] == "SUCCEEDED"
+    assert service.jobs.job_service.get_job(job["job_id"]).operation == "repurpose.product.validate"
+    assert any(route.action == "repurpose_preview_content" for route in ROUTES)
+    assert len([route for route in ROUTES if "repurpose" in route.action]) >= 20
 
 
 def _read_manifest(root: Path) -> dict[str, object]:

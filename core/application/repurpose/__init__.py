@@ -1,4 +1,8 @@
 from core.application.repurpose.builder_service import ProductBuilderService
+from core.application.repurpose.command_service import (
+    RepurposeCommand,
+    RepurposeCommandService,
+)
 from core.application.repurpose.export_service import RepurposeExportService
 from core.application.repurpose.knowledge_extractor import KnowledgeExtractor
 from core.application.repurpose.knowledge_service import KnowledgeService
@@ -16,4 +20,6 @@ __all__ = [
     "RepurposeRenderingService",
     "RepurposeValidationService",
     "RepurposeExportService",
+    "RepurposeCommand",
+    "RepurposeCommandService",
 ]
