@@ -59,7 +59,10 @@ def test_help_center_and_locales_cover_the_repurpose_lifecycle() -> None:
     ru = json.loads((FRONTEND / "i18n" / "ru.json").read_text(encoding="utf-8"))
     assert set(en) == set(ru)
     assert en["repurpose.rebuild_current"] == "Rebuild from current knowledge"
-    assert ru["repurpose.rebuild_current"] == "Пересобрать из текущих знаний"
+    assert ru["repurpose.rebuild_current"] == (
+        "\u041f\u0435\u0440\u0435\u0441\u043e\u0431\u0440\u0430\u0442\u044c \u0438\u0437 "
+        "\u0442\u0435\u043a\u0443\u0449\u0438\u0445 \u0437\u043d\u0430\u043d\u0438\u0439"
+    )
     for article in required_articles:
         assert f"help.section.{article}.title" in en
         assert f"help.section.{article}.body" in en

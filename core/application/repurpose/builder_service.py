@@ -57,7 +57,7 @@ class ProductBuilderService:
                 slot_id=f"slot_{index:03d}",
                 knowledge_id=item.knowledge_id,
                 title=(
-                    f"{item.date_label} — {item.title}"
+                    f"{item.date_label} - {item.title}"
                     if item.date_label
                     and recipe.recipe_id in {"timeline_card_set", "timeline_poster"}
                     else item.title
