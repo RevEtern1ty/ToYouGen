@@ -452,9 +452,12 @@ class RepurposeRenderingService:
             else revision.language
         )
         if audience != "general":
+            audience_label = (
+                "\u0410\u0443\u0434\u0438\u0442\u043e\u0440\u0438\u044f" if language.casefold().startswith("ru") else "Audience"
+            )
             draw.text(
                 (margin + 80, margin + 28),
-                f"Audience: {audience.replace('_', ' ').title()}",
+                f"{audience_label}: {_audience_name(audience, language)}",
                 font=small_font,
                 fill=colors["muted_text"],
             )
@@ -505,40 +508,133 @@ class RepurposeRenderingService:
                     overflow = _draw_fitted_text(draw, slot.title, (text_left, y + 15, text_right, y + row_height - 5), title_font, colors["text"], min_size=22) or overflow
         elif revision.family == ProductFamily.DOCUMENT:
             if page_index == 0:
+                cover_visual = next(
+                    (
+                        slot.visual_revision_id
+                        for slot in revision.content_slots
+                        if slot.enabled and slot.visual_revision_id
+                    ),
+                    None,
+                )
+                cover_top = content_top + 80
+                cover_bottom = round(content_top + (content_bottom - content_top) * 0.62)
+                if cover_visual:
+                    self._draw_visual(
+                        draw,
+                        revision.topic_id,
+                        cover_visual,
+                        (margin + 100, cover_top, width - margin - 100, cover_bottom),
+                        revision.design.image_crop,
+                        colors,
+                    )
+                else:
+                    draw.rounded_rectangle(
+                        (margin + 100, cover_top, width - margin - 100, cover_bottom),
+                        radius=28,
+                        fill=colors["background"],
+                        outline=colors["border"],
+                        width=4,
+                    )
+                    empty_visual_label = (
+                        "\u0422\u0415\u041a\u0421\u0422\u041e\u0412\u041e\u0415 \u0418\u0417\u0414\u0410\u041d\u0418\u0415 \u2022 \u0411\u0415\u0417 \u041e\u0411\u041b\u041e\u0416\u041a\u0418"
+                        if language.casefold().startswith("ru")
+                        else "TEXT-ONLY EDITION \u2022 NO COVER VISUAL SELECTED"
+                    )
+                    overflow = _draw_fitted_text(
+                        draw,
+                        empty_visual_label,
+                        (margin + 220, cover_top + 120, width - margin - 220, cover_bottom - 120),
+                        title_font,
+                        colors["muted_text"],
+                        min_size=22,
+                    ) or overflow
                 subtitle = revision.listing.short_summary
                 overflow = _draw_fitted_text(
                     draw,
                     subtitle,
-                    (margin + 100, content_top + 120, width - margin - 100, content_bottom - 120),
-                    title_font,
+                    (margin + 100, cover_bottom + 80, width - margin - 100, cover_bottom + 310),
+                    body_font,
                     colors["muted_text"],
-                    min_size=28,
+                    min_size=24,
                 )
+                count_label = (
+                    f"{len(revision.content_slots)} ПРОВЕРЕННЫХ МАТЕРИАЛОВ"
+                    if language.casefold().startswith("ru")
+                    else f"{len(revision.content_slots)} REVIEWED ITEMS"
+                )
+                draw.rounded_rectangle(
+                    (margin + 100, content_bottom - 230, width - margin - 100, content_bottom - 80),
+                    radius=24,
+                    fill=colors["accent"],
+                )
+                overflow = _draw_fitted_text(
+                    draw,
+                    count_label,
+                    (margin + 145, content_bottom - 200, width - margin - 145, content_bottom - 105),
+                    small_font,
+                    colors["surface"],
+                    min_size=18,
+                ) or overflow
             else:
                 slot = enabled[0]
                 if mode:
                     draw.text(
                         (margin + 100, content_top - 34),
-                        mode.replace("_", " ").upper(),
+                        _section_name(mode, language),
                         font=small_font,
                         fill=colors["muted_text"],
                     )
+                title_end = content_top + 260
                 overflow = _draw_fitted_text(
                     draw,
                     slot.title,
-                    (margin + 100, content_top, width - margin - 100, content_top + 260),
+                    (margin + 100, content_top, width - margin - 100, title_end),
                     title_font,
                     colors["accent"],
                     min_size=26,
                 )
+                body_top = title_end + 70
+                if slot.visual_revision_id:
+                    visual_bottom = min(
+                        content_bottom - 520,
+                        body_top + round((content_bottom - body_top) * 0.5),
+                    )
+                    self._draw_visual(
+                        draw,
+                        revision.topic_id,
+                        slot.visual_revision_id,
+                        (margin + 100, body_top, width - margin - 100, visual_bottom),
+                        revision.design.image_crop,
+                        colors,
+                    )
+                    body_top = visual_bottom + 70
+                draw.rounded_rectangle(
+                    (margin + 100, body_top, width - margin - 100, content_bottom - 150),
+                    radius=24,
+                    fill=colors["background"],
+                    outline=colors["border"],
+                    width=3,
+                )
                 overflow = _draw_fitted_text(
                     draw,
                     slot.body,
-                    (margin + 100, content_top + 300, width - margin - 100, content_bottom),
+                    (margin + 150, body_top + 55, width - margin - 150, content_bottom - 250),
                     body_font,
                     colors["text"],
                     min_size=22,
                 ) or overflow
+                source_count = len(slot.provenance.get("source_refs") or [])
+                source_label = (
+                    f"Источники: {source_count}"
+                    if language.casefold().startswith("ru")
+                    else f"Source references: {source_count}"
+                )
+                draw.text(
+                    (margin + 150, content_bottom - 220),
+                    source_label,
+                    font=small_font,
+                    fill=colors["muted_text"],
+                )
         elif revision.family == ProductFamily.ACTIVITY:
             russian = language.casefold().startswith("ru")
             heading = (
@@ -557,10 +653,52 @@ class RepurposeRenderingService:
                 min_size=26,
             ) or overflow
             y = content_top + 150
+            choice_slots = enabled[3:] + enabled[:3]
+            choice_letters = {
+                slot.knowledge_id: chr(65 + index)
+                for index, slot in enumerate(choice_slots)
+            }
+            if mode == "matching_worksheet":
+                instruction = (
+                    "Соотнесите каждый вопрос с ответом справа."
+                    if russian
+                    else "Match each prompt with one answer from the choice bank."
+                )
+                draw.text(
+                    (margin + 100, y),
+                    instruction,
+                    font=small_font,
+                    fill=colors["muted_text"],
+                )
+                y += 90
+                column_gap = 80
+                column_width = (width - 2 * margin - 200 - column_gap) // 2
+                row_height = max(120, (content_bottom - y) // max(1, len(enabled)))
+                for index, (prompt, choice) in enumerate(
+                    zip(enabled, choice_slots, strict=True), start=1
+                ):
+                    row_y = y + (index - 1) * row_height
+                    overflow = _draw_fitted_text(
+                        draw,
+                        f"{index}. {prompt.title}\n____",
+                        (margin + 100, row_y, margin + 100 + column_width, row_y + row_height - 12),
+                        body_font,
+                        colors["text"],
+                        min_size=18,
+                    ) or overflow
+                    overflow = _draw_fitted_text(
+                        draw,
+                        f"{chr(64 + index)}. {choice.answer or choice.body}",
+                        (margin + 100 + column_width + column_gap, row_y, width - margin - 100, row_y + row_height - 12),
+                        body_font,
+                        colors["text"],
+                        min_size=18,
+                    ) or overflow
+                return image, overflow
             for index, slot in enumerate(enabled, start=1):
                 value = slot.answer if mode == "answer_key" or (not composition and page_index) else slot.title
-                if mode == "matching_worksheet":
-                    value = f"{slot.title}  ->  ______"
+                if mode == "answer_key" and value:
+                    value = f"{choice_letters[slot.knowledge_id]} - {value}"
                 if (mode == "answer_key" or (not composition and page_index)) and not value:
                     value = (
                         "[\u041e\u0442\u0432\u0435\u0442 \u043d\u0435 \u0443\u043a\u0430\u0437\u0430\u043d]"
@@ -757,7 +895,11 @@ def _composition_slots(
                 body = f"{body}\n\n{caption}"
             if revision.recipe_id == "fact_card_set":
                 source_count = len(block.options.get("source_refs") or [])
-                evidence = f"Evidence: {source_count} source{'s' if source_count != 1 else ''}"
+                evidence = (
+                    f"\u0418\u0441\u0442\u043e\u0447\u043d\u0438\u043a\u0438: {source_count}"
+                    if revision.language.casefold().startswith("ru")
+                    else f"Evidence: {source_count} source{'s' if source_count != 1 else ''}"
+                )
                 body = f"{body}\n\n{evidence}"
             values.append(
                 replace(
@@ -779,6 +921,31 @@ def _composition_slots(
                 )
             )
     return values
+
+
+def _section_name(mode: str, language: str) -> str:
+    if language.casefold().startswith("ru"):
+        return {
+            "context": "\u041a\u041e\u041d\u0422\u0415\u041a\u0421\u0422",
+            "people": "\u041b\u042e\u0414\u0418",
+            "events": "\u0421\u041e\u0411\u042b\u0422\u0418\u042f",
+            "timeline": "\u0425\u0420\u041e\u041d\u041e\u041b\u041e\u0413\u0418\u042f",
+            "cause_effect": "\u041f\u0420\u0418\u0427\u0418\u041d\u042b \u0418 \u0421\u041b\u0415\u0414\u0421\u0422\u0412\u0418\u042f",
+            "glossary": "\u0413\u041b\u041e\u0421\u0421\u0410\u0420\u0418\u0419",
+            "visuals": "\u0418\u041b\u041b\u042e\u0421\u0422\u0420\u0410\u0426\u0418\u0418",
+        }.get(mode, mode.replace("_", " ").upper())
+    return mode.replace("_", " ").upper()
+
+
+def _audience_name(audience: str, language: str) -> str:
+    if language.casefold().startswith("ru"):
+        return {
+            "history_enthusiast": "\u043b\u044e\u0431\u0438\u0442\u0435\u043b\u0438 \u0438\u0441\u0442\u043e\u0440\u0438\u0438",
+            "student": "\u0443\u0447\u0435\u043d\u0438\u043a\u0438",
+            "teacher": "\u0443\u0447\u0438\u0442\u0435\u043b\u044f",
+            "younger_audience": "\u043c\u043b\u0430\u0434\u0448\u0430\u044f \u0430\u0443\u0434\u0438\u0442\u043e\u0440\u0438\u044f",
+        }.get(audience, "\u043e\u0431\u0449\u0430\u044f")
+    return audience.replace("_", " ").title()
 
 
 def _validate_variant_profile(variant: ProductVariant | None, profile: str) -> None:

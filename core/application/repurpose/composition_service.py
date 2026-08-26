@@ -290,7 +290,11 @@ class CompositionService:
                     visual_revision_id=slot.visual_revision_id,
                     options={
                         "title": (
-                            "Evidence & notes"
+                            (
+                                "\u0418\u0441\u0442\u043e\u0447\u043d\u0438\u043a\u0438 \u0438 \u0437\u0430\u043c\u0435\u0442\u043a\u0438"
+                                if _composition_language(slot, variant).startswith("ru")
+                                else "Evidence & notes"
+                            )
                             if mode == "card_back"
                             else overrides.get((slot.knowledge_id, "title"), slot.title)
                         ),
@@ -336,14 +340,28 @@ def _block_text(
     overrides: dict[tuple[str, str], str],
 ) -> str:
     if mode == "card_back":
+        russian = _composition_language(slot, None).startswith("ru")
         sources = list(slot.provenance.get("source_refs") or [])
         claims = list(slot.provenance.get("claim_refs") or [])
         answer = slot.answer or ""
+        source_label = "\u0418\u0441\u0442\u043e\u0447\u043d\u0438\u043a\u0438" if russian else "Sources"
+        claim_label = "\u0423\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043d\u0438\u044f" if russian else "Claims"
+        answer_label = "\u041e\u0442\u0432\u0435\u0442" if russian else "Answer"
+        missing_source = "\u0442\u0440\u0435\u0431\u0443\u044e\u0442 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0438" if russian else "Review required"
+        missing_claim = "\u043d\u0435\u0442" if russian else "None"
         values = [
-            f"Sources: {', '.join(sources) if sources else 'Review required'}",
-            f"Claims: {', '.join(claims) if claims else 'None'}",
+            f"{source_label}: {', '.join(sources) if sources else missing_source}",
+            f"{claim_label}: {', '.join(claims) if claims else missing_claim}",
         ]
         if answer:
-            values.append(f"Answer: {answer}")
+            values.append(f"{answer_label}: {answer}")
         return "\n".join(values)
     return overrides.get((slot.knowledge_id, "body"), slot.body)
+
+
+def _composition_language(slot: Any, variant: ProductVariant | None) -> str:
+    return str(
+        variant.language
+        if variant is not None
+        else slot.provenance.get("language") or "en"
+    ).casefold()

@@ -3528,7 +3528,11 @@ dialog {
   padding: 28px;
 }
 
-@media (max-width: 1080px) {
+/* The app keeps two persistent navigation rails on desktop, so the Product
+   Workspace reaches tablet-like content widths before the viewport itself is
+   tablet-sized. Collapse its split library early enough to avoid an inner
+   horizontal scrollbar at the supported 1280 px desktop viewport. */
+@media (max-width: 1440px) {
   .repurpose-hero {
     display: grid;
     gap: 14px;

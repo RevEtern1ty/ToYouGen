@@ -1905,6 +1905,7 @@
   "repurpose.variant.theme": "Тема Design System 2.0",
   "repurpose.variant.page_size": "Формат печати",
   "repurpose.variant.language": "Язык",
+  "repurpose.variant.language_locked": "Чтобы изменить язык контента, сначала создайте переведённую мастер-версию.",
   "repurpose.variant.content_count": "Количество материалов",
   "repurpose.variant.density": "Плотность",
   "repurpose.variant.marketplace": "Адаптер площадки",

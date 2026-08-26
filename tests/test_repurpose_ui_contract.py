@@ -48,7 +48,8 @@ def test_dirty_state_is_cleared_only_after_a_discarding_action_succeeds() -> Non
     ]
     assert "if (!guard()) return true" in guard_block
     assert "markClean()" not in guard_block
-    assert "await render();\n  if (discardsDirtyForm) markClean();" in handler
+    assert "await render();" in handler
+    assert "if (discardsDirtyForm) markClean();" in handler
 
 
 def test_global_action_runner_blocks_double_clicks_and_exposes_busy_state() -> None:
@@ -63,11 +64,15 @@ def test_global_action_runner_blocks_double_clicks_and_exposes_busy_state() -> N
 
 def test_tutorial_progress_is_resumable_without_polluting_project_state() -> None:
     source = _read("ui/frontend/repurpose.js")
+    app = _read("ui/frontend/app.js")
 
     assert 'const TUTORIAL_KEY = "toyougen.repurposeGuide.v1"' in source
     assert "resumableTutorialStep()" in source
     assert "localStorage.getItem(TUTORIAL_KEY)" in source
     assert "localStorage.setItem(TUTORIAL_KEY" in source
+    assert "model.tutorialStep !== null" in source
+    assert "repurposeTourClose.click()" in app
+    assert 'event.key !== "Escape"' in app
 
 
 def test_switching_projects_clears_repurpose_catalog_and_filters() -> None:
@@ -120,7 +125,7 @@ def test_repurpose_layout_has_narrow_viewport_guards() -> None:
     assert ".repurpose-hero" in styles
     assert "min-width: 0" in styles
     assert "flex-wrap: wrap" in styles
-    assert "@media (max-width: 1080px)" in styles
+    assert "@media (max-width: 1440px)" in styles
     assert ".repurpose-design-presets" in styles
 
 

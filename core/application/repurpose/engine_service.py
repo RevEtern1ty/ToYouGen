@@ -90,6 +90,13 @@ class DigitalProductEngineService:
         revision = self.store.load_product_revision(topic_id, product_id, revision_id)
         enabled_count = sum(slot.enabled for slot in revision.content_slots)
         resolved_count = content_count if content_count is not None else enabled_count
+        master_language = (
+            "ru" if revision.language.casefold().startswith("ru") else "en"
+        )
+        if language != master_language:
+            raise ValidationError(
+                "cross-language variants require a translated master product"
+            )
         if resolved_count > enabled_count:
             raise ValidationError(
                 "variant content_count cannot exceed enabled master content"

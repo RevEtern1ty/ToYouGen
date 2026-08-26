@@ -200,6 +200,16 @@ document.addEventListener("visibilitychange", () => {
 
 window.addEventListener("pagehide", releaseJobPollLease);
 
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  const repurposeTourClose = document.querySelector(
+    ".repurpose-tutorial [data-action='repurpose-tutorial-close']",
+  );
+  if (!repurposeTourClose) return;
+  event.preventDefault();
+  repurposeTourClose.click();
+});
+
 const stageGuideObserver = new MutationObserver(ensureStageGuide);
 stageGuideObserver.observe(elements.main, { childList: true });
 

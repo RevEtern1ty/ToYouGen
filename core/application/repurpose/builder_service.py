@@ -126,7 +126,7 @@ class ProductBuilderService:
         description, summary, printing, usage, disclosure = _listing_copy(
             language, product_title, count
         )
-        tags = _tags(product_title, recipe.display_name)
+        tags = _tags(product_title, recipe.display_name, language)
         contents = _contents(language, count, output_profiles)
         return ListingDraft(
             title=product_title[:140],
@@ -143,18 +143,17 @@ class ProductBuilderService:
         )
 
 
-def _tags(title: str, recipe_name: str) -> tuple[str, ...]:
+def _tags(title: str, recipe_name: str, language: str) -> tuple[str, ...]:
     words = re.findall(
         r"[^\W_]+", f"{title} {recipe_name}".casefold(), re.UNICODE
     )
     values: list[str] = []
-    for value in (
-        recipe_name.casefold(),
-        "printable",
-        "digital download",
-        "learning resource",
-        *words,
-    ):
+    generic = (
+        ("\u043f\u0435\u0447\u0430\u0442\u043d\u044b\u0439 \u043c\u0430\u0442\u0435\u0440\u0438\u0430\u043b", "\u0446\u0438\u0444\u0440\u043e\u0432\u043e\u0439 \u0444\u0430\u0439\u043b", "\u0443\u0447\u0435\u0431\u043d\u044b\u0439 \u0440\u0435\u0441\u0443\u0440\u0441")
+        if language.casefold().startswith("ru")
+        else (recipe_name.casefold(), "printable", "digital download", "learning resource")
+    )
+    for value in (*generic, *words):
         compact = " ".join(value.split())[:20].strip()
         if compact and compact not in values:
             values.append(compact)
@@ -165,9 +164,25 @@ def _product_title(item: Any, recipe: ProductRecipe) -> str:
     if item.date_label and recipe.recipe_id in {"timeline_card_set", "timeline_poster"}:
         return f"{item.date_label} - {item.title}"
     if recipe.recipe_id == "illustrated_mini_guide":
-        label = item.type.value.replace("_", " ").title()
+        label = _knowledge_type_label(item.type, item.language)
         return f"{label}: {item.title}"
     return item.title
+
+
+def _knowledge_type_label(item_type: KnowledgeType, language: str) -> str:
+    if language.casefold().startswith("ru"):
+        return {
+            KnowledgeType.FACT: "\u0424\u0430\u043a\u0442",
+            KnowledgeType.EVENT: "\u0421\u043e\u0431\u044b\u0442\u0438\u0435",
+            KnowledgeType.PERSON: "\u041f\u0435\u0440\u0441\u043e\u043d\u0430",
+            KnowledgeType.PLACE: "\u041c\u0435\u0441\u0442\u043e",
+            KnowledgeType.CONCEPT: "\u041f\u043e\u043d\u044f\u0442\u0438\u0435",
+            KnowledgeType.CAUSE_EFFECT: "\u041f\u0440\u0438\u0447\u0438\u043d\u0430 \u0438 \u0441\u043b\u0435\u0434\u0441\u0442\u0432\u0438\u0435",
+            KnowledgeType.DEFINITION: "\u041e\u043f\u0440\u0435\u0434\u0435\u043b\u0435\u043d\u0438\u0435",
+            KnowledgeType.PERIOD: "\u041f\u0435\u0440\u0438\u043e\u0434",
+            KnowledgeType.VISUAL_CANDIDATE: "\u0418\u043b\u043b\u044e\u0441\u0442\u0440\u0430\u0446\u0438\u044f",
+        }.get(item_type, "\u041a\u043e\u043d\u0442\u0435\u043a\u0441\u0442")
+    return item_type.value.replace("_", " ").title()
 
 
 def _round_robin_types(

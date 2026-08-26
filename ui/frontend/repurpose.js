@@ -306,6 +306,15 @@ export async function handleRepurposeAction(
     return false;
   }
   await render();
+  if (model.tutorialStep !== null) {
+    document.querySelector(
+      ".repurpose-tutorial [data-action='repurpose-tutorial-close']",
+    )?.focus();
+  } else if (action === "repurpose-tutorial-close") {
+    document.querySelector(
+      "[data-action='repurpose-tutorial-start']",
+    )?.focus();
+  }
   if (discardsDirtyForm) markClean();
   return true;
 }
@@ -440,7 +449,7 @@ function variantStudio(revision, editable = true) {
   return `<section class="variant-studio panel inset"><div class="section-heading"><div><span class="eyebrow">${h(t("repurpose.variant.eyebrow"))}</span><h3>${h(t("repurpose.variant.title"))}</h3><p>${h(t("repurpose.variant.body"))}</p></div><button class="primary" type="button" data-action="repurpose-auto-compose" ${disabled}>${h(t("repurpose.variant.auto_compose"))}</button></div>
     <div class="variant-picker"><button type="button" data-action="repurpose-select-variant" data-variant-id="default" class="${model.activeVariantId === "default" ? "active" : ""}">${h(t("repurpose.variant.master"))}</button>${variants.map((item, index) => `<button type="button" data-action="repurpose-select-variant" data-variant-id="${h(item.variant_id)}" class="${model.activeVariantId === item.variant_id ? "active" : ""}">${h(t("repurpose.variant.number", { number: index + 1 }))} · ${h(item.language.toUpperCase())} · ${h(item.page_size)}</button>`).join("")}</div>
     <div class="disclosure-tier"><span>1</span><strong>${h(t("repurpose.variant.quick"))}</strong></div><div class="field-grid three"><label>${h(t("repurpose.variant.audience"))}<select id="repurpose-variant-audience" data-dirty="true" ${disabled}>${["general", "history_enthusiast", "student", "teacher", "younger_audience"].map((item) => `<option value="${item}" ${active?.audience === item ? "selected" : ""}>${h(t(`repurpose.audience.${item}`))}</option>`).join("")}</select></label><label>${h(t("repurpose.variant.theme"))}<select id="repurpose-variant-theme" data-dirty="true" ${disabled}>${themeOptions.map((item) => `<option value="${h(item.template_id)}" ${(active?.theme_id || revision.design.template_id) === item.template_id ? "selected" : ""}>${h(templateName(item))}</option>`).join("")}</select></label><label>${h(t("repurpose.variant.page_size"))}<select id="repurpose-variant-page-size" data-dirty="true" ${disabled}><option value="A4" ${(active?.page_size || revision.design.page_size) === "A4" ? "selected" : ""}>A4</option><option value="US_LETTER" ${(active?.page_size || revision.design.page_size) === "US_LETTER" ? "selected" : ""}>US Letter</option></select></label></div>
-    <details class="variant-tier" open><summary><span>2</span>${h(t("repurpose.variant.customize"))}</summary><div class="field-grid three"><label>${h(t("repurpose.variant.language"))}<select id="repurpose-variant-language" data-dirty="true" ${disabled}><option value="en" ${(active?.language || revision.language).startsWith("en") ? "selected" : ""}>English</option><option value="ru" ${(active?.language || revision.language).startsWith("ru") ? "selected" : ""}>Русский</option></select></label><label>${h(t("repurpose.variant.content_count"))}<input id="repurpose-variant-count" data-dirty="true" type="number" min="4" max="48" value="${count}" ${disabled}></label><label>${h(t("repurpose.variant.density"))}<select id="repurpose-variant-density" data-dirty="true" ${disabled}>${["airy", "comfortable", "compact"].map((item) => `<option value="${item}" ${(active?.density || revision.design.text_density) === item ? "selected" : ""}>${h(t(`repurpose.density.${item}`))}</option>`).join("")}</select></label>${recipeControl}</div></details>
+    <details class="variant-tier" open><summary><span>2</span>${h(t("repurpose.variant.customize"))}</summary><div class="field-grid three"><label>${h(t("repurpose.variant.language"))}<output>${h((active?.language || revision.language).toUpperCase())}</output><small>${h(t("repurpose.variant.language_locked"))}</small></label><label>${h(t("repurpose.variant.content_count"))}<input id="repurpose-variant-count" data-dirty="true" type="number" min="4" max="48" value="${count}" ${disabled}></label><label>${h(t("repurpose.variant.density"))}<select id="repurpose-variant-density" data-dirty="true" ${disabled}>${["airy", "comfortable", "compact"].map((item) => `<option value="${item}" ${(active?.density || revision.design.text_density) === item ? "selected" : ""}>${h(t(`repurpose.density.${item}`))}</option>`).join("")}</select></label>${recipeControl}</div></details>
     <details class="variant-tier"><summary><span>3</span>${h(t("repurpose.variant.advanced"))}</summary><div class="field-grid"><label>${h(t("repurpose.variant.marketplace"))}<select id="repurpose-variant-marketplace" data-dirty="true" ${disabled}>${marketplaceOptions.map((item) => `<option value="${h(item.profile_version)}" ${(active?.marketplace_profile || "etsy-local-v1") === item.profile_version ? "selected" : ""}>${h(item.label)}</option>`).join("")}</select></label></div><p class="form-help">${h(t("repurpose.variant.advanced_help"))}</p></details>
   </section>`;
 }
@@ -619,7 +628,7 @@ function variantFormPayload() {
   if (revision.recipe_id === "timeline_poster" && mode) options.timeline_layout = mode;
   return {
     base_revision_id: revision.revision_id,
-    language: document.querySelector("#repurpose-variant-language").value,
+    language: revision.language.startsWith("ru") ? "ru" : "en",
     page_size: document.querySelector("#repurpose-variant-page-size").value,
     content_count: Number(document.querySelector("#repurpose-variant-count").value),
     audience: document.querySelector("#repurpose-variant-audience").value,

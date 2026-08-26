@@ -1,18 +1,48 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
+import shutil
 from zipfile import ZipFile
 
 import pytest
 
 from core.application.repurpose.engine_service import DigitalProductEngineService
 from core.application.repurpose.export_service import RepurposeExportService
+from core.application.repurpose.listing_service import ListingStudioService
 from core.application.repurpose.product_service import ProductService
 from core.application.repurpose.rendering_service import RepurposeRenderingService
 from core.application.repurpose.validation_service import RepurposeValidationService
-from core.domain.repurpose import ProductRevision
+from core.domain.repurpose import ProductRevision, canonical_sha256
 from core.infrastructure.storage.repurpose_store import RepurposeStore
 from tests.test_repurpose_domain import Ids, NOW, StableContext, _catalog
+
+
+def _language_catalog(language: str):
+    catalog = _catalog()
+    if language != "ru":
+        return catalog
+    items = tuple(
+        replace(
+            item,
+            title=f"Проверенный материал {index}",
+            body=(
+                f"Проверенный учебный материал {index} содержит связанное с источником "
+                "описание события и сохраняет кириллический текст."
+            ),
+            short_body=f"Проверенный материал {index}.",
+            language="ru",
+            answer=(f"Проверенный ответ {index}." if item.answer else None),
+            origin_hash=canonical_sha256({"language": "ru", "index": index}),
+        )
+        for index, item in enumerate(catalog.items, start=1)
+    )
+    return replace(
+        catalog,
+        revision_id="knowledge_ru_0001",
+        items=items,
+        content_sha256=canonical_sha256([item.to_dict() for item in items]),
+    )
 
 
 @pytest.mark.parametrize(
@@ -38,14 +68,27 @@ def test_flagship_pairwise_render_matrix_covers_themes_languages_and_sizes(
         output_dir=tmp_path / "output",
         exports_dir=tmp_path / "exports",
     )
-    store.save_catalog(_catalog())
+    store.save_catalog(_language_catalog(language))
     products = ProductService(
         store=store,
         extractor=StableContext({"final_script_revision": "revision_final_001"}),  # type: ignore[arg-type]
         clock=lambda: NOW,
         id_factory=Ids(),
     )
-    created = products.create_product("napoleon", recipe_id=recipe_id)
+    created = products.create_product(
+        "napoleon", recipe_id=recipe_id, language=language
+    )
+    if language == "ru":
+        assert any("\u0400" <= char <= "\u04ff" for char in created["revision"]["title"])
+        assert all(
+            term not in " ".join(created["revision"]["listing"]["tags"])
+            for term in ("printable", "digital download", "learning resource")
+        )
+        if recipe_id == "illustrated_mini_guide":
+            assert all(
+                not slot["title"].startswith("Fact:")
+                for slot in created["revision"]["content_slots"]
+            )
     product_id = created["record"]["product_id"]
     variant = DigitalProductEngineService(store=store, clock=lambda: NOW).create_variant(
         "napoleon",
@@ -73,6 +116,19 @@ def test_flagship_pairwise_render_matrix_covers_themes_languages_and_sizes(
     assert composition.theme_id == theme_id
     assert composition.pages[0].options["language"] == language
     assert preview["overflow"] is False
+    if language == "ru" and recipe_id == "fact_card_set":
+        staging = tmp_path / "ru-listing"
+        (staging / "previews").mkdir(parents=True)
+        (staging / "customer_files").mkdir(parents=True)
+        shutil.copy2(preview["cache_path"], staging / "previews" / "page-001.png")
+        (staging / "customer_files" / "printable.pdf").write_bytes(b"%PDF fixture")
+        listing = ListingStudioService().build(
+            ProductRevision.from_dict(created["revision"]),
+            staging,
+            render_manifest={"page_counts": {profile: preview["page_count"]}},
+            member_manifests=[],
+        )
+        assert len(listing["mockups"]["mockups"]) == 7
     assert variant in DigitalProductEngineService(store=store).get_state(
         "napoleon", reconcile=False
     ).variants

@@ -388,22 +388,45 @@ def _listing_revision(
         return revision
     adapter = get_marketplace_adapter_by_version(variant.marketplace_profile)
     audience = variant.audience.value.replace("_", " ")
+    russian = variant.language.casefold().startswith("ru")
+    variant_note = (
+        f"\u0412\u0430\u0440\u0438\u0430\u043d\u0442: {variant.language.upper()}, {variant.page_size}, "
+        f"\u043c\u0430\u0442\u0435\u0440\u0438\u0430\u043b\u043e\u0432: {variant.content_count}, "
+        f"\u0430\u0443\u0434\u0438\u0442\u043e\u0440\u0438\u044f: {audience}, \u0442\u0435\u043c\u0430: {variant.theme_id}, "
+        f"\u043f\u043b\u043e\u0442\u043d\u043e\u0441\u0442\u044c: {variant.density}."
+        if russian
+        else (
+            f"Variant: {variant.language.upper()}, {variant.page_size}, "
+            f"{variant.content_count} content items, {audience} audience, "
+            f"{variant.theme_id} theme, {variant.density} density."
+        )
+    )
+    variant_contents = (
+        (
+            f"\u042f\u0437\u044b\u043a: {variant.language.upper()}",
+            f"\u0420\u0430\u0437\u043c\u0435\u0440 \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u044b: {variant.page_size}",
+            f"\u0410\u0443\u0434\u0438\u0442\u043e\u0440\u0438\u044f: {audience}",
+            f"\u0422\u0435\u043c\u0430: {variant.theme_id.replace('_', ' ')}",
+        )
+        if russian
+        else (
+            f"Language: {variant.language.upper()}",
+            f"Page size: {variant.page_size}",
+            f"Audience: {audience.title()}",
+            f"Theme: {variant.theme_id.replace('_', ' ').title()}",
+        )
+    )
     listing = replace(
         revision.listing,
         marketplace=adapter.profile.marketplace,
         profile_version=adapter.profile.profile_version,
         description=(
             f"{revision.listing.description}\n\n"
-            f"Variant: {variant.language.upper()}, {variant.page_size}, "
-            f"{variant.content_count} content items, {audience} audience, "
-            f"{variant.theme_id} theme, {variant.density} density."
+            f"{variant_note}"
         ),
         contents=(
             *revision.listing.contents,
-            f"Language: {variant.language.upper()}",
-            f"Page size: {variant.page_size}",
-            f"Audience: {audience.title()}",
-            f"Theme: {variant.theme_id.replace('_', ' ').title()}",
+            *variant_contents,
         ),
     )
     return replace(

@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 from zipfile import ZipFile
 
+import pytest
+
 from core.application.repurpose.composition_service import COMPOSITION_ENGINE_VERSION
 from core.application.repurpose.engine_service import DigitalProductEngineService
 from core.application.repurpose.export_service import RepurposeExportService
@@ -23,6 +25,7 @@ from core.domain.repurpose import (
     get_recipe,
 )
 from core.infrastructure.storage.repurpose_store import RepurposeStore
+from exceptions.validation import ValidationError
 from tests.test_repurpose_domain import Ids, NOW, StableContext, _catalog
 
 
@@ -121,7 +124,7 @@ def test_engine_migrates_v1_state_and_persists_relations_variants_and_lines(
     variant = engine.create_variant(
         "napoleon",
         product_id,
-        language="ru",
+        language="en",
         page_size="A4",
         content_count=12,
         audience=AudienceProfile.STUDENT.value,
@@ -240,6 +243,23 @@ def test_product_health_has_all_areas_and_blocker_precedence(tmp_path: Path) -> 
     assert store.load_product_health(
         "napoleon", product["record"]["product_id"], product["revision_id"]
     ) == health
+
+
+def test_product_update_rejects_listing_metadata_over_profile_limits(
+    tmp_path: Path,
+) -> None:
+    _, products, _, _ = _services(tmp_path)
+    product = products.create_product("napoleon", recipe_id="fact_card_set")
+    listing = dict(product["revision"]["listing"])
+    listing["tags"] = [f"tag-{index}" for index in range(14)]
+
+    with pytest.raises(ValidationError, match="at most 13 tags"):
+        products.update_product(
+            "napoleon",
+            product["record"]["product_id"],
+            expected_revision_id=product["revision_id"],
+            listing=listing,
+        )
 
 
 def test_variant_export_builds_truthful_buyer_and_listing_artifacts(tmp_path: Path) -> None:

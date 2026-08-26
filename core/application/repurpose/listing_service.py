@@ -4,7 +4,11 @@ import json
 from pathlib import Path
 from typing import Any
 
-from core.application.repurpose.rendering_service import _font, _resampling
+from core.application.repurpose.rendering_service import (
+    _draw_fitted_text,
+    _font,
+    _resampling,
+)
 from core.domain.repurpose import ProductFamily, ProductRevision
 from exceptions.validation import ValidationError
 
@@ -90,6 +94,7 @@ class ListingStudioService:
                 title=revision.title,
                 kind=mockup_type,
                 experience=experience,
+                language=revision.language,
             )
             files.append(
                 {
@@ -131,6 +136,7 @@ class ListingStudioService:
         title: str,
         kind: str,
         experience: dict[str, Any],
+        language: str,
     ) -> None:
         from PIL import Image, ImageDraw, ImageFilter
 
@@ -149,17 +155,59 @@ class ListingStudioService:
         draw.rounded_rectangle((x - 22, y - 22, x + page.width + 22, y + page.height + 22), radius=24, fill="#ffffff", outline="#cbd5e1", width=4)
         canvas.paste(page, (x, y))
         text_x = 920
-        draw.text((text_x, 160), _mockup_heading(kind), font=_font(58, True), fill="#172033")
-        title_lines = _wrap_title(title, 24)
-        draw.multiline_text((text_x, 260), title_lines, font=_font(38, True), fill="#315efb", spacing=10)
-        detail = _mockup_detail(kind, experience)
-        draw.multiline_text((text_x, 430), detail, font=_font(29), fill="#344054", spacing=14)
+        overflow = _draw_fitted_text(
+            draw,
+            _mockup_heading(kind, language),
+            (text_x, 145, 1500, 250),
+            _font(58, True),
+            "#172033",
+            min_size=28,
+        )
+        overflow = _draw_fitted_text(
+            draw,
+            title,
+            (text_x, 270, 1500, 410),
+            _font(38, True),
+            "#315efb",
+            min_size=22,
+        ) or overflow
+        detail = _mockup_detail(kind, experience, language)
+        overflow = _draw_fitted_text(
+            draw,
+            detail,
+            (text_x, 445, 1500, 860),
+            _font(29),
+            "#344054",
+            min_size=20,
+        ) or overflow
         draw.rounded_rectangle((text_x, 930, 1470, 1030), radius=18, fill="#172033")
-        draw.text((text_x + 34, 958), "DIGITAL DOWNLOAD", font=_font(28, True), fill="#ffffff")
+        overflow = _draw_fitted_text(
+            draw,
+            "\u0426\u0418\u0424\u0420\u041e\u0412\u0410\u042f \u0417\u0410\u0413\u0420\u0423\u0417\u041a\u0410"
+            if language.casefold().startswith("ru")
+            else "DIGITAL DOWNLOAD",
+            (text_x + 34, 950, 1436, 1014),
+            _font(28, True),
+            "#ffffff",
+            min_size=20,
+        ) or overflow
+        if overflow:
+            raise ValidationError("listing mockup text overflow")
         destination.write_bytes(_png_bytes(canvas))
 
 
-def _mockup_heading(kind: str) -> str:
+def _mockup_heading(kind: str, language: str) -> str:
+    if language.casefold().startswith("ru"):
+        return {
+            "hero": "\u041f\u0435\u0447\u0430\u0442\u043d\u044b\u0439 \u0443\u0447\u0435\u0431\u043d\u044b\u0439 \u043c\u0430\u0442\u0435\u0440\u0438\u0430\u043b",
+            "what-included": "\u0427\u0442\u043e \u0432\u0445\u043e\u0434\u0438\u0442 \u0432 \u043a\u043e\u043c\u043f\u043b\u0435\u043a\u0442",
+            "closeup": "\u0424\u0440\u0430\u0433\u043c\u0435\u043d\u0442 \u0440\u0435\u0430\u043b\u044c\u043d\u043e\u0439 \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u044b",
+            "formats": "\u0424\u0430\u0439\u043b\u044b \u0438 \u0444\u043e\u0440\u043c\u0430\u0442\u044b",
+            "feature": "\u0421\u043e\u0437\u0434\u0430\u043d\u043e \u0434\u043b\u044f \u043f\u043e\u043d\u044f\u0442\u043d\u043e\u0433\u043e \u043e\u0431\u0443\u0447\u0435\u043d\u0438\u044f",
+            "bundle": "\u041a\u043e\u043c\u043f\u043b\u0435\u043a\u0442 \u0442\u043e\u0447\u043d\u044b\u0445 \u0440\u0435\u0434\u0430\u043a\u0446\u0438\u0439",
+            "print-at-home": "\u041f\u0435\u0447\u0430\u0442\u044c \u0434\u043e\u043c\u0430",
+            "digital-notice": "\u0426\u0438\u0444\u0440\u043e\u0432\u043e\u0439 \u0442\u043e\u0432\u0430\u0440",
+        }[kind]
     return {
         "hero": "Printable learning resource",
         "what-included": "What is included",
@@ -172,9 +220,25 @@ def _mockup_heading(kind: str) -> str:
     }[kind]
 
 
-def _mockup_detail(kind: str, experience: dict[str, Any]) -> str:
+def _mockup_detail(
+    kind: str,
+    experience: dict[str, Any],
+    language: str,
+) -> str:
     formats = ", ".join(experience["file_formats"]) or "Digital files"
     sizes = ", ".join(experience["print_sizes"]) or "See included files"
+    if language.casefold().startswith("ru"):
+        sizes = ", ".join(experience["print_sizes"]) or "\u0421\u043c. \u0444\u0430\u0439\u043b\u044b \u0432 \u043a\u043e\u043c\u043f\u043b\u0435\u043a\u0442\u0435"
+        return {
+            "hero": "\u041f\u0440\u0435\u0434\u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440 \u0440\u0435\u0430\u043b\u044c\u043d\u043e\u0439\n\u0441\u0442\u0440\u0430\u043d\u0438\u0446\u044b \u0438\u0437 \u043a\u043e\u043c\u043f\u043b\u0435\u043a\u0442\u0430.",
+            "what-included": f"\u0424\u0430\u0439\u043b\u043e\u0432 \u0434\u043b\u044f \u043f\u043e\u043a\u0443\u043f\u0430\u0442\u0435\u043b\u044f: {experience['customer_file_count']}\n\u0424\u043e\u0440\u043c\u0430\u0442\u044b: {formats}",
+            "closeup": "\u0422\u0438\u043f\u043e\u0433\u0440\u0430\u0444\u0438\u043a\u0430, \u0438\u043d\u0442\u0435\u0440\u0432\u0430\u043b\u044b \u0438 \u0433\u0440\u0430\u0444\u0438\u043a\u0430\n\u0438\u0437 \u0440\u0435\u0430\u043b\u044c\u043d\u043e\u0433\u043e \u0440\u0435\u043d\u0434\u0435\u0440\u0430.",
+            "formats": f"\u0424\u043e\u0440\u043c\u0430\u0442\u044b: {formats}\n\u0420\u0430\u0437\u043c\u0435\u0440\u044b: {sizes}",
+            "feature": "\u041f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u043d\u044b\u0439 \u043a\u043e\u043d\u0442\u0435\u043d\u0442\n\u041a\u043e\u043c\u043f\u043e\u0437\u0438\u0446\u0438\u044f \u0434\u043b\u044f \u043f\u0435\u0447\u0430\u0442\u0438\n\u041f\u043e\u043d\u044f\u0442\u043d\u044b\u0435 \u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0446\u0438\u0438",
+            "bundle": f"\u041f\u0440\u043e\u0434\u0443\u043a\u0442\u043e\u0432 \u0432 \u0442\u043e\u0447\u043d\u044b\u0445 \u0440\u0435\u0434\u0430\u043a\u0446\u0438\u044f\u0445: {experience['member_count']}\n\u0432 \u043e\u0434\u043d\u043e\u0439 \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0435.",
+            "print-at-home": f"\u0420\u0430\u0437\u043c\u0435\u0440\u044b: {sizes}\n\u041f\u0435\u0447\u0430\u0442\u0430\u0439\u0442\u0435 \u0432 \u043c\u0430\u0441\u0448\u0442\u0430\u0431\u0435 100%.",
+            "digital-notice": "\u0424\u0438\u0437\u0438\u0447\u0435\u0441\u043a\u0438\u0439 \u0442\u043e\u0432\u0430\u0440 \u043d\u0435 \u0434\u043e\u0441\u0442\u0430\u0432\u043b\u044f\u0435\u0442\u0441\u044f.\n\u0424\u0430\u0439\u043b\u044b \u043f\u0435\u0440\u0435\u0434\u0430\u044e\u0442\u0441\u044f \u0432 \u0446\u0438\u0444\u0440\u043e\u0432\u043e\u043c \u0432\u0438\u0434\u0435.",
+        }[kind]
     return {
         "hero": "A deterministic preview of the\nactual product page included.",
         "what-included": f"{experience['customer_file_count']} customer files\nFormats: {formats}",
@@ -185,23 +249,6 @@ def _mockup_detail(kind: str, experience: dict[str, Any]) -> str:
         "print-at-home": f"Print sizes: {sizes}\nPrint at actual size.",
         "digital-notice": "No physical item will be shipped.\nFiles are delivered digitally.",
     }[kind]
-
-
-def _wrap_title(value: str, width: int) -> str:
-    words = value.split()
-    lines: list[str] = []
-    current = ""
-    for word in words:
-        candidate = f"{current} {word}".strip()
-        if len(candidate) <= width:
-            current = candidate
-        else:
-            if current:
-                lines.append(current)
-            current = word
-    if current:
-        lines.append(current)
-    return "\n".join(lines[:4])
 
 
 def _png_bytes(image: Any) -> bytes:

@@ -7,6 +7,7 @@ from typing import Any, Callable, Iterable, Mapping
 from core.application.repurpose.builder_service import ProductBuilderService
 from core.application.repurpose.ids import new_repurpose_id
 from core.application.repurpose.knowledge_extractor import KnowledgeExtractor
+from core.application.repurpose.marketplace import get_marketplace_adapter
 from core.domain.artifacts.errors import ArtifactConflictError
 from core.domain.repurpose import (
     CollectionPreset,
@@ -369,6 +370,8 @@ class ProductService:
             if listing is not None
             else current.listing
         )
+        if listing is not None:
+            _validate_listing_edit(updated_listing)
         profiles = (
             _profiles(output_profiles)
             if output_profiles is not None
@@ -803,6 +806,31 @@ def _updated_slots(
     return tuple(sorted(result, key=lambda item: (item.order, item.slot_id)))
 
 
+def _validate_listing_edit(listing: ListingDraft) -> None:
+    if len(listing.short_summary) > 240:
+        raise ValidationError("listing short summary exceeds 240 characters")
+    adapter = get_marketplace_adapter(listing.marketplace, listing.profile_version)
+    issues = adapter.validate_listing(listing)
+    if not issues:
+        return
+    messages = {
+        "marketplace.listing.missing_field": "a required listing field is missing",
+        "marketplace.listing.title_length": (
+            f"listing title exceeds {adapter.profile.max_title_length} characters"
+        ),
+        "marketplace.listing.tag_count": (
+            f"listing supports at most {adapter.profile.max_tags} tags"
+        ),
+        "marketplace.listing.tag_length": (
+            f"a listing tag exceeds {adapter.profile.max_tag_length} characters"
+        ),
+    }
+    details = tuple(
+        dict.fromkeys(messages.get(item["code"], item["code"]) for item in issues)
+    )
+    raise ValidationError("invalid listing metadata: " + "; ".join(details))
+
+
 def _profiles(values: Iterable[str]) -> tuple[str, ...]:
     if isinstance(values, (str, bytes)):
         raise ValidationError("output_profiles must be a list")
@@ -854,6 +882,8 @@ def _default_product_title(
         "timeline_poster": "\u041f\u043b\u0430\u043a\u0430\u0442-\u0445\u0440\u043e\u043d\u043e\u043b\u043e\u0433\u0438\u044f",
         "illustrated_mini_guide": "\u0418\u043b\u043b\u044e\u0441\u0442\u0440\u0438\u0440\u043e\u0432\u0430\u043d\u043d\u044b\u0439 \u043c\u0438\u043d\u0438-\u0433\u0438\u0434",
         "quiz_answer_key": "\u0422\u0435\u0441\u0442 \u0441 \u043e\u0442\u0432\u0435\u0442\u0430\u043c\u0438",
+        "quiz_worksheet_pack": "\u0422\u0435\u0441\u0442 \u0438 \u043a\u043e\u043c\u043f\u043b\u0435\u043a\u0442 \u0440\u0430\u0431\u043e\u0447\u0438\u0445 \u043b\u0438\u0441\u0442\u043e\u0432",
+        "learning_pack_bundle": "\u041a\u043e\u043c\u043f\u043b\u0435\u043a\u0442 \u0443\u0447\u0435\u0431\u043d\u044b\u0445 \u043c\u0430\u0442\u0435\u0440\u0438\u0430\u043b\u043e\u0432",
         "person_card_set": "\u041a\u0430\u0440\u0442\u043e\u0447\u043a\u0438 \u043f\u0435\u0440\u0441\u043e\u043d",
         "one_page_reference": "\u041e\u0434\u043d\u043e\u0441\u0442\u0440\u0430\u043d\u0438\u0447\u043d\u0430\u044f \u043f\u0430\u043c\u044f\u0442\u043a\u0430",
         "study_guide": "\u0423\u0447\u0435\u0431\u043d\u043e\u0435 \u043f\u043e\u0441\u043e\u0431\u0438\u0435",

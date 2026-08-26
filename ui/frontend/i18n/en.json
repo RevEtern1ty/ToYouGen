@@ -1905,6 +1905,7 @@
   "repurpose.variant.theme": "Design System 2.0 theme",
   "repurpose.variant.page_size": "Print size",
   "repurpose.variant.language": "Language",
+  "repurpose.variant.language_locked": "Create a translated master product before changing content language.",
   "repurpose.variant.content_count": "Content count",
   "repurpose.variant.density": "Density",
   "repurpose.variant.marketplace": "Marketplace adapter",

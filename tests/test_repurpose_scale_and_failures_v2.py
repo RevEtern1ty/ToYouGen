@@ -67,7 +67,7 @@ def test_engine_restart_scales_to_1000_knowledge_50_masters_and_36_variants(
             engine.create_variant(
                 "scale",
                 first["record"]["product_id"],
-                language="ru" if index % 2 else "en",
+                language="en",
                 page_size="US_LETTER" if index % 3 == 0 else "A4",
                 content_count=(12, 18, 24)[index % 3],
                 audience=audiences[index % len(audiences)],
@@ -125,6 +125,13 @@ def test_variant_and_relation_failures_are_explicit_and_restart_safe(
             card["record"]["product_id"],
             content_count=12,
             options={"ordering": "random"},
+        )
+    with pytest.raises(ValidationError, match="translated master"):
+        engine.create_variant(
+            "napoleon",
+            card["record"]["product_id"],
+            content_count=12,
+            language="ru",
         )
     with pytest.raises(ValidationError, match="timeline count"):
         engine.create_variant(
