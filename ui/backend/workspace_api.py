@@ -223,6 +223,21 @@ ROUTES = (
     ),
     _route(
         "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/engine",
+        "repurpose_engine",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/relations",
+        "repurpose_relation_upsert",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/product-lines",
+        "repurpose_product_line_create",
+    ),
+    _route(
+        "GET",
         r"/api/topics/(?P<topic_id>[^/]+)/repurpose/products",
         "repurpose_products",
     ),
@@ -245,6 +260,14 @@ ROUTES = (
         "POST",
         r"/api/topics/(?P<topic_id>[^/]+)/repurpose/collections",
         "repurpose_collection_create",
+    ),
+    _route(
+        "GET",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/products/"
+        r"(?P<product_id>[^/]+)/variants/(?P<variant_id>[^/]+)/"
+        r"previews/(?P<revision_id>[^/]+)/(?P<profile>[^/]+)/"
+        r"(?P<page>[0-9]+)/content",
+        "repurpose_preview_content",
     ),
     _route(
         "GET",
@@ -280,6 +303,12 @@ ROUTES = (
     _route(
         "POST",
         r"/api/topics/(?P<topic_id>[^/]+)/repurpose/products/"
+        r"(?P<product_id>[^/]+)/variants",
+        "repurpose_variant_create",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/products/"
         r"(?P<product_id>[^/]+)/duplicate",
         "repurpose_product_duplicate",
     ),
@@ -288,6 +317,12 @@ ROUTES = (
         r"/api/topics/(?P<topic_id>[^/]+)/repurpose/products/"
         r"(?P<product_id>[^/]+)/validate",
         "repurpose_product_validate",
+    ),
+    _route(
+        "POST",
+        r"/api/topics/(?P<topic_id>[^/]+)/repurpose/products/"
+        r"(?P<product_id>[^/]+)/health",
+        "repurpose_product_health",
     ),
     _route(
         "POST",
@@ -1280,6 +1315,7 @@ class WorkspaceApi:
                 params["revision_id"],
                 params["profile"],
                 int(params["page"]),
+                variant_id=params.get("variant_id", "default"),
             )
             write_file_response(handler, path, "image/png")
             return True

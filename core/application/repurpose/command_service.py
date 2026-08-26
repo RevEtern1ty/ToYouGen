@@ -7,6 +7,8 @@ from typing import Any, Callable, Mapping
 
 from core.application.jobs import GenerationJobApplication
 from core.application.repurpose.export_service import RepurposeExportService
+from core.application.repurpose.engine_service import DigitalProductEngineService
+from core.application.repurpose.health_service import ProductHealthService
 from core.application.repurpose.knowledge_extractor import (
     KnowledgeExtractor,
     knowledge_summary,
@@ -22,13 +24,19 @@ from core.application.repurpose.rendering_service import RepurposeRenderingServi
 from core.application.repurpose.validation_service import RepurposeValidationService
 from core.application.workspace import TopicWorkspaceService
 from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
-from core.domain.repurpose import DESIGN_TEMPLATES, ETSY_MARKETPLACE_PROFILE, RECIPES
+from core.domain.repurpose import (
+    DESIGN_TEMPLATES,
+    MARKETPLACE_PROFILES,
+    RECIPES,
+    KnowledgeRelation,
+    ProductOverride,
+)
 from core.infrastructure.storage.repurpose_store import RepurposeStore
 from exceptions.validation import ValidationError
 
 
 REPURPOSE_COMMAND_SCHEMA_VERSION = 1
-REPURPOSE_APPLICATION_GRAPH = "repurpose_studio_v1"
+REPURPOSE_APPLICATION_GRAPH = "digital_product_engine_v2"
 SUPPORTED_REPURPOSE_COMMANDS = frozenset(
     {
         "overview.get",
@@ -52,6 +60,11 @@ SUPPORTED_REPURPOSE_COMMANDS = frozenset(
         "collections.list",
         "collections.create",
         "bundles.create",
+        "engine.get",
+        "knowledge.relations.upsert",
+        "variants.create",
+        "product_lines.create",
+        "products.health",
     }
 )
 
@@ -133,6 +146,12 @@ class RepurposeCommandService:
             store=self.store,
             products=self.products,
             renderer=self.renderer,
+        )
+        self.engine = DigitalProductEngineService(store=self.store)
+        self.health = ProductHealthService(
+            store=self.store,
+            products=self.products,
+            validator=self.validator,
         )
 
     def execute(self, command: RepurposeCommand) -> RepurposeCommandResult:
@@ -237,9 +256,72 @@ class RepurposeCommandService:
                     "design_templates": [
                         item.to_dict() for item in DESIGN_TEMPLATES.values()
                     ],
-                    "marketplace_profiles": [ETSY_MARKETPLACE_PROFILE.to_dict()],
+                    "marketplace_profiles": [
+                        item.to_dict() for item in MARKETPLACE_PROFILES.values()
+                    ],
                 },
             )
+        if name == "engine.get":
+            _reject_unknown(data, set(), name)
+            return self._result(command, self._engine_service().get_state(topic).to_dict())
+        if name == "knowledge.relations.upsert":
+            _reject_unknown(data, {"relation"}, name)
+            relation = KnowledgeRelation.from_dict(_required_object(data, "relation"))
+            return self._result(
+                command,
+                self._engine_service().add_relation(topic, relation).to_dict(),
+                status=201,
+            )
+        if name == "variants.create":
+            _reject_unknown(
+                data,
+                {
+                    "product_id",
+                    "base_revision_id",
+                    "language",
+                    "page_size",
+                    "content_count",
+                    "audience",
+                    "theme_id",
+                    "density",
+                    "marketplace_profile",
+                    "overrides",
+                    "options",
+                },
+                name,
+            )
+            raw_overrides = data.get("overrides", [])
+            if not isinstance(raw_overrides, list):
+                raise ValidationError("overrides must be a list")
+            variant = self._engine_service().create_variant(
+                topic,
+                _required_string(data, "product_id"),
+                base_revision_id=_optional_string(data, "base_revision_id"),
+                language=str(data.get("language") or "en"),
+                page_size=str(data.get("page_size") or "A4"),
+                content_count=(
+                    _integer(data, "content_count", 12, 1, 100)
+                    if "content_count" in data
+                    else None
+                ),
+                audience=str(data.get("audience") or "general"),
+                theme_id=_optional_string(data, "theme_id"),
+                density=str(data.get("density") or "comfortable"),
+                marketplace_profile=str(data.get("marketplace_profile") or "etsy-local-v1"),
+                overrides=tuple(ProductOverride.from_dict(item) for item in raw_overrides),
+                options=_optional_object(data, "options") or {},
+            )
+            return self._result(command, variant.to_dict(), status=201)
+        if name == "product_lines.create":
+            _reject_unknown(data, {"name", "product_ids", "theme_id", "audience"}, name)
+            line = self._engine_service().create_product_line(
+                topic,
+                name=_required_string(data, "name"),
+                product_ids=_required_string_list(data, "product_ids"),
+                theme_id=_required_string(data, "theme_id"),
+                audience=str(data.get("audience") or "general"),
+            )
+            return self._result(command, line.to_dict(), status=201)
         if name == "products.list":
             _reject_unknown(data, {"family", "status", "collection_id"}, name)
             return self._result(
@@ -267,6 +349,7 @@ class RepurposeCommandService:
                 selected_knowledge_ids=_optional_string_list(data, "knowledge_ids"),
                 collection_id=_optional_string(data, "collection_id"),
             )
+            self._engine_service().get_state(topic)
             return self._result(command, value, status=201)
         if name == "products.get":
             _reject_unknown(data, {"product_id", "revision_id"}, name)
@@ -293,27 +376,23 @@ class RepurposeCommandService:
             }
             _reject_unknown(data, allowed, name)
             values = {key: value for key, value in data.items() if key not in {"product_id", "expected_revision_id"}}
-            return self._result(
-                command,
-                self.products.update_product(
-                    topic,
-                    _required_string(data, "product_id"),
-                    expected_revision_id=_required_string(data, "expected_revision_id"),
-                    **values,
-                ),
-                status=201,
+            value = self.products.update_product(
+                topic,
+                _required_string(data, "product_id"),
+                expected_revision_id=_required_string(data, "expected_revision_id"),
+                **values,
             )
+            self._engine_service().get_state(topic)
+            return self._result(command, value, status=201)
         if name == "products.duplicate":
             _reject_unknown(data, {"product_id", "title"}, name)
-            return self._result(
-                command,
-                self.products.duplicate_product(
-                    topic,
-                    _required_string(data, "product_id"),
-                    title=_optional_string(data, "title"),
-                ),
-                status=201,
+            value = self.products.duplicate_product(
+                topic,
+                _required_string(data, "product_id"),
+                title=_optional_string(data, "title"),
             )
+            self._engine_service().get_state(topic)
+            return self._result(command, value, status=201)
         if name == "products.validate":
             _reject_unknown(data, {"product_id", "revision_id"}, name)
             return self._job_result(
@@ -323,6 +402,23 @@ class RepurposeCommandService:
                 status=201,
                 metadata=data,
             )
+        if name == "products.health":
+            _reject_unknown(
+                data,
+                {"product_id", "revision_id", "mode", "render_outputs"},
+                name,
+            )
+            render_outputs = data.get("render_outputs", True)
+            if not isinstance(render_outputs, bool):
+                raise ValidationError("render_outputs must be a boolean")
+            health = self.health.evaluate(
+                topic,
+                _required_string(data, "product_id"),
+                revision_id=_optional_string(data, "revision_id"),
+                mode=str(data.get("mode") or "production"),
+                render_outputs=render_outputs,
+            )
+            return self._result(command, health.to_dict(), status=201)
         if name == "products.approve":
             _reject_unknown(data, {"product_id", "expected_revision_id"}, name)
             return self._result(
@@ -336,7 +432,7 @@ class RepurposeCommandService:
         if name == "products.preview":
             _reject_unknown(
                 data,
-                {"product_id", "revision_id", "profile", "page"},
+                {"product_id", "revision_id", "profile", "page", "variant_id"},
                 name,
             )
             return self._job_result(
@@ -346,7 +442,7 @@ class RepurposeCommandService:
                 metadata=data,
             )
         if name == "products.render":
-            _reject_unknown(data, {"product_id", "revision_id", "profiles"}, name)
+            _reject_unknown(data, {"product_id", "revision_id", "profiles", "variant_id"}, name)
             return self._job_result(
                 command,
                 "repurpose.product.render",
@@ -355,7 +451,7 @@ class RepurposeCommandService:
                 metadata=data,
             )
         if name == "products.export":
-            _reject_unknown(data, {"product_id", "expected_revision_id"}, name)
+            _reject_unknown(data, {"product_id", "expected_revision_id", "variant_id"}, name)
             return self._job_result(
                 command,
                 "repurpose.product.export",
@@ -392,16 +488,14 @@ class RepurposeCommandService:
             return self._result(command, collection.to_dict(), status=201)
         if name == "bundles.create":
             _reject_unknown(data, {"title", "member_product_ids", "collection_id"}, name)
-            return self._result(
-                command,
-                self.products.create_bundle(
+            value = self.products.create_bundle(
                     topic,
                     title=_required_string(data, "title"),
                     member_product_ids=_required_string_list(data, "member_product_ids"),
                     collection_id=_optional_string(data, "collection_id"),
-                ),
-                status=201,
-            )
+                )
+            self._engine_service().get_state(topic)
+            return self._result(command, value, status=201)
         raise ValidationError(f"unsupported repurpose command: {name}")
 
     def _overview(self, topic: str) -> dict[str, Any]:
@@ -443,7 +537,11 @@ class RepurposeCommandService:
             "recommendations": recommendations,
             "products": products,
             "collections": [item.to_dict() for item in self.store.list_collections(topic)],
-            "marketplace_profile": ETSY_MARKETPLACE_PROFILE.to_dict(),
+            "engine": self._engine_service().get_state(topic).to_dict(),
+            "marketplace_profile": MARKETPLACE_PROFILES["etsy"].to_dict(),
+            "marketplace_profiles": [
+                item.to_dict() for item in MARKETPLACE_PROFILES.values()
+            ],
             "local_first": True,
             "provider_required": False,
         }
@@ -451,6 +549,7 @@ class RepurposeCommandService:
     def _analyze(self, topic: str, checkpoint: Callable[[str, int], None]) -> dict[str, Any]:
         checkpoint("extracting_knowledge", 20)
         catalog = self.extractor.analyze(topic)
+        self._engine_service().get_state(topic)
         checkpoint("publishing_catalog", 90)
         return catalog.to_dict()
 
@@ -478,13 +577,21 @@ class RepurposeCommandService:
             revision_id=_optional_string(data, "revision_id"),
             profile=str(data.get("profile") or "A4_PDF"),
             page=_integer(data, "page", 1, 1, 999),
+            variant_id=_optional_string(data, "variant_id"),
         )
         value.pop("cache_path", None)
-        value["content_url"] = (
-            f"/api/topics/{topic}/repurpose/products/{value['product_id']}/"
-            f"previews/{value['revision_id']}/{value['profile']}/"
-            f"{value['page']}/content"
-        )
+        if value.get("variant_id") and value["variant_id"] != "default":
+            value["content_url"] = (
+                f"/api/topics/{topic}/repurpose/products/{value['product_id']}/"
+                f"variants/{value['variant_id']}/previews/{value['revision_id']}/"
+                f"{value['profile']}/{value['page']}/content"
+            )
+        else:
+            value["content_url"] = (
+                f"/api/topics/{topic}/repurpose/products/{value['product_id']}/"
+                f"previews/{value['revision_id']}/{value['profile']}/"
+                f"{value['page']}/content"
+            )
         checkpoint("preview_ready", 95)
         return value
 
@@ -495,6 +602,7 @@ class RepurposeCommandService:
             _required_string(data, "product_id"),
             revision_id=_optional_string(data, "revision_id"),
             profiles=data.get("profiles"),
+            variant_id=_optional_string(data, "variant_id"),
         )
         checkpoint("render_ready", 95)
         return value
@@ -505,6 +613,7 @@ class RepurposeCommandService:
             topic,
             _required_string(data, "product_id"),
             expected_revision_id=_required_string(data, "expected_revision_id"),
+            variant_id=_optional_string(data, "variant_id"),
         )
         checkpoint("export_ready", 95)
         return value
@@ -550,6 +659,13 @@ class RepurposeCommandService:
             {"job": completed.to_dict(), "result": result},
             status=status,
         )
+
+    def _engine_service(self) -> DigitalProductEngineService:
+        service = getattr(self, "engine", None)
+        if service is None:
+            service = DigitalProductEngineService(store=self.store)
+            self.engine = service
+        return service
 
     @staticmethod
     def _result(
@@ -602,6 +718,19 @@ def _optional_string_list(data: Mapping[str, Any], field: str) -> list[str] | No
     if data.get(field) is None:
         return None
     return _required_string_list(data, field)
+
+
+def _required_object(data: Mapping[str, Any], field: str) -> dict[str, Any]:
+    value = data.get(field)
+    if not isinstance(value, dict):
+        raise ValidationError(f"{field} must be an object")
+    return dict(value)
+
+
+def _optional_object(data: Mapping[str, Any], field: str) -> dict[str, Any] | None:
+    if data.get(field) is None:
+        return None
+    return _required_object(data, field)
 
 
 def _integer(data: Mapping[str, Any], field: str, default: int, minimum: int, maximum: int) -> int:

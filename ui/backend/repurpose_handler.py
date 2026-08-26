@@ -33,6 +33,11 @@ REPURPOSE_ACTIONS = frozenset(
         "repurpose_collections",
         "repurpose_collection_create",
         "repurpose_bundle_create",
+        "repurpose_engine",
+        "repurpose_relation_upsert",
+        "repurpose_variant_create",
+        "repurpose_product_line_create",
+        "repurpose_product_health",
     }
 )
 
@@ -78,6 +83,8 @@ class RepurposeHandler:
             "repurpose_product_create": "products.create",
             "repurpose_collection_create": "collections.create",
             "repurpose_bundle_create": "bundles.create",
+            "repurpose_relation_upsert": "knowledge.relations.upsert",
+            "repurpose_product_line_create": "product_lines.create",
         }
         if action in direct:
             return direct[action], body_loader() if action not in {"repurpose_overview", "repurpose_recommendations", "repurpose_recipes"} else {}
@@ -86,6 +93,8 @@ class RepurposeHandler:
                 query,
                 {"item_type", "review_state", "query", "offset", "limit"},
             )
+        if action == "repurpose_engine":
+            return "engine.get", {}
         if action == "repurpose_knowledge_add":
             return "knowledge.add", body_loader()
         if action == "repurpose_knowledge_review":
@@ -99,6 +108,11 @@ class RepurposeHandler:
             }
         if action == "repurpose_product_update":
             return "products.update", {**body_loader(), "product_id": params["product_id"]}
+        if action == "repurpose_variant_create":
+            return "variants.create", {
+                **body_loader(),
+                "product_id": params["product_id"],
+            }
         operations = {
             "repurpose_product_duplicate": "products.duplicate",
             "repurpose_product_validate": "products.validate",
@@ -106,6 +120,7 @@ class RepurposeHandler:
             "repurpose_product_preview": "products.preview",
             "repurpose_product_render": "products.render",
             "repurpose_product_export": "products.export",
+            "repurpose_product_health": "products.health",
         }
         if action in operations:
             return operations[action], {**body_loader(), "product_id": params["product_id"]}
