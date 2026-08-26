@@ -3,6 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 from zipfile import ZipFile
 
+import pytest
+
+from core.application.repurpose.engine_service import DigitalProductEngineService
 from core.application.repurpose.export_service import RepurposeExportService
 from core.application.repurpose.product_service import ProductService
 from core.application.repurpose.rendering_service import RepurposeRenderingService
@@ -10,6 +13,69 @@ from core.application.repurpose.validation_service import RepurposeValidationSer
 from core.domain.repurpose import ProductRevision
 from core.infrastructure.storage.repurpose_store import RepurposeStore
 from tests.test_repurpose_domain import Ids, NOW, StableContext, _catalog
+
+
+@pytest.mark.parametrize(
+    ("recipe_id", "theme_id", "language", "page_size", "content_count"),
+    (
+        ("fact_card_set", "museum_archive", "en", "A4", 12),
+        ("timeline_poster", "documentary", "ru", "US_LETTER", 8),
+        ("illustrated_mini_guide", "vintage_editorial", "en", "US_LETTER", 16),
+        ("quiz_worksheet_pack", "modern_reference", "ru", "A4", 12),
+        ("fact_card_set", "academic_clean", "ru", "US_LETTER", 12),
+        ("illustrated_mini_guide", "illustrated_learning", "ru", "A4", 16),
+    ),
+)
+def test_flagship_pairwise_render_matrix_covers_themes_languages_and_sizes(
+    tmp_path: Path,
+    recipe_id: str,
+    theme_id: str,
+    language: str,
+    page_size: str,
+    content_count: int,
+) -> None:
+    store = RepurposeStore(
+        output_dir=tmp_path / "output",
+        exports_dir=tmp_path / "exports",
+    )
+    store.save_catalog(_catalog())
+    products = ProductService(
+        store=store,
+        extractor=StableContext({"final_script_revision": "revision_final_001"}),  # type: ignore[arg-type]
+        clock=lambda: NOW,
+        id_factory=Ids(),
+    )
+    created = products.create_product("napoleon", recipe_id=recipe_id)
+    product_id = created["record"]["product_id"]
+    variant = DigitalProductEngineService(store=store, clock=lambda: NOW).create_variant(
+        "napoleon",
+        product_id,
+        language=language,
+        page_size=page_size,
+        content_count=content_count,
+        theme_id=theme_id,
+    )
+    renderer = RepurposeRenderingService(
+        store=store,
+        products=products,
+        clock=lambda: NOW,
+    )
+    profile = "A4_PDF" if page_size == "A4" else "US_LETTER_PDF"
+    preview = renderer.render_preview(
+        "napoleon",
+        product_id,
+        profile=profile,
+        variant_id=variant.variant_id,
+    )
+    composition = store.load_product_composition(
+        "napoleon", product_id, preview["composition_id"]
+    )
+    assert composition.theme_id == theme_id
+    assert composition.pages[0].options["language"] == language
+    assert preview["overflow"] is False
+    assert variant in DigitalProductEngineService(store=store).get_state(
+        "napoleon", reconcile=False
+    ).variants
 
 
 def test_five_flagship_products_render_validate_export_and_bundle_exact_revisions(
