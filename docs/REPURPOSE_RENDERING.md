@@ -22,8 +22,15 @@ The studio does not claim CMYK or professional press-ready color management.
 Tokenized templates define background, surface, primary and muted text, accent,
 typography scale, density, spacing, border treatment, image framing, footer, page
 margins, supported orientation, crop marks, and card columns.
-The initial presets are Museum Archive, Vintage History, Minimal Modern, Dark
-Documentary, and Kids Educational. Controls are bounded to prevent invalid geometry.
+Historical presets remain supported. Design System 2.0 adds Museum Archive,
+Documentary, Vintage Editorial, Modern Reference, Academic Clean, and Illustrated
+Learning. Controls are bounded to prevent invalid geometry.
+
+Step 24 preview and final rendering consume the same immutable composition document.
+The document captures layout family, ordered source IDs, blocks, theme, density,
+audience, language, and page geometry. Its hash is recorded in both preview and final
+render evidence. Card variants support paired front/back sheets or individual 300-DPI
+cards; timeline variants support vertical, horizontal, and museum layouts.
 
 ## Safety and validation
 

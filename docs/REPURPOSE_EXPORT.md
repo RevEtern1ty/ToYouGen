@@ -21,6 +21,11 @@ Two downloads are published from that root:
 - the customer ZIP contains only `customer_files/`;
 - the marketplace package contains `listing/`, `previews/`, and the customer ZIP.
 
+Step 24 adds a Buyer Experience manifest and a listing mockup manifest. Both are derived
+from actual staged customer files and rendered pages rather than declared estimates.
+The marketplace adapter validates the final upload unit against its versioned local
+file-count and file-size limits. This is an offline packaging check, not live Etsy state.
+
 HTTP downloads use a recipe-based portable name such as
 `Quiz_and_Answer_Key_Customer_Files.zip`. The fixed internal archive names remain an
 implementation detail. Range requests are supported for resumable local downloads.
@@ -45,6 +50,10 @@ Bundles select exact approved product revisions, copy customer-facing files once
 include a clear contents manifest. Member directories use recipe names rather than
 user-entered titles, so non-Latin titles cannot collapse into ambiguous paths. A stale
 member blocks a new bundle export. Previously published bundles remain unchanged.
+
+Product variants include their immutable effective-design snapshot in `internal/`.
+Bundle mockups use actual member previews. Exact member revision and export IDs are
+recorded in the bundle manifest.
 
 ## Backup and cleanup
 

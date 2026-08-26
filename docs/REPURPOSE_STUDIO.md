@@ -49,7 +49,7 @@ there is no silent Repurpose autosave. Historical revisions are read-only.
 Support bundles include bounded Repurpose product, validation, render, export, and job
 metadata. Product copy, source text, secrets, and local paths are deliberately excluded.
 
-## Product families and initial recipes
+## Product families and current recipes
 
 Tier 1 recipes are Fact Card Set, Timeline Card Set, Timeline Poster, Illustrated Mini
 Guide, and Quiz with Answer Key. They reuse four builders: card, poster, document, and
@@ -58,6 +58,12 @@ fifth content generator.
 
 Recipes are versioned declarations. Adding a marketplace or recipe must not require a
 new editor architecture.
+
+Step 24 publishes version-2 flagship recipes, controlled product variants, product
+lines, explainable opportunity scoring, shared composition snapshots, nine-area Product
+Health, and listing mockups derived from real rendered pages. Version-1 recipes remain
+loadable for historical products. See [Digital Product Engine 2.0](REPURPOSE_ENGINE_2.md)
+for the current architecture and operational contract.
 
 ## No-provider operation
 
@@ -78,3 +84,5 @@ See also:
 - [Rendering](REPURPOSE_RENDERING.md)
 - [Export](REPURPOSE_EXPORT.md)
 - [User guide](REPURPOSE_USER_GUIDE.md)
+- [Digital Product Engine 2.0](REPURPOSE_ENGINE_2.md)
+- [Step 24 architecture decision](ADR-003-DIGITAL-PRODUCT-ENGINE-2.md)

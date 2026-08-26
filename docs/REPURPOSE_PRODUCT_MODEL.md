@@ -2,8 +2,10 @@
 
 ## Knowledge catalog
 
-A catalog revision contains stable knowledge items of type `fact`, `event`, `person`,
-`place`, `concept`, or `question`. Each item records:
+A catalog revision contains stable knowledge items. Step 24 supports `fact`, `event`,
+`person`, `place`, `concept`, `question`, `cause_effect`, `comparison`, `statistic`,
+`definition`, `relationship`, `period`, `claim`, `visual_candidate`, and
+`learning_objective`. Each item records:
 
 - stable ID and origin hash;
 - title, body, short body, and language;
@@ -70,3 +72,11 @@ A collection preset stores a default design, footer, output profiles, and listin
 A bundle revision stores exact member product revision IDs. If any member is stale,
 unapproved, or no longer current, a new bundle export is blocked. Existing bundle
 exports remain immutable.
+
+## Engine 2.0 sidecar
+
+`state.v2.json` adds typed node lifecycle, relations, dependency edges, master-bound
+variants, and immutable product-line design snapshots without rewriting v1 records.
+Variant overrides are keyed by knowledge ID and field, and cannot mutate catalog source
+text. Composition and Product Health records are derived, versioned evidence. See
+[ADR-003](ADR-003-DIGITAL-PRODUCT-ENGINE-2.md).
