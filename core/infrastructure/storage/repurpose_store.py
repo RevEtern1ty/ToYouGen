@@ -10,7 +10,10 @@ from core.application.topic.validation import resolve_topic_path, validate_topic
 from core.domain.artifacts.errors import ArtifactConflictError
 from core.domain.repurpose import (
     CollectionPreset,
+    CompositionDocument,
+    DigitalProductEngineState,
     KnowledgeCatalogRevision,
+    ProductHealth,
     ProductRecord,
     ProductRevision,
     RepurposeValidationReport,
@@ -267,6 +270,83 @@ class RepurposeStore:
             reverse=True,
         )
 
+    def save_engine_state(self, state: DigitalProductEngineState) -> Path:
+        """Atomically persist additive Step 24 state inside the existing project root."""
+        root = self.repurpose_root(state.topic_id) / "engine"
+        path = filesystem_path(ensure_within_root(root / "state.v2.json", root))
+        with self._lock:
+            return atomic_write_json(path, state.to_dict())
+
+    def load_engine_state(self, topic_id: str) -> DigitalProductEngineState | None:
+        root = self.repurpose_root(topic_id) / "engine"
+        path = filesystem_path(ensure_within_root(root / "state.v2.json", root))
+        if not path.is_file():
+            return None
+        state = DigitalProductEngineState.from_dict(
+            _read_object(path, "digital product engine state")
+        )
+        if state.topic_id != topic_id:
+            raise ValidationError("digital product engine identity mismatch")
+        return state
+
+    def save_product_composition(
+        self,
+        topic_id: str,
+        composition: CompositionDocument,
+    ) -> Path:
+        root = self.product_root(topic_id, composition.product_id) / "compositions"
+        path = filesystem_path(
+            ensure_within_root(root / f"{composition.composition_id}.json", root)
+        )
+        return atomic_write_json(path, composition.to_dict())
+
+    def load_product_composition(
+        self,
+        topic_id: str,
+        product_id: str,
+        composition_id: str,
+    ) -> CompositionDocument:
+        root = self.product_root(topic_id, product_id) / "compositions"
+        path = filesystem_path(
+            ensure_within_root(
+                root / f"{_safe_id(composition_id, 'composition_id')}.json",
+                root,
+            )
+        )
+        composition = CompositionDocument.from_dict(
+            _read_object(path, "product composition")
+        )
+        if composition.product_id != product_id:
+            raise ValidationError("product composition identity mismatch")
+        return composition
+
+    def save_product_health(self, topic_id: str, health: ProductHealth) -> Path:
+        root = self.product_root(topic_id, health.product_id) / "health"
+        path = filesystem_path(
+            ensure_within_root(root / f"{health.revision_id}.json", root)
+        )
+        return atomic_write_json(path, health.to_dict())
+
+    def load_product_health(
+        self,
+        topic_id: str,
+        product_id: str,
+        revision_id: str,
+    ) -> ProductHealth | None:
+        root = self.product_root(topic_id, product_id) / "health"
+        path = filesystem_path(
+            ensure_within_root(
+                root / f"{_safe_id(revision_id, 'revision_id')}.json",
+                root,
+            )
+        )
+        if not path.is_file():
+            return None
+        health = ProductHealth.from_dict(_read_object(path, "product health"))
+        if health.product_id != product_id or health.revision_id != revision_id:
+            raise ValidationError("product health identity mismatch")
+        return health
+
     def preview_path(
         self,
         topic_id: str,
@@ -274,6 +354,7 @@ class RepurposeStore:
         revision_id: str,
         profile: str,
         page: int = 1,
+        variant_id: str = "default",
     ) -> Path:
         if isinstance(page, bool) or not isinstance(page, int) or page < 1 or page > 999:
             raise ValidationError("preview page must be between 1 and 999")
@@ -282,6 +363,7 @@ class RepurposeStore:
             ensure_within_root(
                 root
                 / _safe_id(revision_id, "revision_id")
+                / _safe_id(variant_id, "variant_id")
                 / _safe_id(profile, "profile")
                 / f"page_{page:03d}.png",
                 root,

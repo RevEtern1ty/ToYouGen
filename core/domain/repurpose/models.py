@@ -23,6 +23,15 @@ class KnowledgeType(str, Enum):
     PLACE = "place"
     CONCEPT = "concept"
     QUESTION = "question"
+    CAUSE_EFFECT = "cause_effect"
+    COMPARISON = "comparison"
+    STATISTIC = "statistic"
+    DEFINITION = "definition"
+    RELATIONSHIP = "relationship"
+    PERIOD = "period"
+    CLAIM = "claim"
+    VISUAL_CANDIDATE = "visual_candidate"
+    LEARNING_OBJECTIVE = "learning_objective"
 
 
 class VerificationStatus(str, Enum):

@@ -5,6 +5,7 @@ from typing import Any, Iterable
 
 from core.domain.repurpose import (
     KnowledgeCatalogRevision,
+    KnowledgeType,
     ListingDraft,
     OriginType,
     ProductContentSlot,
@@ -52,18 +53,26 @@ class ProductBuilderService:
             candidates.sort(
                 key=lambda item: (item.date_label or "9999", item.knowledge_id)
             )
+        elif recipe.recipe_id == "illustrated_mini_guide":
+            candidates = _round_robin_types(candidates, recipe.knowledge_types)
+        elif recipe.recipe_id == "quiz_worksheet_pack":
+            priority = {
+                KnowledgeType.QUESTION: 0,
+                KnowledgeType.LEARNING_OBJECTIVE: 1,
+                KnowledgeType.FACT: 2,
+                KnowledgeType.PERSON: 3,
+                KnowledgeType.CONCEPT: 4,
+            }
+            candidates.sort(
+                key=lambda item: (priority.get(item.type, 99), item.knowledge_id)
+            )
         limit = len(selected_sequence) if selected_sequence else recipe.recommended_items
         candidates = candidates[:limit]
         return tuple(
             ProductContentSlot(
                 slot_id=f"slot_{index:03d}",
                 knowledge_id=item.knowledge_id,
-                title=(
-                    f"{item.date_label} - {item.title}"
-                    if item.date_label
-                    and recipe.recipe_id in {"timeline_card_set", "timeline_poster"}
-                    else item.title
-                ),
+                title=_product_title(item, recipe),
                 body=item.short_body,
                 original_body=item.body,
                 enabled=True,
@@ -86,9 +95,18 @@ class ProductBuilderService:
                     "scene_refs": list(item.scene_refs),
                     "script_revision": item.script_revision,
                     "verification_status": item.verification_status.value,
+                    "knowledge_type": item.type.value,
+                    "evidence_strength": item.evidence_strength,
                     "date_label": item.date_label,
                 },
-                answer=item.answer,
+                answer=(
+                    item.answer
+                    or (
+                        item.short_body
+                        if recipe.recipe_id == "quiz_worksheet_pack"
+                        else None
+                    )
+                ),
             )
             for index, item in enumerate(candidates, start=1)
         )
@@ -141,6 +159,31 @@ def _tags(title: str, recipe_name: str) -> tuple[str, ...]:
         if compact and compact not in values:
             values.append(compact)
     return tuple(values[:13])
+
+
+def _product_title(item: Any, recipe: ProductRecipe) -> str:
+    if item.date_label and recipe.recipe_id in {"timeline_card_set", "timeline_poster"}:
+        return f"{item.date_label} - {item.title}"
+    if recipe.recipe_id == "illustrated_mini_guide":
+        label = item.type.value.replace("_", " ").title()
+        return f"{label}: {item.title}"
+    return item.title
+
+
+def _round_robin_types(
+    candidates: list[Any],
+    knowledge_types: tuple[KnowledgeType, ...],
+) -> list[Any]:
+    groups = {
+        item_type: [item for item in candidates if item.type == item_type]
+        for item_type in knowledge_types
+    }
+    ordered: list[Any] = []
+    while any(groups.values()):
+        for item_type in knowledge_types:
+            if groups[item_type]:
+                ordered.append(groups[item_type].pop(0))
+    return ordered
 
 
 def _formats(profiles: tuple[str, ...]) -> tuple[str, ...]:
