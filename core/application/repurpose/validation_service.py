@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from core.application.repurpose.ids import new_repurpose_id
+from core.application.repurpose.marketplace import get_marketplace_adapter
 from core.application.repurpose.product_service import ProductService
 from core.application.repurpose.rendering_service import (
     CARD_PIXELS,
@@ -15,7 +16,6 @@ from core.application.repurpose.rendering_service import (
 )
 from core.application.visuals.visual_store import VisualStore
 from core.domain.repurpose import (
-    ETSY_MARKETPLACE_PROFILE,
     ProductFamily,
     ProductRevision,
     RepurposeValidationReport,
@@ -142,6 +142,115 @@ class RepurposeValidationService:
                     remediation="Enable or add reviewed knowledge items.",
                 )
             )
+        knowledge_ids = [slot.knowledge_id for slot in enabled]
+        duplicate_ids = sorted(
+            {item for item in knowledge_ids if knowledge_ids.count(item) > 1}
+        )
+        checks.append(
+            {
+                "id": "unique_content",
+                "passed": not duplicate_ids,
+                "targets": duplicate_ids,
+            }
+        )
+        for knowledge_id in duplicate_ids:
+            issues.append(
+                ValidationIssue(
+                    "duplicate_knowledge",
+                    "blocker",
+                    "A knowledge item is included more than once.",
+                    target=knowledge_id,
+                    remediation="Remove the duplicate product slot.",
+                )
+            )
+        if revision.recipe_id == "fact_card_set" and revision.recipe_version >= 2:
+            count_ok = len(enabled) in {12, 18, 24} or 4 <= len(enabled) <= 48
+            checks.append(
+                {
+                    "id": "safe_card_count",
+                    "passed": count_ok,
+                    "actual": len(enabled),
+                    "presets": [12, 18, 24],
+                    "custom_range": [4, 48],
+                }
+            )
+            if not count_ok:
+                issues.append(
+                    ValidationIssue(
+                        "card_count_unsafe",
+                        "blocker",
+                        "Card count is outside the supported preset or custom range.",
+                    )
+                )
+        if revision.recipe_id == "timeline_poster" and revision.recipe_version >= 2:
+            undated = [
+                slot.slot_id for slot in enabled if not slot.provenance.get("date_label")
+            ]
+            labels = [str(slot.provenance.get("date_label") or "") for slot in enabled]
+            chronological = labels == sorted(labels)
+            count_ok = 8 <= len(enabled) <= 20
+            checks.extend(
+                (
+                    {"id": "timeline_count", "passed": count_ok, "actual": len(enabled)},
+                    {"id": "timeline_dates", "passed": not undated, "targets": undated},
+                    {"id": "timeline_chronology", "passed": chronological},
+                    {"id": "timeline_no_silent_omission", "passed": True, "actual": len(enabled)},
+                )
+            )
+            if not count_ok:
+                issues.append(
+                    ValidationIssue(
+                        "timeline_count_invalid",
+                        "blocker",
+                        "Timeline must contain between 8 and 20 enabled entries.",
+                    )
+                )
+            for slot_id in undated:
+                issues.append(
+                    ValidationIssue(
+                        "timeline_date_missing",
+                        "blocker",
+                        "Timeline entry has no reviewed date label.",
+                        target=slot_id,
+                    )
+                )
+            if not chronological:
+                issues.append(
+                    ValidationIssue(
+                        "timeline_order_invalid",
+                        "blocker",
+                        "Timeline entries are not in chronological order.",
+                    )
+                )
+        if revision.recipe_id == "illustrated_mini_guide" and revision.recipe_version >= 2:
+            titles = [slot.title.casefold().strip() for slot in enabled]
+            duplicate_titles = sorted({item for item in titles if titles.count(item) > 1})
+            represented = sorted(
+                {str(slot.provenance.get("knowledge_type") or "fact") for slot in enabled}
+            )
+            checks.extend(
+                (
+                    {"id": "guide_duplicate_sections", "passed": not duplicate_titles},
+                    {"id": "guide_editorial_types", "passed": len(represented) >= 2, "types": represented},
+                    {"id": "guide_sources", "passed": all(slot.provenance.get("source_refs") for slot in enabled)},
+                )
+            )
+            if duplicate_titles:
+                issues.append(
+                    ValidationIssue(
+                        "guide_duplicate_section",
+                        "blocker",
+                        "Guide contains duplicate editorial section titles.",
+                    )
+                )
+            if len(represented) < 2:
+                issues.append(
+                    ValidationIssue(
+                        "guide_section_variety_low",
+                        "warning",
+                        "Guide would benefit from more than one knowledge type.",
+                    )
+                )
         unverified = [
             slot.slot_id
             for slot in enabled
@@ -197,6 +306,34 @@ class RepurposeValidationService:
                         target=slot_id,
                     )
                 )
+            if revision.recipe_id == "quiz_worksheet_pack":
+                missing_dependencies = [
+                    slot.slot_id
+                    for slot in enabled
+                    if not (
+                        slot.provenance.get("source_refs")
+                        or slot.provenance.get("claim_refs")
+                    )
+                ]
+                checks.extend(
+                    (
+                        {
+                            "id": "answer_dependencies",
+                            "passed": not missing_dependencies,
+                            "targets": missing_dependencies,
+                        },
+                        {"id": "worksheet_required", "passed": True, "worksheet": "matching"},
+                    )
+                )
+                for slot_id in missing_dependencies:
+                    issues.append(
+                        ValidationIssue(
+                            "answer_dependency_missing",
+                            "blocker",
+                            "Quiz answer is not bound to source evidence.",
+                            target=slot_id,
+                        )
+                    )
 
     def _check_listing(
         self,
@@ -205,18 +342,25 @@ class RepurposeValidationService:
         checks: list[dict[str, Any]],
     ) -> None:
         listing = revision.listing
-        profile = ETSY_MARKETPLACE_PROFILE
-        fields = listing.to_dict()
-        missing = [field for field in profile.required_listing_fields if not fields.get(field)]
+        adapter = get_marketplace_adapter(
+            listing.marketplace,
+            listing.profile_version,
+        )
+        profile = adapter.profile
         listing_issues: list[tuple[str, str]] = []
-        if len(listing.title) > profile.max_title_length:
-            listing_issues.append(("listing_title_length", "Listing title exceeds the local profile limit."))
-        if len(listing.tags) > profile.max_tags:
-            listing_issues.append(("listing_tag_count", "Listing has too many tags."))
-        if any(len(tag) > profile.max_tag_length for tag in listing.tags):
-            listing_issues.append(("listing_tag_length", "A listing tag exceeds the local profile limit."))
-        for field in missing:
-            listing_issues.append(("listing_missing_field", f"Listing field is missing: {field}."))
+        messages = {
+            "marketplace.listing.title_length": "Listing title exceeds the local profile limit.",
+            "marketplace.listing.tag_count": "Listing has too many tags.",
+            "marketplace.listing.tag_length": "A listing tag exceeds the local profile limit.",
+            "marketplace.listing.missing_field": "A required listing field is missing.",
+        }
+        for item in adapter.validate_listing(listing):
+            listing_issues.append(
+                (
+                    str(item["code"]).replace("marketplace.", "").replace(".", "_"),
+                    messages.get(str(item["code"]), "Listing does not match the marketplace profile."),
+                )
+            )
         checks.append(
             {
                 "id": "marketplace_profile",
@@ -239,7 +383,7 @@ class RepurposeValidationService:
             ValidationIssue(
                 "marketplace_profile_offline",
                 "warning",
-                "The Etsy profile is versioned local guidance, not verified live marketplace state.",
+                f"The {profile.label} is versioned local guidance, not verified live marketplace state.",
                 target="listing",
             )
         )

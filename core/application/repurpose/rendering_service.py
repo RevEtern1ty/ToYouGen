@@ -4,17 +4,20 @@ import hashlib
 import json
 import math
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from core.application.repurpose.product_service import ProductService
+from core.application.repurpose.composition_service import CompositionService
 from core.application.visuals.visual_store import VisualStore
 from core.domain.repurpose import (
     DESIGN_TEMPLATES,
+    CompositionDocument,
     ProductFamily,
     ProductRevision,
+    ProductVariant,
     get_design_template,
 )
 from core.infrastructure.logging.logger import log
@@ -61,6 +64,7 @@ class RepurposeRenderingService:
             output_dir=self.store.output_dir
         )
         self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self.compositions = CompositionService()
 
     def render_preview(
         self,
@@ -70,6 +74,7 @@ class RepurposeRenderingService:
         revision_id: str | None = None,
         profile: str = "A4_PDF",
         page: int = 1,
+        variant_id: str | None = None,
     ) -> dict[str, Any]:
         if profile not in PAGE_PIXELS:
             raise ValidationError("preview profile must be A4_PDF or US_LETTER_PDF")
@@ -77,16 +82,33 @@ class RepurposeRenderingService:
         revision = ProductRevision.from_dict(product["revision"])
         if revision.family == ProductFamily.BUNDLE:
             raise ValidationError("bundles do not have rendered page previews")
-        page_count = self._page_count(revision)
+        variant = self._load_variant(topic_id, product_id, revision, variant_id)
+        _validate_variant_profile(variant, profile)
+        width, height = _profile_pixels(profile, revision.design.orientation)
+        composition = self.compositions.compose(
+            revision,
+            width_px=width,
+            height_px=height,
+            profile=profile,
+            variant=variant,
+        )
+        self.store.save_product_composition(topic_id, composition)
+        page_count = len(composition.pages)
         if isinstance(page, bool) or not isinstance(page, int) or not 1 <= page <= page_count:
             raise ValidationError(f"preview page must be between 1 and {page_count}")
-        width, height = _profile_pixels(profile, revision.design.orientation)
-        image, overflow = self._render_page(revision, page - 1, width, height)
+        image, overflow = self._render_page(
+            revision, page - 1, width, height, composition=composition
+        )
         preview_width = 960
         preview_height = round(height * preview_width / width)
         preview = image.resize((preview_width, preview_height), _resampling())
         path = self.store.preview_path(
-            topic_id, product_id, revision.revision_id, profile, page
+            topic_id,
+            product_id,
+            revision.revision_id,
+            profile,
+            page,
+            variant_id=composition.variant_id,
         )
         atomic_write_bytes(path, _png_bytes(preview, dpi=144))
         log(
@@ -103,6 +125,9 @@ class RepurposeRenderingService:
             "width": preview_width,
             "height": preview_height,
             "overflow": overflow,
+            "variant_id": composition.variant_id,
+            "composition_id": composition.composition_id,
+            "composition_sha256": composition.composition_sha256,
             "cache_path": path,
         }
 
@@ -113,22 +138,60 @@ class RepurposeRenderingService:
         *,
         revision_id: str | None = None,
         profiles: Iterable[str] | None = None,
+        variant_id: str | None = None,
     ) -> dict[str, Any]:
         product = self.products.get_product(topic_id, product_id, revision_id)
         revision = ProductRevision.from_dict(product["revision"])
         if revision.family == ProductFamily.BUNDLE:
             raise ValidationError("bundle rendering is performed during export")
-        requested = tuple(dict.fromkeys(profiles or revision.output_profiles))
+        variant = self._load_variant(topic_id, product_id, revision, variant_id)
+        requested_values = tuple(profiles or revision.output_profiles)
+        if variant is not None and profiles is None:
+            page_profile = "A4_PDF" if variant.page_size == "A4" else "US_LETTER_PDF"
+            requested_values = tuple(
+                item
+                for item in requested_values
+                if item not in PAGE_PIXELS or item == page_profile
+            )
+        requested = tuple(dict.fromkeys(requested_values))
         supported = {"A4_PDF", "US_LETTER_PDF", "INDIVIDUAL_PNG", "PREVIEW_PNG"}
         unknown = sorted(set(requested) - supported)
         if unknown:
             raise ValidationError(f"unsupported render profiles: {', '.join(unknown)}")
+        if variant is not None:
+            page_profile = "A4_PDF" if variant.page_size == "A4" else "US_LETTER_PDF"
+            mismatched = [item for item in requested if item in PAGE_PIXELS and item != page_profile]
+            if mismatched:
+                raise ValidationError("render profile does not match the selected variant page size")
+        compositions: dict[str, CompositionDocument] = {}
+        for profile in requested:
+            source_profile = (
+                profile
+                if profile in PAGE_PIXELS
+                else (
+                    "A4_PDF"
+                    if variant is None or variant.page_size == "A4"
+                    else "US_LETTER_PDF"
+                )
+            )
+            width, height = _profile_pixels(source_profile, revision.design.orientation)
+            compositions[profile] = self.compositions.compose(
+                revision,
+                width_px=width,
+                height_px=height,
+                profile=source_profile,
+                variant=variant,
+            )
         render_key = hashlib.sha256(
             json.dumps(
                 {
                     "revision_sha256": revision.revision_sha256,
                     "profiles": requested,
                     "renderer": REPURPOSE_RENDERER_VERSION,
+                    "variant": variant.to_dict() if variant else None,
+                    "compositions": {
+                        key: value.composition_sha256 for key, value in compositions.items()
+                    },
                 },
                 sort_keys=True,
             ).encode("utf-8")
@@ -152,7 +215,15 @@ class RepurposeRenderingService:
                         profile, revision.design.orientation
                     )
                     page_dir = staging / "internal" / profile
-                    pages = self._write_pages(revision, page_dir, width, height)
+                    composition = compositions[profile]
+                    self.store.save_product_composition(topic_id, composition)
+                    pages = self._write_pages(
+                        revision,
+                        page_dir,
+                        width,
+                        height,
+                        composition=composition,
+                    )
                     filename = (
                         "printable-a4.pdf"
                         if profile == "A4_PDF"
@@ -165,6 +236,7 @@ class RepurposeRenderingService:
                         pages,
                         profile,
                         revision=revision,
+                        composition=composition,
                     )
                     files.append(_file_entry(output, staging, profile, PRINT_DPI))
                     overflow_pages.extend(
@@ -175,10 +247,15 @@ class RepurposeRenderingService:
                 elif profile == "INDIVIDUAL_PNG":
                     card_dir = staging / "customer_files" / "individual-cards"
                     card_dir.mkdir(parents=True, exist_ok=True)
-                    for index, slot in enumerate(
-                        (item for item in revision.content_slots if item.enabled), start=1
-                    ):
-                        image, overflow = self._render_card(revision, slot, *CARD_PIXELS)
+                    card_slots = _composition_slots(revision, compositions[profile])
+                    for index, slot in enumerate(card_slots, start=1):
+                        image, overflow = self._render_card(
+                            revision,
+                            slot,
+                            *CARD_PIXELS,
+                            template_id=composition.theme_id,
+                            card_number=index,
+                        )
                         output = card_dir / f"card-{index:03d}.png"
                         output.write_bytes(_png_bytes(image, dpi=PRINT_DPI))
                         files.append(
@@ -187,10 +264,13 @@ class RepurposeRenderingService:
                         if overflow:
                             overflow_pages.append(f"{profile}:{index}")
                 elif profile == "PREVIEW_PNG":
-                    width, height = _profile_pixels(
-                        "A4_PDF", revision.design.orientation
+                    composition = compositions[profile]
+                    width = composition.pages[0].width_px
+                    height = composition.pages[0].height_px
+                    self.store.save_product_composition(topic_id, composition)
+                    image, overflow = self._render_page(
+                        revision, 0, width, height, composition=composition
                     )
-                    image, overflow = self._render_page(revision, 0, width, height)
                     image.thumbnail((1200, 1600), _resampling())
                     output = staging / "previews" / "print-preview-page-001.png"
                     output.parent.mkdir(parents=True, exist_ok=True)
@@ -209,6 +289,17 @@ class RepurposeRenderingService:
                 "revision_sha256": revision.revision_sha256,
                 "created_at": created_at,
                 "profiles": list(requested),
+                "variant_id": variant.variant_id if variant else "default",
+                "composition_snapshots": {
+                    key: {
+                        "composition_id": value.composition_id,
+                        "composition_sha256": value.composition_sha256,
+                    }
+                    for key, value in compositions.items()
+                },
+                "page_counts": {
+                    key: len(value.pages) for key, value in compositions.items()
+                },
                 "color_space": "sRGB",
                 "print_dpi": PRINT_DPI,
                 "font": {
@@ -238,12 +329,16 @@ class RepurposeRenderingService:
         directory: Path,
         width: int,
         height: int,
+        *,
+        composition: CompositionDocument,
     ) -> list[RenderedPage]:
         directory.mkdir(parents=True, exist_ok=True)
-        count = self._page_count(revision)
+        count = len(composition.pages)
         pages: list[RenderedPage] = []
         for index in range(count):
-            image, overflow = self._render_page(revision, index, width, height)
+            image, overflow = self._render_page(
+                revision, index, width, height, composition=composition
+            )
             path = directory / f"page_{index + 1:03d}.png"
             path.write_bytes(_png_bytes(image, dpi=PRINT_DPI))
             pages.append(RenderedPage(path, width, height, overflow))
@@ -267,10 +362,15 @@ class RepurposeRenderingService:
         page_index: int,
         width: int,
         height: int,
+        *,
+        composition: CompositionDocument | None = None,
     ):
         from PIL import Image, ImageDraw
 
-        template = get_design_template(revision.design.template_id)
+        page_spec = composition.pages[page_index] if composition else None
+        template = get_design_template(
+            composition.theme_id if composition else revision.design.template_id
+        )
         colors = _colors(template.tokens)
         image = Image.new("RGB", (width, height), colors["background"])
         draw = ImageDraw.Draw(image)
@@ -282,14 +382,17 @@ class RepurposeRenderingService:
             outline=colors["border"],
             width=max(2, int(template.tokens.get("border_width", 2))),
         )
-        density_font = {"airy": 1.04, "comfortable": 1.0, "compact": 0.9}[
-            revision.design.text_density
-        ]
+        density = (
+            str(page_spec.options.get("density") or revision.design.text_density)
+            if page_spec and composition and composition.variant_id != "default"
+            else revision.design.text_density
+        )
+        density_font = {"airy": 1.04, "comfortable": 1.0, "compact": 0.9}[density]
         spacing_scale = float(template.tokens.get("spacing_scale", 1.0)) * {
             "airy": 1.16,
             "comfortable": 1.0,
             "compact": 0.84,
-        }[revision.design.text_density]
+        }[density]
         title_font = _font(
             max(
                 44,
@@ -331,10 +434,28 @@ class RepurposeRenderingService:
         content_top = title_bottom + round(45 * spacing_scale)
         footer_height = 100 if revision.design.footer else 35
         content_bottom = height - margin - footer_height
-        enabled = [slot for slot in revision.content_slots if slot.enabled]
+        enabled = (
+            _composition_slots(revision, composition, page_index=page_index)
+            if composition
+            else [slot for slot in revision.content_slots if slot.enabled]
+        )
+        mode = str(page_spec.options.get("mode") or "") if page_spec else ""
+        audience = str(page_spec.options.get("audience") or "general") if page_spec else "general"
+        language = (
+            str(page_spec.options.get("language") or revision.language)
+            if page_spec and composition and composition.variant_id != "default"
+            else revision.language
+        )
+        if audience != "general":
+            draw.text(
+                (margin + 80, margin + 28),
+                f"Audience: {audience.replace('_', ' ').title()}",
+                font=small_font,
+                fill=colors["muted_text"],
+            )
 
         if revision.family == ProductFamily.CARD:
-            page_slots = enabled[page_index * 4 : page_index * 4 + 4]
+            page_slots = enabled if composition else enabled[page_index * 4 : page_index * 4 + 4]
             gap = max(24, round(45 * spacing_scale))
             cell_width = (width - 2 * margin - 160 - gap) // 2
             cell_height = (content_bottom - content_top - gap) // 2
@@ -349,26 +470,34 @@ class RepurposeRenderingService:
                     colors,
                 )
                 overflow = overflow or did_overflow
+                draw.text(
+                    (x + cell_width - 70, y + 22),
+                    str(page_index * 4 + index + 1),
+                    font=small_font,
+                    fill=colors["muted_text"],
+                )
         elif revision.family == ProductFamily.POSTER:
             count = max(1, len(enabled))
-            row_height = (content_bottom - content_top) // count
-            for index, slot in enumerate(enabled):
-                y = content_top + index * row_height
-                draw.line(
-                    (margin + 125, y + 20, margin + 125, y + row_height),
-                    fill=colors["accent"],
-                    width=12,
-                )
-                label = slot.provenance.get("date_label") or str(index + 1)
-                draw.text((margin + 160, y + 20), str(label), font=small_font, fill=colors["accent"])
-                overflow = _draw_fitted_text(
-                    draw,
-                    slot.title,
-                    (margin + 480, y + 15, width - margin - 90, y + row_height - 5),
-                    title_font,
-                    colors["text"],
-                    min_size=22,
-                ) or overflow
+            if mode == "horizontal_timeline":
+                line_y = (content_top + content_bottom) // 2
+                draw.line((margin + 100, line_y, width - margin - 100, line_y), fill=colors["accent"], width=12)
+                step = (width - 2 * margin - 200) / max(1, count - 1)
+                for index, slot in enumerate(enabled):
+                    x = round(margin + 100 + index * step)
+                    draw.ellipse((x - 18, line_y - 18, x + 18, line_y + 18), fill=colors["accent"])
+                    y1, y2 = (content_top, line_y - 35) if index % 2 == 0 else (line_y + 35, content_bottom)
+                    overflow = _draw_fitted_text(draw, slot.title, (max(margin, x - 180), y1, min(width - margin, x + 180), y2), body_font, colors["text"], min_size=18) or overflow
+            else:
+                row_height = (content_bottom - content_top) // count
+                for index, slot in enumerate(enabled):
+                    y = content_top + index * row_height
+                    line_x = width // 2 if mode == "museum_timeline" else margin + 125
+                    draw.line((line_x, y + 20, line_x, y + row_height), fill=colors["accent"], width=12)
+                    label = slot.provenance.get("date_label") or str(index + 1)
+                    text_left = (margin + 100 if index % 2 == 0 else line_x + 60) if mode == "museum_timeline" else margin + 480
+                    text_right = (line_x - 60 if index % 2 == 0 else width - margin - 100) if mode == "museum_timeline" else width - margin - 90
+                    draw.text((line_x + 35, y + 20), str(label), font=small_font, fill=colors["accent"])
+                    overflow = _draw_fitted_text(draw, slot.title, (text_left, y + 15, text_right, y + row_height - 5), title_font, colors["text"], min_size=22) or overflow
         elif revision.family == ProductFamily.DOCUMENT:
             if page_index == 0:
                 subtitle = revision.listing.short_summary
@@ -381,7 +510,14 @@ class RepurposeRenderingService:
                     min_size=28,
                 )
             else:
-                slot = enabled[page_index - 1]
+                slot = enabled[0]
+                if mode:
+                    draw.text(
+                        (margin + 100, content_top - 34),
+                        mode.replace("_", " ").upper(),
+                        font=small_font,
+                        fill=colors["muted_text"],
+                    )
                 overflow = _draw_fitted_text(
                     draw,
                     slot.title,
@@ -399,10 +535,12 @@ class RepurposeRenderingService:
                     min_size=22,
                 ) or overflow
         elif revision.family == ProductFamily.ACTIVITY:
-            russian = revision.language.casefold().startswith("ru")
+            russian = language.casefold().startswith("ru")
             heading = (
-                ("\u041e\u0442\u0432\u0435\u0442\u044b" if russian else "Answer key")
-                if page_index
+                ("\u0417\u0430\u0434\u0430\u043d\u0438\u0435" if russian else "Matching worksheet")
+                if mode == "matching_worksheet"
+                else ("\u041e\u0442\u0432\u0435\u0442\u044b" if russian else "Answer key")
+                if mode == "answer_key" or (not composition and page_index)
                 else ("\u0412\u043e\u043f\u0440\u043e\u0441\u044b" if russian else "Questions")
             )
             overflow = _draw_fitted_text(
@@ -415,8 +553,10 @@ class RepurposeRenderingService:
             ) or overflow
             y = content_top + 150
             for index, slot in enumerate(enabled, start=1):
-                value = slot.answer if page_index else slot.title
-                if page_index and not value:
+                value = slot.answer if mode == "answer_key" or (not composition and page_index) else slot.title
+                if mode == "matching_worksheet":
+                    value = f"{slot.title}  ->  ______"
+                if (mode == "answer_key" or (not composition and page_index)) and not value:
                     value = (
                         "[\u041e\u0442\u0432\u0435\u0442 \u043d\u0435 \u0443\u043a\u0430\u0437\u0430\u043d]"
                         if russian
@@ -443,16 +583,51 @@ class RepurposeRenderingService:
             ) or overflow
         return image, overflow
 
-    def _render_card(self, revision: ProductRevision, slot, width: int, height: int):
+    def _load_variant(
+        self,
+        topic_id: str,
+        product_id: str,
+        revision: ProductRevision,
+        variant_id: str | None,
+    ) -> ProductVariant | None:
+        if not variant_id or variant_id == "default":
+            return None
+        state = self.store.load_engine_state(topic_id)
+        if state is None:
+            raise ValidationError("product variant not found")
+        variant = next((item for item in state.variants if item.variant_id == variant_id), None)
+        if variant is None or variant.product_id != product_id:
+            raise ValidationError("product variant not found")
+        if variant.base_revision_id != revision.revision_id:
+            raise ValidationError("product variant is stale for this revision")
+        return variant
+
+    def _render_card(
+        self,
+        revision: ProductRevision,
+        slot,
+        width: int,
+        height: int,
+        *,
+        template_id: str | None = None,
+        card_number: int | None = None,
+    ):
         from PIL import Image, ImageDraw
 
-        template = get_design_template(revision.design.template_id)
+        template = get_design_template(template_id or revision.design.template_id)
         colors = _colors(template.tokens)
         image = Image.new("RGB", (width, height), colors["background"])
         draw = ImageDraw.Draw(image)
         overflow = self._draw_slot(
             draw, revision, slot, (55, 55, width - 55, height - 55), colors
         )
+        if card_number is not None:
+            draw.text(
+                (width - 115, 75),
+                str(card_number),
+                font=_font(26),
+                fill=colors["muted_text"],
+            )
         return image, overflow
 
     def _draw_slot(self, draw, revision, slot, box, colors: dict[str, str]) -> bool:
@@ -547,6 +722,62 @@ def _colors(tokens: dict[str, Any]) -> dict[str, str]:
     }
 
 
+def _composition_slots(
+    revision: ProductRevision,
+    composition: CompositionDocument,
+    *,
+    page_index: int | None = None,
+) -> list[Any]:
+    slots = {item.slot_id: item for item in revision.content_slots if item.enabled}
+    pages = (
+        (composition.pages[page_index],)
+        if page_index is not None
+        else composition.pages
+    )
+    values: list[Any] = []
+    seen: set[str] = set()
+    for page in pages:
+        for block in page.blocks:
+            slot_id = block.source_ids[0] if block.source_ids else None
+            if not slot_id or slot_id in seen or slot_id not in slots:
+                continue
+            seen.add(slot_id)
+            source = slots[slot_id]
+            provenance = dict(source.provenance)
+            if block.options.get("date_label"):
+                provenance["date_label"] = block.options["date_label"]
+            body = block.text
+            caption = str(block.options.get("caption") or "").strip()
+            if caption:
+                body = f"{body}\n\n{caption}"
+            if revision.recipe_id == "fact_card_set":
+                source_count = len(block.options.get("source_refs") or [])
+                evidence = f"Evidence: {source_count} source{'s' if source_count != 1 else ''}"
+                body = f"{body}\n\n{evidence}"
+            values.append(
+                replace(
+                    source,
+                    title=str(block.options.get("title") or source.title),
+                    body=body,
+                    answer=(
+                        str(block.options["answer"])
+                        if block.options.get("answer") is not None
+                        else source.answer
+                    ),
+                    provenance=provenance,
+                )
+            )
+    return values
+
+
+def _validate_variant_profile(variant: ProductVariant | None, profile: str) -> None:
+    if variant is None:
+        return
+    expected = "A4_PDF" if variant.page_size == "A4" else "US_LETTER_PDF"
+    if profile != expected:
+        raise ValidationError("preview profile does not match the selected variant page size")
+
+
 def _draw_fitted_text(draw, text: str, box, font, fill: str, *, min_size: int) -> bool:
     x1, y1, x2, y2 = box
     max_width = max(1, x2 - x1)
@@ -637,6 +868,7 @@ def _write_pdf(
     profile: str,
     *,
     revision: ProductRevision,
+    composition: CompositionDocument,
 ) -> None:
     from fpdf import FPDF, TextMode
 
@@ -661,7 +893,7 @@ def _write_pdf(
         pdf.multi_cell(
             pdf.w - 8,
             3.2,
-            _page_accessibility_text(revision, page_index),
+            _page_accessibility_text(revision, page_index, composition),
         )
     pdf.output(str(path))
 
@@ -669,11 +901,16 @@ def _write_pdf(
 def _page_accessibility_text(
     revision: ProductRevision,
     page_index: int,
+    composition: CompositionDocument | None = None,
 ) -> str:
-    enabled = [slot for slot in revision.content_slots if slot.enabled]
+    enabled = (
+        _composition_slots(revision, composition, page_index=page_index)
+        if composition
+        else [slot for slot in revision.content_slots if slot.enabled]
+    )
     values = [revision.title]
     if revision.family == ProductFamily.CARD:
-        slots = enabled[page_index * 4 : page_index * 4 + 4]
+        slots = enabled if composition else enabled[page_index * 4 : page_index * 4 + 4]
         values.extend(
             f"{slot.title}\n{slot.body}"
             for slot in slots
@@ -687,17 +924,24 @@ def _page_accessibility_text(
         if page_index == 0:
             values.append(revision.listing.short_summary)
         else:
-            slot = enabled[page_index - 1]
+            slot = enabled[0]
             values.extend((slot.title, slot.body))
     elif revision.family == ProductFamily.ACTIVITY:
         russian = revision.language.casefold().startswith("ru")
+        mode = (
+            str(composition.pages[page_index].options.get("mode") or "")
+            if composition
+            else ("answer_key" if page_index else "quiz")
+        )
         values.append(
             ("\u041e\u0442\u0432\u0435\u0442\u044b" if russian else "Answer key")
-            if page_index
+            if mode == "answer_key"
+            else ("\u0417\u0430\u0434\u0430\u043d\u0438\u0435" if russian else "Matching worksheet")
+            if mode == "matching_worksheet"
             else ("\u0412\u043e\u043f\u0440\u043e\u0441\u044b" if russian else "Questions")
         )
         values.extend(
-            f"{index}. {slot.answer if page_index else slot.title}"
+            f"{index}. {slot.answer if mode == 'answer_key' else slot.title}"
             for index, slot in enumerate(enabled, start=1)
         )
     if revision.design.footer:

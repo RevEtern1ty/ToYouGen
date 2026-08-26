@@ -5,18 +5,24 @@ import json
 import re
 import shutil
 import zipfile
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
 from core.application.repurpose.ids import new_repurpose_id
+from core.application.repurpose.marketplace import (
+    get_marketplace_adapter,
+    get_marketplace_adapter_by_version,
+)
+from core.application.repurpose.listing_service import ListingStudioService
 from core.application.repurpose.product_service import ProductService
 from core.application.repurpose.rendering_service import RepurposeRenderingService
 from core.domain.artifacts.errors import ArtifactConflictError
 from core.domain.repurpose import (
     ProductFamily,
     ProductRevision,
-    get_marketplace_profile,
+    ProductVariant,
     get_recipe,
 )
 from core.infrastructure.logging.logger import log
@@ -48,6 +54,7 @@ class RepurposeExportService:
         )
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._id_factory = id_factory
+        self.listing_studio = ListingStudioService()
 
     def export(
         self,
@@ -55,6 +62,7 @@ class RepurposeExportService:
         product_id: str,
         *,
         expected_revision_id: str,
+        variant_id: str | None = None,
     ) -> dict[str, Any]:
         product = self.products.get_product(topic_id, product_id)
         record = product["record"]
@@ -68,6 +76,10 @@ class RepurposeExportService:
         if not validation or not validation.get("valid"):
             raise ValidationError("a passing current validation report is required")
         revision = ProductRevision.from_dict(product["revision"])
+        variant = self._variant(topic_id, product_id, revision, variant_id)
+        if variant is not None and revision.family == ProductFamily.BUNDLE:
+            raise ValidationError("bundle variants are not exported separately")
+        listing_revision = _listing_revision(revision, variant)
         export_id = self._new_id("export")
         created_at = _timestamp(self._clock())
         root = self.store.export_root(topic_id, product_id, export_id)
@@ -83,19 +95,43 @@ class RepurposeExportService:
                     topic_id,
                     product_id,
                     revision_id=revision.revision_id,
+                    variant_id=variant.variant_id if variant else None,
                 )
                 member_manifests = []
                 self._copy_render(topic_id, revision, render_manifest, staging)
-            self._write_listing(revision, staging)
-            self._write_readme(revision, staging)
-            self._write_internal(revision, validation, render_manifest, staging)
+            self._write_listing(listing_revision, staging)
+            self._write_readme(listing_revision, staging)
+            listing_artifacts = self.listing_studio.build(
+                listing_revision,
+                staging,
+                render_manifest=render_manifest,
+                member_manifests=member_manifests,
+            )
+            self._write_internal(
+                revision,
+                validation,
+                render_manifest,
+                staging,
+                variant=variant,
+            )
             _write_customer_zip(staging)
             _write_marketplace_zip(staging)
-            inventory = _inventory(staging)
-            profile = get_marketplace_profile(
-                revision.listing.marketplace,
-                revision.listing.profile_version,
+            adapter = (
+                get_marketplace_adapter_by_version(variant.marketplace_profile)
+                if variant
+                else get_marketplace_adapter(
+                    revision.listing.marketplace,
+                    revision.listing.profile_version,
+                )
             )
+            package_issues = adapter.validate_package(
+                (staging / "marketplace_package.zip",)
+            )
+            if any(item["severity"] == "blocker" for item in package_issues):
+                codes = ", ".join(str(item["code"]) for item in package_issues)
+                raise ValidationError(f"marketplace package is blocked: {codes}")
+            inventory = _inventory(staging)
+            profile = adapter.profile
             manifest = {
                 "schema_version": 1,
                 "exporter_version": REPURPOSE_EXPORTER_VERSION,
@@ -104,11 +140,26 @@ class RepurposeExportService:
                 "product_id": product_id,
                 "revision_id": revision.revision_id,
                 "revision_sha256": revision.revision_sha256,
+                "variant_id": variant.variant_id if variant else "default",
+                "variant_sha256": variant.effective_design_sha256 if variant else None,
                 "created_at": created_at,
                 "marketplace_profile": profile.to_dict(),
+                "marketplace_package_check": {
+                    "passed": not package_issues,
+                    "reason_codes": [item["code"] for item in package_issues],
+                    "uploaded_files": 1,
+                    "maximum_files": profile.max_files,
+                    "maximum_file_size_bytes": profile.max_file_size_bytes,
+                },
                 "product_family": revision.family.value,
                 "recipe": f"{revision.recipe_id}.v{revision.recipe_version}",
                 "member_exports": member_manifests,
+                "buyer_experience": {
+                    "path": "listing/buyer_experience.json",
+                    "customer_file_count": listing_artifacts["buyer_experience"]["customer_file_count"],
+                    "derived_from_actual_artifacts": True,
+                },
+                "listing_mockups": listing_artifacts["mockups"],
                 "files": inventory,
                 "customer_archive": "customer_download.zip",
                 "marketplace_archive": "marketplace_package.zip",
@@ -252,6 +303,8 @@ class RepurposeExportService:
         validation: dict[str, Any],
         render_manifest: dict[str, Any] | None,
         staging: Path,
+        *,
+        variant: ProductVariant | None = None,
     ) -> None:
         (staging / "internal" / "product_revision.json").write_text(
             json.dumps(revision.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8"
@@ -263,6 +316,30 @@ class RepurposeExportService:
             (staging / "internal" / "render_manifest.json").write_text(
                 json.dumps(render_manifest, indent=2, ensure_ascii=False), encoding="utf-8"
             )
+        if variant is not None:
+            (staging / "internal" / "product_variant.json").write_text(
+                json.dumps(variant.to_dict(), indent=2, ensure_ascii=False),
+                encoding="utf-8",
+            )
+
+    def _variant(
+        self,
+        topic_id: str,
+        product_id: str,
+        revision: ProductRevision,
+        variant_id: str | None,
+    ) -> ProductVariant | None:
+        if not variant_id or variant_id == "default":
+            return None
+        state = self.store.load_engine_state(topic_id)
+        if state is None:
+            raise ValidationError("product variant not found")
+        variant = next((item for item in state.variants if item.variant_id == variant_id), None)
+        if variant is None or variant.product_id != product_id:
+            raise ValidationError("product variant not found")
+        if variant.base_revision_id != revision.revision_id:
+            raise ValidationError("product variant is stale for this revision")
+        return variant
 
     def _new_id(self, prefix: str) -> str:
         if self._id_factory:
@@ -279,7 +356,15 @@ class RepurposeExportService:
             label = get_recipe(recipe_value).display_name
         except ValidationError:
             label = "Repurpose Product"
-        suffix = "Customer_Files" if package == "customer" else "Etsy_Package"
+        suffix = "Customer_Files" if package == "customer" else "Marketplace_Package"
+        profile = manifest.get("marketplace_profile")
+        if package == "marketplace" and isinstance(profile, dict):
+            try:
+                suffix = get_marketplace_adapter(
+                    str(profile["marketplace"]), str(profile["profile_version"])
+                ).package_label()
+            except (KeyError, ValidationError):
+                pass
         return f"{_safe_name(label)}_{suffix}.zip"
 
 
@@ -287,6 +372,40 @@ def _write_customer_zip(staging: Path) -> None:
     archive = staging / "customer_download.zip"
     roots = [staging / "customer_files"]
     _write_archive(staging, archive, roots=roots)
+
+
+def _listing_revision(
+    revision: ProductRevision,
+    variant: ProductVariant | None,
+) -> ProductRevision:
+    if variant is None:
+        return revision
+    adapter = get_marketplace_adapter_by_version(variant.marketplace_profile)
+    audience = variant.audience.value.replace("_", " ")
+    listing = replace(
+        revision.listing,
+        marketplace=adapter.profile.marketplace,
+        profile_version=adapter.profile.profile_version,
+        description=(
+            f"{revision.listing.description}\n\n"
+            f"Variant: {variant.language.upper()}, {variant.page_size}, "
+            f"{variant.content_count} content items, {audience} audience, "
+            f"{variant.theme_id} theme, {variant.density} density."
+        ),
+        contents=(
+            *revision.listing.contents,
+            f"Language: {variant.language.upper()}",
+            f"Page size: {variant.page_size}",
+            f"Audience: {audience.title()}",
+            f"Theme: {variant.theme_id.replace('_', ' ').title()}",
+        ),
+    )
+    return replace(
+        revision,
+        language=variant.language,
+        listing=listing,
+        revision_sha256="",
+    )
 
 
 def _write_marketplace_zip(staging: Path) -> None:
