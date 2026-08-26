@@ -153,6 +153,10 @@ class RepurposeRenderingService:
                 for item in requested_values
                 if item not in PAGE_PIXELS or item == page_profile
             )
+            if variant.options.get("card_mode") in {"front_only", "front_back"}:
+                requested_values = tuple(
+                    item for item in requested_values if item != "INDIVIDUAL_PNG"
+                )
         requested = tuple(dict.fromkeys(requested_values))
         supported = {"A4_PDF", "US_LETTER_PDF", "INDIVIDUAL_PNG", "PREVIEW_PNG"}
         unknown = sorted(set(requested) - supported)
@@ -247,7 +251,8 @@ class RepurposeRenderingService:
                 elif profile == "INDIVIDUAL_PNG":
                     card_dir = staging / "customer_files" / "individual-cards"
                     card_dir.mkdir(parents=True, exist_ok=True)
-                    card_slots = _composition_slots(revision, compositions[profile])
+                    composition = compositions[profile]
+                    card_slots = _composition_slots(revision, composition)
                     for index, slot in enumerate(card_slots, start=1):
                         image, overflow = self._render_card(
                             revision,
@@ -472,7 +477,7 @@ class RepurposeRenderingService:
                 overflow = overflow or did_overflow
                 draw.text(
                     (x + cell_width - 70, y + 22),
-                    str(page_index * 4 + index + 1),
+                    str(slot.order),
                     font=small_font,
                     fill=colors["muted_text"],
                 )
@@ -757,6 +762,12 @@ def _composition_slots(
             values.append(
                 replace(
                     source,
+                    order=(
+                        int(block.options["number"])
+                        if revision.family == ProductFamily.CARD
+                        and block.options.get("number") is not None
+                        else source.order
+                    ),
                     title=str(block.options.get("title") or source.title),
                     body=body,
                     answer=(

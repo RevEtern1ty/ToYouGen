@@ -90,6 +90,10 @@ class DigitalProductEngineService:
         revision = self.store.load_product_revision(topic_id, product_id, revision_id)
         enabled_count = sum(slot.enabled for slot in revision.content_slots)
         resolved_count = content_count if content_count is not None else enabled_count
+        if resolved_count > enabled_count:
+            raise ValidationError(
+                "variant content_count cannot exceed enabled master content"
+            )
         resolved_theme = theme_id or revision.design.template_id
         get_design_template(resolved_theme)
         get_marketplace_profile_by_version(marketplace_profile)
@@ -352,6 +356,9 @@ class DigitalProductEngineService:
             mode = str(options.get("card_mode") or "front_only")
             if mode not in {"front_only", "front_back", "individual_cards"}:
                 raise ValidationError("card mode is invalid")
+            ordering = str(options.get("ordering") or "master")
+            if ordering not in {"master", "title", "chronological"}:
+                raise ValidationError("card ordering is invalid")
         if recipe_id == "timeline_poster":
             if not 8 <= content_count <= 20:
                 raise ValidationError("timeline count must be between 8 and 20")

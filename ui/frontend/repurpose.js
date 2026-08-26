@@ -433,7 +433,7 @@ function variantStudio(revision, editable = true) {
   const marketplaceOptions = model.recipes.marketplace_profiles || [];
   const disabled = editable ? "" : "disabled";
   const recipeControl = revision.recipe_id === "fact_card_set"
-    ? `<label>${h(t("repurpose.variant.card_mode"))}<select id="repurpose-variant-mode" data-dirty="true" ${disabled}>${["front_only", "front_back", "individual_cards"].map((item) => `<option value="${item}" ${active?.options?.card_mode === item ? "selected" : ""}>${h(t(`repurpose.variant.card_mode.${item}`))}</option>`).join("")}</select></label>`
+    ? `<label>${h(t("repurpose.variant.card_mode"))}<select id="repurpose-variant-mode" data-dirty="true" ${disabled}>${["front_only", "front_back", "individual_cards"].map((item) => `<option value="${item}" ${active?.options?.card_mode === item ? "selected" : ""}>${h(t(`repurpose.variant.card_mode.${item}`))}</option>`).join("")}</select></label><label>${h(t("repurpose.variant.ordering"))}<select id="repurpose-variant-ordering" data-dirty="true" ${disabled}>${["master", "title", "chronological"].map((item) => `<option value="${item}" ${active?.options?.ordering === item ? "selected" : ""}>${h(t(`repurpose.variant.ordering.${item}`))}</option>`).join("")}</select></label>`
     : revision.recipe_id === "timeline_poster"
     ? `<label>${h(t("repurpose.variant.timeline_layout"))}<select id="repurpose-variant-mode" data-dirty="true" ${disabled}>${["vertical_timeline", "horizontal_timeline", "museum_timeline"].map((item) => `<option value="${item}" ${active?.options?.timeline_layout === item ? "selected" : ""}>${h(t(`repurpose.variant.timeline_layout.${item}`))}</option>`).join("")}</select></label>`
     : "";
@@ -615,6 +615,7 @@ function variantFormPayload() {
   const mode = document.querySelector("#repurpose-variant-mode")?.value;
   const options = {};
   if (revision.recipe_id === "fact_card_set" && mode) options.card_mode = mode;
+  if (revision.recipe_id === "fact_card_set") options.ordering = document.querySelector("#repurpose-variant-ordering")?.value || "master";
   if (revision.recipe_id === "timeline_poster" && mode) options.timeline_layout = mode;
   return {
     base_revision_id: revision.revision_id,

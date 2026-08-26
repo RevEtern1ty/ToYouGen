@@ -4,6 +4,11 @@ from core.application.repurpose.command_service import (
     RepurposeCommandService,
 )
 from core.application.repurpose.export_service import RepurposeExportService
+from core.application.repurpose.composition_service import CompositionService
+from core.application.repurpose.engine_service import DigitalProductEngineService
+from core.application.repurpose.health_service import ProductHealthService
+from core.application.repurpose.listing_service import ListingStudioService
+from core.application.repurpose.marketplace import get_marketplace_adapter
 from core.application.repurpose.knowledge_extractor import KnowledgeExtractor
 from core.application.repurpose.knowledge_service import KnowledgeService
 from core.application.repurpose.product_service import ProductService
@@ -15,6 +20,10 @@ __all__ = [
     "KnowledgeExtractor",
     "KnowledgeService",
     "ProductBuilderService",
+    "CompositionService",
+    "DigitalProductEngineService",
+    "ProductHealthService",
+    "ListingStudioService",
     "ProductService",
     "RecommendationService",
     "RepurposeRenderingService",
@@ -22,4 +31,5 @@ __all__ = [
     "RepurposeExportService",
     "RepurposeCommand",
     "RepurposeCommandService",
+    "get_marketplace_adapter",
 ]

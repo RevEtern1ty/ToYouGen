@@ -249,6 +249,12 @@ class RepurposeExportService:
                     listing_source,
                     staging / "listing" / "members" / folder,
                 )
+            preview_source = source_root / "previews"
+            if preview_source.is_dir():
+                shutil.copytree(
+                    preview_source,
+                    staging / "previews" / "members" / folder,
+                )
             bindings.append(
                 {
                     "product_id": product_id,

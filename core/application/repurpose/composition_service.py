@@ -36,6 +36,16 @@ class CompositionService:
         )
         if variant is not None:
             enabled = enabled[: variant.content_count]
+            ordering = str(variant.options.get("ordering") or "master")
+            if ordering == "title":
+                enabled.sort(key=lambda item: (item.title.casefold(), item.slot_id))
+            elif ordering == "chronological":
+                enabled.sort(
+                    key=lambda item: (
+                        str(item.provenance.get("date_label") or "9999"),
+                        item.slot_id,
+                    )
+                )
         pages: list[CompositionPage] = []
         decisions: list[dict[str, Any]] = [
             {
@@ -218,18 +228,38 @@ class CompositionService:
         variant: ProductVariant | None,
     ) -> list[CompositionPage]:
         pages: list[CompositionPage] = []
-        for index in range(max(1, math.ceil(len(slots) / 4))):
+        card_mode = str(variant.options.get("card_mode") or "front_only") if variant else "front_only"
+        sheet_count = max(1, math.ceil(len(slots) / 4))
+        page_number = 1
+        for index in range(sheet_count):
+            group = slots[index * 4 : index * 4 + 4]
             pages.append(
                 self._page(
-                    index + 1,
+                    page_number,
                     LayoutFamily.CARD_GRID,
-                    slots[index * 4 : index * 4 + 4],
+                    group,
                     width_px,
                     height_px,
-                    mode="card_grid",
+                    mode="card_front",
                     variant=variant,
+                    number_offset=index * 4,
                 )
             )
+            page_number += 1
+            if card_mode == "front_back":
+                pages.append(
+                    self._page(
+                        page_number,
+                        LayoutFamily.CARD_GRID,
+                        group,
+                        width_px,
+                        height_px,
+                        mode="card_back",
+                        variant=variant,
+                        number_offset=index * 4,
+                    )
+                )
+                page_number += 1
         return pages
 
     def _page(
@@ -242,6 +272,7 @@ class CompositionService:
         *,
         mode: str,
         variant: ProductVariant | None,
+        number_offset: int = 0,
     ) -> CompositionPage:
         overrides = {
             (item.knowledge_id, item.field): item.value
@@ -255,13 +286,17 @@ class CompositionService:
                     block_id=f"block_{number:03d}_{index:03d}",
                     kind=mode,
                     source_ids=(slot.slot_id, slot.knowledge_id),
-                    text=overrides.get((slot.knowledge_id, "body"), slot.body),
+                    text=_block_text(slot, mode, overrides),
                     visual_revision_id=slot.visual_revision_id,
                     options={
-                        "title": overrides.get((slot.knowledge_id, "title"), slot.title),
+                        "title": (
+                            "Evidence & notes"
+                            if mode == "card_back"
+                            else overrides.get((slot.knowledge_id, "title"), slot.title)
+                        ),
                         "answer": overrides.get((slot.knowledge_id, "answer"), slot.answer),
                         "caption": overrides.get((slot.knowledge_id, "caption"), ""),
-                        "number": index,
+                        "number": number_offset + index,
                         "date_label": overrides.get(
                             (slot.knowledge_id, "date_label"),
                             slot.provenance.get("date_label"),
@@ -293,3 +328,22 @@ def _guide_section(slot: Any) -> str:
         "definition": "glossary",
         "visual_candidate": "visuals",
     }.get(item_type, "context")
+
+
+def _block_text(
+    slot: Any,
+    mode: str,
+    overrides: dict[tuple[str, str], str],
+) -> str:
+    if mode == "card_back":
+        sources = list(slot.provenance.get("source_refs") or [])
+        claims = list(slot.provenance.get("claim_refs") or [])
+        answer = slot.answer or ""
+        values = [
+            f"Sources: {', '.join(sources) if sources else 'Review required'}",
+            f"Claims: {', '.join(claims) if claims else 'None'}",
+        ]
+        if answer:
+            values.append(f"Answer: {answer}")
+        return "\n".join(values)
+    return overrides.get((slot.knowledge_id, "body"), slot.body)

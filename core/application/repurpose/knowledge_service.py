@@ -171,10 +171,10 @@ class KnowledgeService:
             isinstance(answer, str) and answer.strip()
         ):
             raise ValidationError("manual question requires an explicit answer")
-        if expected_type == KnowledgeType.EVENT and not (
+        if expected_type in {KnowledgeType.EVENT, KnowledgeType.PERIOD} and not (
             isinstance(date_label, str) and date_label.strip()
         ):
-            raise ValidationError("manual event requires a date label")
+            raise ValidationError("manual event or period requires a date label")
         catalog = self.store.load_current_catalog(topic_id)
         if catalog.revision_id != expected_catalog_revision_id:
             from core.domain.artifacts.errors import ArtifactConflictError
