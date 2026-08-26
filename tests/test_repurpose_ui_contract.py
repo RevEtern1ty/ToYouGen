@@ -131,3 +131,45 @@ def test_workspace_api_streams_only_the_selected_immutable_export() -> None:
     assert "root / archive_name" in source
     assert "download_name=service.exporter.download_filename" in source
     assert 'package not in {"customer", "marketplace"}' in source
+
+
+def test_product_workspace_v2_exposes_tiered_variants_health_and_publish_flow() -> None:
+    source = _read("ui/frontend/repurpose.js")
+    for contract in (
+        'const tabs = ["content", "design", "preview", "listing", "publish", "export"]',
+        'data-action="repurpose-auto-compose"',
+        'data-action="repurpose-select-variant"',
+        'data-action="repurpose-product-health"',
+        'data-action="repurpose-create-product-line"',
+        'repurpose.variant.quick',
+        'repurpose.variant.customize',
+        'repurpose.variant.advanced',
+        'model.preview?.variant_id',
+        'latest?.listing_mockups?.mockups',
+    ):
+        assert contract in source
+    assert 'const KNOWLEDGE_TYPES = ["fact", "event", "person", "place", "concept", "question", "cause_effect", "comparison", "statistic", "definition", "relationship", "period", "claim", "visual_candidate", "learning_objective"]' in source
+
+    styles = _read("ui/frontend/styles.css")
+    for selector in (
+        ".variant-studio",
+        ".variant-picker",
+        ".health-area-grid",
+        ".mockup-grid",
+    ):
+        assert selector in styles
+
+
+def test_step24_http_routes_remain_thin_and_variant_preview_is_isolated() -> None:
+    routes = _read("ui/backend/workspace_api.py")
+    handler = _read("ui/backend/repurpose_handler.py")
+    for contract in (
+        '"repurpose_engine"',
+        '"repurpose_relation_upsert"',
+        '"repurpose_variant_create"',
+        '"repurpose_product_line_create"',
+        '"repurpose_product_health"',
+    ):
+        assert contract in handler
+    assert 'r"(?P<product_id>[^/]+)/variants/(?P<variant_id>[^/]+)/"' in routes
+    assert 'variant_id=params.get("variant_id", "default")' in routes
