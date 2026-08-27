@@ -29,6 +29,8 @@ def test_quality_workflow_defines_the_required_ten_jobs() -> None:
 
 def test_quality_workflow_covers_release_qualification_contracts() -> None:
     source = WORKFLOW.read_text(encoding="utf-8")
+    document = yaml.safe_load(source)
+    assert "Development-step-*" in document[True]["push"]["branches"]
     for length in (240, 260, 280, 320):
         assert str(length) in source
     assert "test_real_ffmpeg_rendering.py" in source
@@ -39,3 +41,5 @@ def test_quality_workflow_covers_release_qualification_contracts() -> None:
     assert "Release builds are not reproducible" in source
     assert "test_phase6_scale_contracts.py" in source
     assert "github.event_name == 'schedule'" in source
+    assert "Get-ChildItem ui/frontend -Filter *.js" in source
+    assert "node --check $_.FullName" in source

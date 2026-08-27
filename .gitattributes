@@ -1,3 +1,5 @@
 audit_reports/**/*.pdf binary
 audit_reports/**/*.docx binary
 audit_input/**/*.pdf binary
+requirements-lock.txt text eol=lf
+requirements-lock.sha256 text eol=lf

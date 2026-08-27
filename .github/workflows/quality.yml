@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches:
-      - Development-step-20-production-quality
+      - "Development-step-*"
       - main
   workflow_dispatch:
   schedule:
@@ -44,10 +44,10 @@ jobs:
       - name: Compile and check syntax
         run: |
           python -m compileall -q core cli ui scripts tests
-          node --check ui/frontend/app.js
-          node --check ui/frontend/api.js
-          node --check ui/frontend/state.js
-          node --check ui/frontend/views.js
+          Get-ChildItem ui/frontend -Filter *.js | ForEach-Object {
+            node --check $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Run fast policy and unit tests
         run: |
           python scripts/check_repository_language.py

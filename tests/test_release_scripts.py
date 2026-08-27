@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import shutil
 import subprocess
 from pathlib import Path
@@ -19,6 +20,14 @@ REQUIRED_SCRIPTS = (
     "uninstall.ps1",
     "scripts/qualify_windows_source_bootstrap.ps1",
 )
+
+
+def test_dependency_lock_matches_recorded_checksum_in_worktree() -> None:
+    lock_path = ROOT / "requirements-lock.txt"
+    checksum_path = ROOT / "requirements-lock.sha256"
+    expected = checksum_path.read_text(encoding="ascii").split()[0]
+
+    assert hashlib.sha256(lock_path.read_bytes()).hexdigest() == expected
 
 
 def test_release_scripts_are_present_and_avoid_global_environment_changes() -> None:
