@@ -24,7 +24,8 @@ from core.infrastructure.storage.topic_registry import (
     remove_topic,
     save_registry,
 )
-from core.infrastructure.storage.paths import is_link_like
+from core.infrastructure.storage.path_policy import make_parents
+from core.infrastructure.storage.paths import filesystem_path, is_link_like
 from exceptions.validation import ValidationError
 
 
@@ -254,6 +255,42 @@ def test_backup_restore_checksums_conflicts_and_path_traversal(
     with pytest.raises(ValidationError, match="unsafe backup member"):
         backups.inspect_backup(traversal.name)
     assert not (tmp_path / "escape.txt").exists()
+
+
+def test_backup_rehearsal_supports_deep_product_paths(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    topics_file = tmp_path / "topics.yaml"
+    topic_id = "deep_backup"
+    init_topic(
+        topic_id,
+        title="Deep Backup",
+        data_dir=tmp_path / "data",
+        topics_file=topics_file,
+    )
+    artifact = (
+        tmp_path
+        / "output"
+        / topic_id
+        / "repurpose"
+        / "v1"
+        / "products"
+        / "product_revision_with_a_deliberately_deep_identifier"
+        / "renders"
+        / "render_revision_with_a_deliberately_deep_identifier"
+        / "customer_files"
+        / "individual-cards"
+        / "fact-card-01.png"
+    )
+    make_parents(artifact.parent)
+    filesystem_path(artifact).write_bytes(b"deep product artifact")
+
+    backups = BackupService(settings, topics_file=topics_file)
+    created = backups.create_project_backup(topic_id)
+    rehearsal = backups.rehearse_restore(created["backup_id"])
+
+    assert rehearsal["status"] == "PASSED"
+    assert rehearsal["checksum_verified"] is True
+    assert rehearsal["runtime_modified"] is False
 
 
 def test_backup_streams_media_and_rejects_unsafe_archive_limits(

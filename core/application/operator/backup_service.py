@@ -6,16 +6,17 @@ import shutil
 import tempfile
 import uuid
 import zipfile
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Any, Iterable
+from typing import Any, Iterable, Iterator
 
 import yaml
 
 from core.application.operator.settings_service import OperatorSettingsService
 from core.application.topic.validation import validate_topic_id, validate_topic_input
 from core.infrastructure.storage.atomic import atomic_write_text
-from core.infrastructure.storage.paths import is_link_like
+from core.infrastructure.storage.paths import filesystem_path, is_link_like
 from core.infrastructure.storage.path_policy import make_parents, replace_path
 from core.infrastructure.storage.topic_registry import (
     load_registry,
@@ -32,6 +33,26 @@ MAX_BACKUP_MANIFEST_BYTES = 16 * 1024 * 1024
 MAX_BACKUP_MEMBER_BYTES = 16 * 1024 * 1024 * 1024
 MAX_BACKUP_UNCOMPRESSED_BYTES = 32 * 1024 * 1024 * 1024
 MAX_BACKUP_COMPRESSION_RATIO = 10_000
+
+
+@contextmanager
+def _temporary_extraction_root(
+    backup_root: Path,
+    *,
+    prefix: str,
+) -> Iterator[Path]:
+    """Create a staging tree whose descendants retain Win32 long-path support."""
+
+    make_parents(backup_root)
+    temporary = Path(
+        tempfile.mkdtemp(prefix=prefix, dir=filesystem_path(backup_root))
+    )
+    staging = filesystem_path(temporary)
+    try:
+        yield staging
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging)
 
 
 class BackupService:
@@ -214,11 +235,9 @@ class BackupService:
 
         backup_path = self._backup_path(backup_id)
         created: list[Path] = []
-        with tempfile.TemporaryDirectory(
-            prefix="restore-",
-            dir=self._backup_root(),
-        ) as temporary:
-            staging = Path(temporary)
+        with _temporary_extraction_root(
+            self._backup_root(), prefix="restore-"
+        ) as staging:
             with zipfile.ZipFile(backup_path, "r") as archive:
                 prefix = f"projects/{source_topic_id}/"
                 for member in archive.infolist():
@@ -228,10 +247,10 @@ class BackupService:
                         PurePosixPath(prefix)
                     )
                     destination = staging.joinpath(*relative.parts)
-                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    make_parents(destination.parent)
                     with (
                         archive.open(member, "r") as source,
-                        destination.open("xb") as target,
+                        filesystem_path(destination).open("xb") as target,
                     ):
                         shutil.copyfileobj(
                             source,
@@ -247,7 +266,10 @@ class BackupService:
                     if not source_root.is_dir():
                         continue
                     target_root = root / target_topic_id
-                    shutil.copytree(source_root, target_root)
+                    shutil.copytree(
+                        filesystem_path(source_root),
+                        filesystem_path(target_root),
+                    )
                     created.append(target_root)
                 data_root = roots["data"] / target_topic_id
                 if not data_root.is_dir():
@@ -273,7 +295,7 @@ class BackupService:
             except Exception:
                 for path in reversed(created):
                     if path.is_dir():
-                        shutil.rmtree(path)
+                        shutil.rmtree(filesystem_path(path))
                 raise
         return {
             "backup_id": backup_id,
@@ -289,11 +311,9 @@ class BackupService:
         inspection = self.inspect_backup(backup_id)
         backup_path = self._backup_path(backup_id)
         checked_projects: list[str] = []
-        with tempfile.TemporaryDirectory(
-            prefix="rehearse-",
-            dir=self._backup_root(),
-        ) as temporary:
-            staging = Path(temporary)
+        with _temporary_extraction_root(
+            self._backup_root(), prefix="rehearse-"
+        ) as staging:
             with zipfile.ZipFile(backup_path, "r") as archive:
                 for member in archive.infolist():
                     if member.filename == "manifest.json":
@@ -302,10 +322,10 @@ class BackupService:
                     destination = staging.joinpath(
                         *PurePosixPath(member.filename).parts
                     )
-                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    make_parents(destination.parent)
                     with (
                         archive.open(member, "r") as source,
-                        destination.open("xb") as target,
+                        filesystem_path(destination).open("xb") as target,
                     ):
                         shutil.copyfileobj(
                             source,
