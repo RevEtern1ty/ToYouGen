@@ -164,10 +164,15 @@ def _product_title(item: Any, recipe: ProductRecipe) -> str:
     if item.date_label and recipe.recipe_id in {"timeline_card_set", "timeline_poster"}:
         title = str(item.title).strip()
         date_label = str(item.date_label).strip()
-        search_prefix = title.casefold()[: max(32, len(date_label) + 16)]
-        if date_label.casefold() in search_prefix:
+        prefix = re.compile(
+            rf"^(?:(?:in|v|u|\u0432|\u0443)\s+)?{re.escape(date_label)}"
+            rf"(?:\s+(?:year|\u0433\u043e\u0434\u0443|\u0440\u043e\u0446\u0456))?\s*[,;:\-\u2013\u2014]?\s*",
+            re.IGNORECASE,
+        )
+        normalized = prefix.sub("", title, count=1).strip()
+        if not normalized:
             return title
-        return f"{date_label} - {title}"
+        return normalized[:1].upper() + normalized[1:]
     if recipe.recipe_id == "illustrated_mini_guide":
         label = _knowledge_type_label(item.type, item.language)
         return f"{label}: {item.title}"

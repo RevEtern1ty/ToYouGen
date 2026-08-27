@@ -494,7 +494,9 @@ class RepurposeRenderingService:
                     x = round(margin + 100 + index * step)
                     draw.ellipse((x - 18, line_y - 18, x + 18, line_y + 18), fill=colors["accent"])
                     y1, y2 = (content_top, line_y - 35) if index % 2 == 0 else (line_y + 35, content_bottom)
-                    overflow = _draw_fitted_text(draw, slot.title, (max(margin, x - 180), y1, min(width - margin, x + 180), y2), body_font, colors["text"], min_size=18) or overflow
+                    label = slot.provenance.get("date_label") or str(index + 1)
+                    timeline_title = f"{label} - {slot.title}"
+                    overflow = _draw_fitted_text(draw, timeline_title, (max(margin, x - 180), y1, min(width - margin, x + 180), y2), body_font, colors["text"], min_size=18) or overflow
             else:
                 row_height = (content_bottom - content_top) // count
                 for index, slot in enumerate(enabled):

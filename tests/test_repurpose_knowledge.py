@@ -217,11 +217,22 @@ def test_timeline_product_title_does_not_repeat_an_existing_date() -> None:
     assert _product_title(
         SimpleNamespace(date_label="1812", title="In 1812, the campaign began"),
         recipe,
-    ) == "In 1812, the campaign began"
+    ) == "The campaign began"
     assert _product_title(
         SimpleNamespace(date_label="1812", title="The campaign began"),
         recipe,
-    ) == "1812 - The campaign began"
+    ) == "The campaign began"
+    assert _product_title(
+        SimpleNamespace(date_label="1812", title="1812 - The campaign began"),
+        recipe,
+    ) == "The campaign began"
+    assert _product_title(
+        SimpleNamespace(
+            date_label="1812",
+            title="\u0412 1812 \u0433\u043e\u0434\u0443 \u043d\u0430\u0447\u0430\u043b\u0441\u044f \u043f\u043e\u0445\u043e\u0434",
+        ),
+        recipe,
+    ) == "\u041d\u0430\u0447\u0430\u043b\u0441\u044f \u043f\u043e\u0445\u043e\u0434"
 
 
 def test_question_copy_uses_claim_language_when_workspace_metadata_is_missing(
