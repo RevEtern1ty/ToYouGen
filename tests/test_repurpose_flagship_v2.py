@@ -25,14 +25,32 @@ def _language_catalog(language: str):
     items = tuple(
         replace(
             item,
-            title=f"Проверенный материал {index}",
+            title=f"\u041f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u043d\u044b\u0439 "
+            f"\u043c\u0430\u0442\u0435\u0440\u0438\u0430\u043b {index}",
             body=(
-                f"Проверенный учебный материал {index} содержит связанное с источником "
-                "описание события и сохраняет кириллический текст."
+                "\u041f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u043d\u044b\u0439 "
+                "\u0443\u0447\u0435\u0431\u043d\u044b\u0439 "
+                f"\u043c\u0430\u0442\u0435\u0440\u0438\u0430\u043b {index} "
+                "\u0441\u043e\u0434\u0435\u0440\u0436\u0438\u0442 "
+                "\u0441\u0432\u044f\u0437\u0430\u043d\u043d\u043e\u0435 \u0441 "
+                "\u0438\u0441\u0442\u043e\u0447\u043d\u0438\u043a\u043e\u043c "
+                "\u043e\u043f\u0438\u0441\u0430\u043d\u0438\u0435 "
+                "\u0441\u043e\u0431\u044b\u0442\u0438\u044f \u0438 "
+                "\u0441\u043e\u0445\u0440\u0430\u043d\u044f\u0435\u0442 "
+                "\u043a\u0438\u0440\u0438\u043b\u043b\u0438\u0447\u0435\u0441\u043a\u0438\u0439 "
+                "\u0442\u0435\u043a\u0441\u0442."
             ),
-            short_body=f"Проверенный материал {index}.",
+            short_body=(
+                "\u041f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u043d\u044b\u0439 "
+                f"\u043c\u0430\u0442\u0435\u0440\u0438\u0430\u043b {index}."
+            ),
             language="ru",
-            answer=(f"Проверенный ответ {index}." if item.answer else None),
+            answer=(
+                "\u041f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u043d\u044b\u0439 "
+                f"\u043e\u0442\u0432\u0435\u0442 {index}."
+                if item.answer
+                else None
+            ),
             origin_hash=canonical_sha256({"language": "ru", "index": index}),
         )
         for index, item in enumerate(catalog.items, start=1)

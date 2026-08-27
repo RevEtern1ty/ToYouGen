@@ -112,7 +112,11 @@ class ProductHealthService:
             target["buyer"].append(("buyer.printable_pdf_missing", "warning"))
         if not revision.listing.printing_instructions.strip():
             target["buyer"].append(("buyer.printing_instructions_missing", "blocker"))
-        if "digital" not in revision.listing.usage_notes.casefold() and "цифров" not in revision.listing.usage_notes.casefold():
+        if (
+            "digital" not in revision.listing.usage_notes.casefold()
+            and "\u0446\u0438\u0444\u0440\u043e\u0432"
+            not in revision.listing.usage_notes.casefold()
+        ):
             target["buyer"].append(("buyer.digital_notice_missing", "warning"))
 
     def _marketplace_checks(
