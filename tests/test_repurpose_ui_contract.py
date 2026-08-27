@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 
@@ -127,6 +128,18 @@ def test_repurpose_layout_has_narrow_viewport_guards() -> None:
     assert "flex-wrap: wrap" in styles
     assert "@media (max-width: 1440px)" in styles
     assert ".repurpose-design-presets" in styles
+    tablet_guards = re.findall(
+        r"@media \(max-width: 1180px\) \{"
+        r"(.*?)"
+        r"\n\}",
+        styles,
+        flags=re.DOTALL,
+    )
+    tablet_guard = "\n".join(tablet_guards)
+    assert ".topbar-actions" in tablet_guard
+    assert "overflow-x: auto" in tablet_guard
+    assert ".repurpose-metrics" in tablet_guard
+    assert "repeat(2, minmax(0, 1fr))" in tablet_guard
 
 
 def test_workspace_api_streams_only_the_selected_immutable_export() -> None:
