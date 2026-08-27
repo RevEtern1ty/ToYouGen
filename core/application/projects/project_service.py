@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import shutil
 from copy import deepcopy
 from dataclasses import asdict
@@ -15,6 +16,7 @@ from core.application.config.generation_config_loader import (
 )
 from core.application.projects.project_summary_cache import (
     ProjectSummaryCache,
+    TreeSnapshot,
     latest_modified,
     scan_tree,
 )
@@ -56,6 +58,11 @@ from exceptions.validation import ValidationError
 MISSING_CONTENT_SHA256 = "0" * 64
 MAX_PROJECT_PAGE_SIZE = 100
 _LAST_JOB_UNSET = object()
+_MISSING_TREE_SNAPSHOT = TreeSnapshot(
+    hashlib.sha256(b"MISSING").hexdigest(),
+    None,
+    0,
+)
 
 
 class ProjectService:
@@ -90,6 +97,8 @@ class ProjectService:
 
     def list_projects(self) -> list[dict[str, Any]]:
         registry = load_registry(self.topics_file)
+        data_entries = _directory_entry_names(self.data_dir)
+        output_entries = _directory_entry_names(self.output_dir)
         last_jobs: dict[str, dict[str, Any]] = {}
         if registry:
             for job in self.job_store.list_jobs():
@@ -99,6 +108,8 @@ class ProjectService:
                 topic_id,
                 TopicEntry(**entry),
                 last_job=last_jobs.get(topic_id),
+                data_entries=data_entries,
+                output_entries=output_entries,
             )
             for topic_id, entry in registry.items()
         ]
@@ -647,12 +658,20 @@ class ProjectService:
         entry: TopicEntry,
         *,
         last_job: dict[str, Any] | None | object = _LAST_JOB_UNSET,
+        data_entries: frozenset[str] | None = None,
+        output_entries: frozenset[str] | None = None,
     ) -> dict[str, Any]:
-        data_root = resolve_topic_path(self.data_dir, topic_id)
-        output_root = resolve_topic_path(self.output_dir, topic_id)
         try:
-            data_snapshot = scan_tree(data_root)
-            output_snapshot = scan_tree(output_root)
+            data_root, data_snapshot = _project_tree(
+                self.data_dir,
+                topic_id,
+                known_entries=data_entries,
+            )
+            output_root, output_snapshot = _project_tree(
+                self.output_dir,
+                topic_id,
+                known_entries=output_entries,
+            )
         except OSError as exc:
             return _broken_project_summary(
                 topic_id,
@@ -786,6 +805,33 @@ def _current_stage(workspace: dict[str, Any]) -> str:
     if workspace["outline"]["summary"]["available"]:
         return "outline"
     return "context"
+
+
+def _directory_entry_names(root: Path) -> frozenset[str] | None:
+    """List direct children once so missing project roots avoid repeated probes."""
+
+    try:
+        with os.scandir(root) as entries:
+            return frozenset(os.path.normcase(entry.name) for entry in entries)
+    except FileNotFoundError:
+        return frozenset()
+    except OSError:
+        return None
+
+
+def _project_tree(
+    root: Path,
+    topic_id: str,
+    *,
+    known_entries: frozenset[str] | None,
+) -> tuple[Path, TreeSnapshot]:
+    if (
+        known_entries is not None
+        and os.path.normcase(topic_id) not in known_entries
+    ):
+        return root / topic_id, _MISSING_TREE_SNAPSHOT
+    path = resolve_topic_path(root, topic_id)
+    return path, scan_tree(path)
 
 
 def _content_quality_settings(config: Any) -> dict[str, Any]:
