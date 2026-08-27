@@ -348,7 +348,7 @@ function recommendationCard(item) {
     <h3>${h(recipeName(item))}</h3><p>${h(recipeDescription(item))}</p>
     <ul>${(item.reason_details || []).map((reason) => `<li>${h(reasonText(reason))}</li>`).join("")}</ul>
     ${(item.missing_inputs || []).length ? `<details><summary>${h(t("repurpose.opportunity.missing"))}</summary><ul>${item.missing_inputs.map((value) => `<li>${h(value.code)} · ${Number(value.count || 0)}</li>`).join("")}</ul></details>` : ""}
-    <button class="primary" type="button" data-action="repurpose-create-product" data-recipe-id="${h(item.recipe_id)}" ${item.fit === "unavailable" ? "disabled" : ""}>${h(t("repurpose.create_from_recipe"))}</button>
+    <button class="primary" type="button" data-action="repurpose-create-product" data-recipe-id="${h(item.recipe_id)}" ${item.status === "blocked" || item.fit === "unavailable" ? "disabled" : ""}>${h(t("repurpose.create_from_recipe"))}</button>
   </article>`;
 }
 
@@ -384,7 +384,7 @@ function productsPanel() {
   if (model.selected) return productEditor(products);
   const recommendations = new Map((model.overview.recommendations || []).map((item) => [item.recipe_id, item]));
   return `<div class="repurpose-library"><aside class="panel"><h2>${h(t("repurpose.products.title"))}</h2><div class="product-list">${products.map(productButton).join("") || `<p>${h(t("repurpose.products.empty"))}</p>`}</div></aside>
-    <section class="panel"><h2>${h(t("repurpose.recipes.title"))}</h2>${creationCollectionPicker()}<div class="repurpose-recipe-grid">${(model.recipes.recipes || []).filter((item) => item.family !== "bundle").map((item) => { const fit = recommendations.get(item.recipe_id); return `<article class="repurpose-recipe-card fit-${h(fit?.fit || "unavailable")}"><span class="eyebrow">${h(t(`repurpose.family.${item.family}`))}</span><h3>${h(recipeName(item))}</h3><p>${h(recipeDescription(item))}</p>${fit ? `<ul>${(fit.reason_details || []).map((reason) => `<li>${h(reasonText(reason))}</li>`).join("")}</ul>` : ""}<button type="button" data-action="repurpose-create-product" data-recipe-id="${h(item.recipe_id)}" ${fit?.fit && fit.fit !== "unavailable" ? "" : "disabled"}>${h(t("repurpose.create_from_recipe"))}</button></article>`; }).join("")}</div></section></div>`;
+    <section class="panel"><h2>${h(t("repurpose.recipes.title"))}</h2>${creationCollectionPicker()}<div class="repurpose-recipe-grid">${(model.recipes.recipes || []).filter((item) => item.family !== "bundle").map((item) => { const fit = recommendations.get(item.recipe_id); return `<article class="repurpose-recipe-card fit-${h(fit?.fit || "unavailable")}"><span class="eyebrow">${h(t(`repurpose.family.${item.family}`))}</span><h3>${h(recipeName(item))}</h3><p>${h(recipeDescription(item))}</p>${fit ? `<ul>${(fit.reason_details || []).map((reason) => `<li>${h(reasonText(reason))}</li>`).join("")}</ul>` : ""}<button type="button" data-action="repurpose-create-product" data-recipe-id="${h(item.recipe_id)}" ${fit?.status !== "blocked" && fit?.fit && fit.fit !== "unavailable" ? "" : "disabled"}>${h(t("repurpose.create_from_recipe"))}</button></article>`; }).join("")}</div></section></div>`;
 }
 
 

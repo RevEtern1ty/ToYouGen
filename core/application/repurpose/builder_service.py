@@ -162,7 +162,12 @@ def _tags(title: str, recipe_name: str, language: str) -> tuple[str, ...]:
 
 def _product_title(item: Any, recipe: ProductRecipe) -> str:
     if item.date_label and recipe.recipe_id in {"timeline_card_set", "timeline_poster"}:
-        return f"{item.date_label} - {item.title}"
+        title = str(item.title).strip()
+        date_label = str(item.date_label).strip()
+        search_prefix = title.casefold()[: max(32, len(date_label) + 16)]
+        if date_label.casefold() in search_prefix:
+            return title
+        return f"{date_label} - {title}"
     if recipe.recipe_id == "illustrated_mini_guide":
         label = _knowledge_type_label(item.type, item.language)
         return f"{label}: {item.title}"

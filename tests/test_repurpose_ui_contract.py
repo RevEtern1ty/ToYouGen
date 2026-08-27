@@ -154,6 +154,8 @@ def test_product_workspace_v2_exposes_tiered_variants_health_and_publish_flow() 
     ):
         assert contract in source
     assert 'const KNOWLEDGE_TYPES = ["fact", "event", "person", "place", "concept", "question", "cause_effect", "comparison", "statistic", "definition", "relationship", "period", "claim", "visual_candidate", "learning_objective"]' in source
+    assert 'item.status === "blocked" || item.fit === "unavailable"' in source
+    assert 'fit?.status !== "blocked" && fit?.fit' in source
 
     styles = _read("ui/frontend/styles.css")
     for selector in (

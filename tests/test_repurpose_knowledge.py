@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
+from core.application.repurpose.builder_service import _product_title
 from core.application.repurpose.knowledge_extractor import KnowledgeExtractor
 from core.application.repurpose.knowledge_service import KnowledgeService
 from core.application.repurpose.recommendation_service import (
@@ -13,7 +14,7 @@ from core.application.repurpose.recommendation_service import (
 )
 from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.domain.quality import ArtifactFactCheckReport
-from core.domain.repurpose import KnowledgeType, VerificationStatus
+from core.domain.repurpose import KnowledgeType, VerificationStatus, get_recipe
 from core.infrastructure.storage.repurpose_store import RepurposeStore
 
 
@@ -202,6 +203,25 @@ def test_tier_one_recommendations_are_explainable_and_strong(tmp_path: Path) -> 
             for reason in by_id[recipe_id]["reason_details"]
         )
         assert by_id[recipe_id]["rule_version"] == "repurpose-recommendations/1"
+
+    blocked = by_id["person_card_set"]
+    assert blocked["status"] == "blocked"
+    assert blocked["fit"] == "unavailable"
+    assert "minimum_items" in blocked["blockers"]
+    assert blocked["missing_inputs"][0]["code"] == "minimum_items_missing"
+
+
+def test_timeline_product_title_does_not_repeat_an_existing_date() -> None:
+    recipe = get_recipe("timeline_poster")
+
+    assert _product_title(
+        SimpleNamespace(date_label="1812", title="In 1812, the campaign began"),
+        recipe,
+    ) == "In 1812, the campaign began"
+    assert _product_title(
+        SimpleNamespace(date_label="1812", title="The campaign began"),
+        recipe,
+    ) == "1812 - The campaign began"
 
 
 def test_question_copy_uses_claim_language_when_workspace_metadata_is_missing(

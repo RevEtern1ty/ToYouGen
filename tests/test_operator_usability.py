@@ -597,6 +597,43 @@ def test_windows_launcher_and_frontend_recovery_contracts() -> None:
     assert "renderAppSettings" in views
 
 
+def test_recovery_understands_repurpose_export_layout_and_targets_leaf(
+    tmp_path: Path,
+) -> None:
+    settings = _settings(tmp_path)
+    topics_file = tmp_path / "topics.yaml"
+    init_topic(
+        "repurpose_project",
+        title="Repurpose Project",
+        data_dir=tmp_path / "data",
+        topics_file=topics_file,
+    )
+    repurpose_root = tmp_path / "exports" / "repurpose_project" / "repurpose"
+    healthy = repurpose_root / "product_healthy" / "export_healthy"
+    manifest = healthy / "internal" / "export_manifest.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text("{}", encoding="utf-8")
+    incomplete = repurpose_root / "product_incomplete" / "export_incomplete"
+    incomplete.mkdir(parents=True)
+
+    recovery = RecoveryService(settings, topics_file=topics_file)
+    issues = [
+        issue
+        for issue in recovery.inspect()["issues"]
+        if issue["type"] == "incomplete_export"
+    ]
+
+    assert len(issues) == 1
+    assert Path(issues[0]["path"]) == incomplete
+    assert "product_incomplete/export_incomplete" in issues[0]["message"]
+    archived = recovery.archive_issue(issues[0]["issue_id"])
+    assert not incomplete.exists()
+    assert manifest.is_file()
+    assert repurpose_root.is_dir()
+    recovery.restore_recovery_move(archived["recovery_move"]["move_id"])
+    assert incomplete.is_dir()
+
+
 def yaml_topic_id(path: Path) -> str:
     import yaml
 

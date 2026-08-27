@@ -127,6 +127,7 @@ class RecommendationService:
             )
         if available < recipe.minimum_items:
             shortfall = recipe.minimum_items - available
+            blockers.append("minimum_items")
             missing_inputs.append(
                 {
                     "code": "minimum_items_missing",
@@ -134,7 +135,7 @@ class RecommendationService:
                     "label": label,
                 }
             )
-            reasons.append(f"{shortfall} additional verified {label} improve the product")
+            reasons.append(f"{shortfall} additional verified {label} are required")
             reason_details.append(
                 {
                     "code": "minimum_items_required",

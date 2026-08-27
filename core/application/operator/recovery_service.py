@@ -555,6 +555,11 @@ class RecoveryService:
             return issues
         for topic_root in self._topic_directories(exports_root).values():
             for export_root in topic_root.iterdir():
+                if export_root.name == "repurpose" and export_root.is_dir():
+                    issues.extend(
+                        self._repurpose_export_issues(topic_root.name, export_root)
+                    )
+                    continue
                 if (
                     export_root.is_dir()
                     and not (export_root / "manifest.json").is_file()
@@ -569,6 +574,35 @@ class RecoveryService:
                             path=export_root,
                         )
                     )
+        return issues
+
+    def _repurpose_export_issues(
+        self,
+        topic_id: str,
+        repurpose_root: Path,
+    ) -> list[dict[str, Any]]:
+        issues: list[dict[str, Any]] = []
+        for product_root in repurpose_root.iterdir():
+            if not product_root.is_dir() or product_root.name.startswith("."):
+                continue
+            for export_root in product_root.iterdir():
+                if (
+                    not export_root.is_dir()
+                    or export_root.name.startswith(".")
+                    or (export_root / "internal" / "export_manifest.json").is_file()
+                ):
+                    continue
+                issues.append(
+                    self._issue(
+                        "incomplete_export",
+                        topic_id,
+                        "WARNING",
+                        "Repurpose export is incomplete: "
+                        f"{product_root.name}/{export_root.name}",
+                        ["archive"],
+                        path=export_root,
+                    )
+                )
         return issues
 
     def _find_issue(self, issue_id: str) -> dict[str, Any]:
