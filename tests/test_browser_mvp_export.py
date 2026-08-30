@@ -5,6 +5,7 @@ import json
 import threading
 import time
 import wave
+from contextlib import contextmanager
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
@@ -14,6 +15,7 @@ from urllib.request import Request, urlopen
 import pytest
 
 from core.application.assets import ManualAssetService
+from core.application.assets.manual_asset_service import ASSET_KINDS
 from core.application.export import FirstVideoExportService
 from core.application.jobs import GenerationJobApplication
 from core.application.projects import ProjectService
@@ -33,10 +35,16 @@ TOPIC_ID = "browser_demo"
 
 @pytest.fixture
 def browser_runtime(tmp_path: Path) -> dict:
-    data_dir = tmp_path / "data"
-    output_dir = tmp_path / "output"
-    exports_dir = tmp_path / "exports"
-    topics_file = tmp_path / "topics.yaml"
+    runtime = _build_browser_runtime(tmp_path)
+    with _serve_browser_runtime(runtime["router"]) as base_url:
+        yield {**runtime, "base_url": base_url}
+
+
+def _build_browser_runtime(root: Path) -> dict:
+    data_dir = root / "data"
+    output_dir = root / "output"
+    exports_dir = root / "exports"
+    topics_file = root / "topics.yaml"
     prompt_templates = PromptTemplateService(
         PromptTemplateStore(
             data_dir=data_dir,
@@ -82,6 +90,21 @@ def browser_runtime(tmp_path: Path) -> dict:
         export_service=exports,
     )
 
+    return {
+        "root": root,
+        "data_dir": data_dir,
+        "output_dir": output_dir,
+        "exports_dir": exports_dir,
+        "topics_file": topics_file,
+        "workspace": workspace,
+        "assets": assets,
+        "exports": exports,
+        "router": router,
+    }
+
+
+@contextmanager
+def _serve_browser_runtime(router: WorkspaceApi):
     class TestHandler(UIHandler):
         workspace_api_factory = staticmethod(lambda: router)
 
@@ -93,15 +116,7 @@ def browser_runtime(tmp_path: Path) -> dict:
     thread.start()
     host, port = server.server_address
     try:
-        yield {
-            "base_url": f"http://{host}:{port}",
-            "data_dir": data_dir,
-            "output_dir": output_dir,
-            "exports_dir": exports_dir,
-            "topics_file": topics_file,
-            "workspace": workspace,
-            "router": router,
-        }
+        yield f"http://{host}:{port}"
     finally:
         server.shutdown()
         thread.join(timeout=5)
@@ -233,8 +248,67 @@ def test_project_context_prompt_conflicts_and_safe_asset_import(
     assert stale["error"] == "Project data directory is missing."
 
 
+def test_asset_import_rejects_invalid_media_without_partial_files(
+    browser_runtime: dict,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    base_url = browser_runtime["base_url"]
+    _create_project(base_url)
+
+    status, invalid_extension = _http_binary(
+        base_url,
+        f"/api/topics/{TOPIC_ID}/assets/import",
+        b"plain text",
+        {"kind": "thumbnail", "filename": "thumbnail.txt"},
+    )
+    assert status == 400
+    assert invalid_extension["error"]["code"] == "VALIDATION_ERROR"
+
+    status, invalid_signature = _http_binary(
+        base_url,
+        f"/api/topics/{TOPIC_ID}/assets/import",
+        b"not a png",
+        {"kind": "thumbnail", "filename": "thumbnail.png"},
+    )
+    assert status == 400
+    assert invalid_signature["error"]["code"] == "VALIDATION_ERROR"
+
+    monkeypatch.setitem(ASSET_KINDS["thumbnail"], "max_bytes", 8)
+    status, oversized = _http_binary(
+        base_url,
+        f"/api/topics/{TOPIC_ID}/assets/import",
+        b"\x89PNG\r\n\x1a\nx",
+        {"kind": "thumbnail", "filename": "oversized.png"},
+    )
+    assert status == 400
+    assert oversized["error"]["code"] == "VALIDATION_ERROR"
+
+    status, inactive_scene = _http_binary(
+        base_url,
+        f"/api/topics/{TOPIC_ID}/assets/import",
+        b"\x89PNG\r\n\x1a\n",
+        {
+            "kind": "scene_image",
+            "scene_id": "scene_999",
+            "filename": "inactive.png",
+        },
+    )
+    assert status == 404
+    assert inactive_scene["error"]["code"] == "NOT_FOUND"
+
+    asset_root = (
+        browser_runtime["output_dir"]
+        / TOPIC_ID
+        / "text_factory"
+        / "manual_assets"
+    )
+    assert not (asset_root / "index.json").exists()
+    assert not [path for path in asset_root.rglob("*") if path.is_file()]
+
+
 def test_complete_browser_backend_first_video_workflow(
     browser_runtime: dict,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     base_url = browser_runtime["base_url"]
 
@@ -566,6 +640,32 @@ def test_complete_browser_backend_first_video_workflow(
     assert readiness_by_key["audio.duration"] == "READY"
     assert readiness_by_key["script.placeholders"] == "READY"
 
+    export_service = browser_runtime["exports"]
+    original_build = export_service._build
+
+    def interrupt_export(root: Path, *args: object, **kwargs: object) -> None:
+        del args, kwargs
+        (root / "partial.txt").write_text("partial", encoding="utf-8")
+        raise OSError("simulated interrupted export")
+
+    monkeypatch.setattr(export_service, "_build", interrupt_export)
+    status, interrupted = _http_json(
+        base_url,
+        "POST",
+        f"/api/topics/{TOPIC_ID}/exports",
+        {"export_id": "interrupted"},
+    )
+    assert status == 500
+    assert interrupted["error"]["code"] == "INTERNAL_ERROR"
+    interrupted_root = (
+        browser_runtime["exports_dir"] / TOPIC_ID / "interrupted"
+    )
+    assert not interrupted_root.exists()
+    assert not list(
+        interrupted_root.parent.glob(".interrupted.publish-*")
+    )
+    monkeypatch.setattr(export_service, "_build", original_build)
+
     status, exported = _http_json(
         base_url,
         "POST",
@@ -626,6 +726,37 @@ def test_complete_browser_backend_first_video_workflow(
     )
     assert reloaded["validation_summary"]["stale"] is False
     assert reloaded["fact_check_summary"]["stale"] is False
+
+    restarted_runtime = _build_browser_runtime(browser_runtime["root"])
+    with _serve_browser_runtime(restarted_runtime["router"]) as restarted_url:
+        status, restarted_workspace = _http_json(
+            restarted_url,
+            "GET",
+            f"/api/topics/{TOPIC_ID}/workspace",
+        )
+        assert status == 200
+        assert restarted_workspace["final_script"]["final_script"] == (
+            unapproved_draft
+        )
+        assert restarted_workspace["final_script"]["summary"][
+            "approved_revision_id"
+        ] == final_revision
+        status, restarted_exports = _http_json(
+            restarted_url,
+            "GET",
+            f"/api/topics/{TOPIC_ID}/exports",
+        )
+        assert status == 200
+        assert [item["export_id"] for item in restarted_exports["exports"]] == [
+            "first_video"
+        ]
+        status, restarted_assets = _http_json(
+            restarted_url,
+            "GET",
+            f"/api/topics/{TOPIC_ID}/assets",
+        )
+        assert status == 200
+        assert restarted_assets["assets"]
 
 
 def test_frontend_mvp_route_and_state_contract() -> None:

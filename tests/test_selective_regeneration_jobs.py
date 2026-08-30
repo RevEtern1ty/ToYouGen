@@ -558,6 +558,19 @@ def test_job_lifecycle_retry_cancellation_reload_and_recovery(
     ).is_file()
 
 
+def test_corrupt_job_record_fails_closed_without_rewrite(tmp_path: Path) -> None:
+    output_dir = tmp_path / "output"
+    job_path = output_dir / ".jobs" / "job_corrupt.json"
+    job_path.parent.mkdir(parents=True)
+    corrupt_content = '{"status": "RUNNING"'
+    job_path.write_text(corrupt_content, encoding="utf-8")
+
+    with pytest.raises(ValidationError, match="Invalid JSON artifact"):
+        GenerationJobService(output_dir)
+
+    assert job_path.read_text(encoding="utf-8") == corrupt_content
+
+
 def test_generation_job_application_executes_persisted_queued_job(
     selective_runtime: dict,
 ) -> None:
