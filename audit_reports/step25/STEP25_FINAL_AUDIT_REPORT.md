@@ -276,8 +276,8 @@ Required widths were exercised against the actual Repurpose view:
 | 1280x720 | 1280 | No | 4 columns | PASS |
 | 1920x1080 | 1920 | No | 4 columns | PASS |
 
-Live switching produced `Repurpose Studio` in EN and `Студия материалов` in RU,
-with correct pressed-state semantics. The blocked Person Card recommendation is
+Live switching produced the expected localized Repurpose Studio title in both
+EN and RU, with correct pressed-state semantics. The blocked Person Card recommendation is
 disabled and explains the four-item minimum in RU. Focus-visible styling and
 static accessible-name/touch-target contracts pass. The browser runner
 successfully exercised physical Escape dismissal and focus restoration for the
