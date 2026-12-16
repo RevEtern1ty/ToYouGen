@@ -116,3 +116,28 @@ def test_text_export_and_quality_do_not_bypass_the_video_gate(cli, tmp_path):
     assert not cli("export", "video-package", "work", expected=4)["exported"]
     assert not cli("export", "video-package", "work", "--allow-incomplete")["exported"]
     assert not list((root / "exports").rglob("*.mp4"))
+
+
+def test_topic_packages_require_confirmation_and_preserve_existing_files(cli, tmp_path):
+    import zipfile
+
+    cli("project", "create", "work")
+    cli("regenerate", "outline", "work", "--mock")
+    package = tmp_path / "demo.tygbackup"
+    export = ("topic", "export", "work", "--file", str(package))
+    assert cli(*export)["checksum_verified"]
+    original = package.read_bytes()
+    cli(*export, expected=2)
+    assert package.read_bytes() == original
+    with zipfile.ZipFile(package) as archive:
+        assert not any("/output/" in name for name in archive.namelist())
+    restore = ("topic", "import", "--file", str(package), "--topic", "copy")
+    cli(*restore, expected=2)
+    assert cli(*restore, "--yes")["generated_state_reset"]
+    cli(*restore, "--yes", expected=2)
+    result = cli("topic", "backup", "work", "--include-output", "--dir", str(tmp_path))
+    with zipfile.ZipFile(result["path"]) as archive:
+        assert any("/output/" in name for name in archive.namelist())
+    package.write_bytes(b"invalid")
+    cli("topic", "restore", "--file", str(package), "--yes", expected=2)
+    assert sorted(p["topic_id"] for p in cli("project", "list")["projects"]) == ["copy", "work"]

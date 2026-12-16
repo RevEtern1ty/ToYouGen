@@ -14,6 +14,21 @@ def _action(group, name: str, *, topic: bool = True) -> ArgumentParser:
 
 
 def add_workspace_commands(commands) -> None:
+    package = commands.add_parser("topic", help="Move projects using verified backups")
+    packages = package.add_subparsers(dest="topic_cmd", required=True)
+    for name in ("export", "backup"):
+        parser = _action(packages, name)
+        if name == "export":
+            parser.add_argument("--file", required=True)
+        else:
+            parser.add_argument("--dir", help="Override the runtime backup directory")
+        parser.add_argument("--include-output", action="store_true")
+    for name in ("import", "restore"):
+        parser = _action(packages, name, topic=False)
+        parser.add_argument("--file", required=True)
+        parser.add_argument("--topic", help="Copy inputs to a new ID and reset generated state")
+        parser.add_argument("--yes", action="store_true", required=True)
+
     project = commands.add_parser("project", help="Manage projects with stable identifiers")
     projects = project.add_subparsers(dest="project_cmd", required=True)
     legacy = _action(projects, "import-legacy")

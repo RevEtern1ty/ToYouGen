@@ -55,6 +55,19 @@ def _temporary_extraction_root(
             shutil.rmtree(staging)
 
 
+def _copy_new_file(source: Path, target: Path) -> None:
+    """Stream into an exclusive file and clean up partial copies after closing it."""
+    make_parents(target.parent)
+    with filesystem_path(source).open("rb") as reader:
+        writer = filesystem_path(target).open("xb")
+        try:
+            with writer:
+                shutil.copyfileobj(reader, writer, length=BACKUP_IO_CHUNK_BYTES)
+        except Exception:
+            filesystem_path(target).unlink(missing_ok=True)
+            raise
+
+
 class BackupService:
     def __init__(
         self,
@@ -80,6 +93,48 @@ class BackupService:
             include_exports=include_exports,
             backup_type="project",
         )
+
+    def export_package(
+        self,
+        topic_id: str,
+        *,
+        include_output: bool,
+        file: Path | None = None,
+        directory: Path | None = None,
+    ) -> dict[str, Any]:
+        """Write one verified package and refuse to replace an existing file."""
+        if file is not None and directory is not None:
+            raise ValidationError("choose a file or a directory")
+        result = self._create_backup(
+            [validate_topic_id(topic_id)],
+            include_exports=False,
+            backup_type="project",
+            include_output=include_output,
+        )
+        source = Path(result["path"])
+        if file is not None:
+            target = file
+        elif directory is not None:
+            target = directory / source.name
+        else:
+            return result
+        try:
+            _copy_new_file(source, target)
+        finally:
+            filesystem_path(source).unlink(missing_ok=True)
+        return {**result, "path": str(target), "backup_id": target.name}
+
+    def restore_package(
+        self, file: Path, *, target_topic_id: str | None = None
+    ) -> dict[str, Any]:
+        """Validate a private snapshot so the input cannot change during restore."""
+        staged = self._backup_path(f"restore-{uuid.uuid4().hex}{BACKUP_SUFFIX}")
+        _copy_new_file(file, staged)
+        try:
+            result = self.restore_project(staged.name, target_topic_id=target_topic_id)
+        finally:
+            filesystem_path(staged).unlink(missing_ok=True)
+        return {**result, "backup_id": file.name}
 
     def create_all_backup(
         self,
@@ -352,6 +407,7 @@ class BackupService:
         *,
         include_exports: bool,
         backup_type: str,
+        include_output: bool = True,
     ) -> dict[str, Any]:
         registry = load_registry(self.topics_file)
         missing = [topic_id for topic_id in topic_ids if topic_id not in registry]
@@ -386,6 +442,7 @@ class BackupService:
                 topic_ids,
                 roots,
                 include_exports=include_exports,
+                include_output=include_output,
             )
         )
         manifest = {
@@ -441,8 +498,11 @@ class BackupService:
         roots: dict[str, Path],
         *,
         include_exports: bool,
+        include_output: bool,
     ) -> Iterable[tuple[str, Path]]:
-        included_roots = ["data", "output"]
+        included_roots = ["data"]
+        if include_output:
+            included_roots.append("output")
         if include_exports:
             included_roots.append("exports")
         for topic_id in topic_ids:

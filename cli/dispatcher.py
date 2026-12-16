@@ -23,7 +23,7 @@ from cli.commands.quality_commands import (
 from cli.commands.job_commands import handle_jobs
 from cli.commands.run_commands import handle_run
 from cli.commands.status_commands import cmd_status
-from cli.commands.topic_commands import handle_init, handle_set_status
+from cli.commands.topic_commands import handle_init, handle_package, handle_set_status
 from cli.commands.update_commands import handle_update, handle_update_file
 from core.infrastructure.logging.logger import log
 
@@ -73,6 +73,9 @@ def handle_command(args) -> int:
 
     if args.command == "clean":
         return handle_clean(args)
+
+    if args.command == "topic":
+        return handle_package(args)
 
     if args.command == "init":
         return handle_init(args)

@@ -21,7 +21,7 @@ def main() -> int:
         return 2
 
     machine_output = getattr(args, "json", False) or args.command in {
-        "project", "artifact", "jobs", "job", "quality", "export", "production",
+        "topic", "project", "artifact", "jobs", "job", "quality", "export", "production",
         "regenerate", "assemble", "validate-artifact", "fact-check-artifact", "prompt",
     }
     with diagnostic_stream(machine_output):
