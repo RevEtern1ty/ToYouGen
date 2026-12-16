@@ -27,7 +27,7 @@ try {
         } else {
             $launcher = Get-Command python -ErrorAction SilentlyContinue
             if (-not $launcher) {
-                throw "Python 3.10 or newer was not found."
+                throw "Python 3.11 or newer was not found."
             }
             & $launcher.Source -m venv (Join-Path $SourceRoot ".venv")
         }
@@ -37,25 +37,13 @@ try {
     }
 
     & $Context.Python -c (
-        "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)"
+        "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)"
     )
     if ($LASTEXITCODE -ne 0) {
-        throw "The Windows source bootstrap requires Python 3.10 or newer."
+        throw "ToYouGen requires Python 3.11 or newer. If .venv uses an older Python, rename that folder and run install.ps1 again."
     }
 
-    $checksumLine = (
-        Get-Content -LiteralPath $Context.RequirementsChecksum -TotalCount 1
-    ).Trim()
-    $expectedHash = ($checksumLine -split "\s+")[0].ToLowerInvariant()
-    if ($expectedHash -notmatch "^[0-9a-f]{64}$") {
-        throw "requirements-lock.sha256 does not contain a valid SHA-256."
-    }
-    $actualHash = (
-        Get-FileHash -LiteralPath $Context.Requirements -Algorithm SHA256
-    ).Hash.ToLowerInvariant()
-    if ($actualHash -ne $expectedHash) {
-        throw "requirements-lock.txt does not match requirements-lock.sha256."
-    }
+    Assert-ToYouGenRequirementsLock -Context $Context
 
     if (-not $SkipDependencies) {
         & $Context.Python -m pip install `

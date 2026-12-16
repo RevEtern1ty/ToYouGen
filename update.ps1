@@ -74,6 +74,7 @@ try {
         }
     }
 
+    Assert-ToYouGenRequirementsLock -Context $Context
     if (-not $SkipDependencies) {
         & $Context.Python -m pip install `
             --disable-pip-version-check `

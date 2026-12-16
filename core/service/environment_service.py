@@ -5,17 +5,18 @@ import sys
 from importlib.metadata import PackageNotFoundError, version
 from typing import Mapping
 
+from core.version import MINIMUM_PYTHON
+
 
 REQUIRED_DISTRIBUTIONS = {
     "PyYAML": "6.0",
     "pytest": "8.0",
-    "fpdf2": "2.8.6",
-    "Pillow": "10.0",
+    "fpdf2": "2.8.8",
+    "Pillow": "13.0.0",
 }
 LEGACY_PDF_DISTRIBUTION = "fpdf"
-MINIMUM_PYTHON = (3, 11)
 INSTALL_REQUIREMENTS_REMEDIATION = (
-    "Install project dependencies with: python -m pip install -r requirements.txt"
+    "Install release dependencies with: python -m pip install -r requirements-lock.txt"
 )
 
 

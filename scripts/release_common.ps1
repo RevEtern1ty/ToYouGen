@@ -95,6 +95,24 @@ function Set-ToYouGenReleaseEnvironment {
     $env:PYTHONUTF8 = "1"
 }
 
+function Assert-ToYouGenRequirementsLock {
+    param([Parameter(Mandatory = $true)] [pscustomobject]$Context)
+
+    $checksumLine = (
+        Get-Content -LiteralPath $Context.RequirementsChecksum -TotalCount 1
+    ).Trim()
+    $expectedHash = ($checksumLine -split "\s+")[0].ToLowerInvariant()
+    if ($expectedHash -notmatch "^[0-9a-f]{64}$") {
+        throw "requirements-lock.sha256 does not contain a valid SHA-256."
+    }
+    $actualHash = (
+        Get-FileHash -LiteralPath $Context.Requirements -Algorithm SHA256
+    ).Hash.ToLowerInvariant()
+    if ($actualHash -ne $expectedHash) {
+        throw "requirements-lock.txt does not match requirements-lock.sha256."
+    }
+}
+
 function Repair-ToYouGenProcessPathEnvironment {
     $processPath = $env:Path
     $pathKeys = @(

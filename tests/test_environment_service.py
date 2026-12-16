@@ -8,8 +8,8 @@ from core.service.environment_service import build_environment_report
 HEALTHY_DISTRIBUTIONS = {
     "PyYAML": "6.0.3",
     "pytest": "9.1.1",
-    "fpdf2": "2.8.7",
-    "Pillow": "12.2.0",
+    "fpdf2": "2.8.8",
+    "Pillow": "13.0.0",
     "fpdf": None,
 }
 

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import importlib.util
 import os
 import socket
 import sys
@@ -18,6 +17,8 @@ from core.infrastructure.storage.path_policy import (
     unlink_path,
 )
 from core.production.video.tool_resolver import MediaToolResolver
+from core.service.environment_service import build_environment_report
+from core.version import MINIMUM_PYTHON
 from exceptions.validation import ValidationError
 
 
@@ -54,27 +55,28 @@ class DiagnosticsService:
             _check(
                 "python",
                 "Python environment",
-                "PASS" if sys.version_info >= (3, 10) else "FAIL",
+                "PASS" if sys.version_info[:2] >= MINIMUM_PYTHON else "FAIL",
                 f"{sys.executable} / {sys.version.split()[0]}",
-                "Run setup_toyougen.ps1 with Python 3.10 or newer.",
+                "Run install.ps1 with Python 3.11 or newer.",
             )
         )
-        missing = [
-            module
-            for module in ("yaml", "PIL", "fpdf")
-            if importlib.util.find_spec(module) is None
+        dependency_errors = [
+            check["message"]
+            for check in build_environment_report()["checks"]
+            if check["status"] == "error"
+            and check["name"] not in {"python", "pytest"}
         ]
         checks.append(
             _check(
                 "dependencies",
                 "Project dependencies",
-                "FAIL" if missing else "PASS",
+                "FAIL" if dependency_errors else "PASS",
                 (
-                    "Missing: " + ", ".join(missing)
-                    if missing
-                    else "Required runtime packages are importable."
+                    " / ".join(dependency_errors)
+                    if dependency_errors
+                    else "Required runtime package versions are installed."
                 ),
-                "Run setup_toyougen.ps1 to install requirements.",
+                "Run install.ps1 to install the pinned release dependencies.",
             )
         )
         for field, label in (

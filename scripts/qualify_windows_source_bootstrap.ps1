@@ -69,7 +69,7 @@ $systemPython = Get-Command python -ErrorAction SilentlyContinue
 if (-not $systemPython) {
     $launcher = Get-Command py -ErrorAction SilentlyContinue
     if (-not $launcher) {
-        throw "Python 3.10 or newer is required."
+        throw "Python 3.11 or newer is required."
     }
     $systemPythonPath = $launcher.Source
     $systemPythonArguments = @("-3")
