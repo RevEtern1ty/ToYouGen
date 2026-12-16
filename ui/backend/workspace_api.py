@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import os
 import re
 import threading
 from dataclasses import dataclass
@@ -1449,6 +1450,7 @@ class WorkspaceApi:
                 "service": "toyougen",
                 "release": release_metadata(),
                 "runtime_root": str(RUNTIME_ROOT),
+                "demo_topic_id": os.environ.get("TOYOUGEN_DEMO_TOPIC"),
             }, 200
         if action == "operator_diagnostics":
             return self.diagnostics.run(), 200

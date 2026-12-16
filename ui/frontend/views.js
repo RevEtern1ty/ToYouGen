@@ -97,6 +97,26 @@ export function renderNavigation(view, workspace, workflow) {
     </button>`;
 }
 
+export function renderDemoGuide(summary) {
+  const approved = summary.approved_content_sha256 === summary.content_sha256;
+  const step = approved ? "approved" : summary.draft_exists ? "saved" : "edit";
+  return `
+    <section class="stage-guide demo-guide" aria-labelledby="stage-guide-title">
+      <div class="stage-guide-heading">
+        <div>
+          <span class="eyebrow">${escapeHtml(t("demo.label"))}</span>
+          <h2 id="stage-guide-title">${escapeHtml(t(`demo.${step}.title`))}</h2>
+          <p>${escapeHtml(t(`demo.${step}.body`))}</p>
+        </div>
+      </div>
+      ${approved ? `
+        <div class="stage-guide-actions">
+          <button type="button" class="primary" data-action="navigate" data-view="scenes">${escapeHtml(t("demo.scenes"))}</button>
+          <button type="button" data-action="navigate" data-view="history">${escapeHtml(t("demo.history"))}</button>
+        </div>` : ""}
+    </section>`;
+}
+
 export function renderStageGuide(workflow, view) {
   const stage = workflowStageForView(workflow, view);
   if (!stage) return "";
