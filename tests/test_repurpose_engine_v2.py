@@ -318,3 +318,39 @@ def test_variant_export_builds_truthful_buyer_and_listing_artifacts(tmp_path: Pa
         marketplace_names = set(archive.namelist())
     assert "listing/mockup_manifest.json" in marketplace_names
     assert any(name.startswith("listing/mockups/") for name in marketplace_names)
+
+
+def test_create_product_uses_one_catalog_snapshot(tmp_path: Path, monkeypatch) -> None:
+    store, products, _, _ = _services(tmp_path)
+    load_catalog = store.load_current_catalog
+    calls = []
+
+    def tracked_load(topic_id):
+        calls.append(topic_id)
+        return load_catalog(topic_id)
+
+    monkeypatch.setattr(store, "load_current_catalog", tracked_load)
+    created = products.create_product("napoleon", recipe_id="fact_card_set")
+    assert calls == ["napoleon"]
+    assert created == products.get_product("napoleon", created["record"]["product_id"])
+
+
+def test_unchanged_graph_keeps_the_wire_format_without_reserializing(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from dataclasses import asdict
+
+    store, products, _, _ = _services(tmp_path)
+    products.create_product("napoleon", recipe_id="fact_card_set")
+    engine = DigitalProductEngineService(store=store)
+    state = engine.get_state("napoleon")
+    catalog = store.load_current_catalog("napoleon")
+    for record in (catalog.items[0], state):
+        assert record.to_dict() == json.loads(json.dumps(asdict(record)))
+
+    def unexpected_write(*args):
+        pytest.fail("An unchanged graph should not be serialized or written")
+
+    monkeypatch.setattr(type(state), "to_dict", unexpected_write)
+    monkeypatch.setattr(store, "save_engine_state", unexpected_write)
+    assert engine.get_state("napoleon") == state

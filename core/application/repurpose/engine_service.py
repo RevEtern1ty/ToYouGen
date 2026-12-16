@@ -44,7 +44,7 @@ class DigitalProductEngineService:
         if not reconcile and saved is not None:
             return saved
         state = self._reconcile(topic_id, saved)
-        if saved is None or saved.to_dict() != state.to_dict():
+        if state is not saved:
             self.store.save_engine_state(state)
         return state
 
@@ -308,8 +308,8 @@ class DigitalProductEngineService:
         )
         if saved is None:
             return candidate
-        comparable_saved = replace(saved, updated_at=candidate.updated_at)
-        if comparable_saved.to_dict() == candidate.to_dict():
+        # Reuse the loaded state when the typed graph is identical.
+        if saved == candidate:
             return saved
         return replace(candidate, updated_at=self._now())
 

@@ -129,14 +129,27 @@ class KnowledgeItem:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            **asdict(self),
+            "knowledge_id": self.knowledge_id,
             "type": self.type.value,
+            "title": self.title,
+            "body": self.body,
+            "short_body": self.short_body,
+            "language": self.language,
             "origin": self.origin.value,
-            "verification_status": self.verification_status.value,
             "source_refs": list(self.source_refs),
             "claim_refs": list(self.claim_refs),
             "scene_refs": list(self.scene_refs),
+            "script_revision": self.script_revision,
             "visual_refs": list(self.visual_refs),
+            "verification_status": self.verification_status.value,
+            "evidence_strength": self.evidence_strength,
+            "approval_status": self.approval_status,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+            "origin_hash": self.origin_hash,
+            "stale": self.stale,
+            "answer": self.answer,
+            "date_label": self.date_label,
             "metadata": dict(self.metadata),
         }
 

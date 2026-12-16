@@ -277,7 +277,7 @@ class RepurposeStore:
         root = self.repurpose_root(state.topic_id) / "engine"
         path = filesystem_path(ensure_within_root(root / "state.v2.json", root))
         with self._lock:
-            return atomic_write_json(path, state.to_dict())
+            return atomic_write_json(path, state.to_dict(), indent=None)
 
     def load_engine_state(self, topic_id: str) -> DigitalProductEngineState | None:
         root = self.repurpose_root(topic_id) / "engine"

@@ -173,7 +173,14 @@ class ProductService:
             f"Topic={topic_id} | Product={product_id} | Recipe={recipe.recipe_id} | "
             f"Slots={len(slots)}"
         )
-        return self.get_product(topic_id, product_id)
+        # The response describes the same catalog snapshot used to build the product.
+        return self._product_payload(
+            record,
+            revision,
+            include_revision=True,
+            catalog=catalog,
+            current_bindings=context.get("upstream_bindings"),
+        )
 
     def create_bundle(
         self,

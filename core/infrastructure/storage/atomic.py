@@ -33,7 +33,7 @@ def atomic_write_text(path: Path, text: str, *, encoding: str = "utf-8") -> Path
     return path
 
 
-def atomic_write_json(path: Path, data: object, *, indent: int = 2) -> Path:
+def atomic_write_json(path: Path, data: object, *, indent: int | None = 2) -> Path:
     payload = json.dumps(data, indent=indent, ensure_ascii=False)
     return atomic_write_text(path, payload)
 

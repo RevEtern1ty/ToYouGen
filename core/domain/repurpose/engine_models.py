@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass, field
 from enum import Enum
 from typing import Any, Mapping
 
-from core.domain.repurpose.models import KnowledgeType, canonical_sha256
+from core.domain.repurpose.models import KnowledgeType, _safe_id, _sha256, canonical_sha256
 from exceptions.validation import ValidationError
 
 
@@ -130,7 +130,7 @@ class UsageRights:
             raise ValidationError("rights reviewed_at must be a string or null")
 
     def to_dict(self) -> dict[str, Any]:
-        return {**asdict(self), "status": self.status.value}
+        return {**vars(self), "status": self.status.value}
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "UsageRights":
@@ -160,8 +160,11 @@ class KnowledgeNodeState:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            **asdict(self),
+            "knowledge_id": self.knowledge_id,
             "knowledge_type": self.knowledge_type.value,
+            "revision_number": self.revision_number,
+            "is_current": self.is_current,
+            "content_sha256": self.content_sha256,
             "rights": self.rights.to_dict(),
             "product_usage_ids": list(self.product_usage_ids),
         }
@@ -305,7 +308,7 @@ class ProductDependency:
         _sha256(self.source_sha256, "dependency source_sha256")
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        return vars(self).copy()
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "ProductDependency":
@@ -651,19 +654,6 @@ def _strict(value: Mapping[str, Any], model: type, label: str) -> dict[str, Any]
     if unknown:
         raise ValidationError(f"unknown {label} fields: {', '.join(unknown)}")
     return dict(value)
-
-
-def _safe_id(value: Any, name: str) -> None:
-    from core.domain.repurpose.models import _safe_id as validate_safe_id
-
-    validate_safe_id(value, name)
-
-
-def _sha256(value: Any, name: str) -> None:
-    if not isinstance(value, str) or len(value) != 64 or any(
-        char not in "0123456789abcdef" for char in value
-    ):
-        raise ValidationError(f"{name} must be a lowercase SHA-256")
 
 
 def _positive_int(value: Any, name: str) -> None:
