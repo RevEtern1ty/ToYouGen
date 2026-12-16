@@ -92,3 +92,27 @@ def test_prompt_aliases_use_the_canonical_template(cli):
     assert cli("prompt", "validate", "work", "--stage", "scenes")["valid"]
     preview = cli("regenerate", "downstream", "work", "script_path", "--plan")
     assert "validation" in preview["outputs"]
+
+
+def test_text_export_and_quality_do_not_bypass_the_video_gate(cli, tmp_path):
+    from core.application.artifacts.approval_service import ApprovalService
+    from core.application.artifacts.revision_service import ArtifactRevisionService
+    from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
+    from core.infrastructure.storage.approval_store import ApprovalStore
+    from core.infrastructure.storage.revision_store import RevisionStore
+
+    cli("project", "create", "work")
+    root = tmp_path / "runtime"
+    ref = ArtifactRef(ArtifactKind.FINAL_SCRIPT)
+    store = RevisionStore(root / "outputs")
+    revision = ArtifactRevisionService(store).create_revision("work", ref, "An approved draft.")
+    ApprovalService(ApprovalStore(root / "outputs"), store).approve_revision("work", ref, revision.revision_id)
+    report = cli("quality", "report", "work", "--strict", expected=4)
+    assert not report["ok"]
+    assert cli("quality", "validate", "work")["target_id"] == revision.revision_id
+    result = cli("export", "final-script", "work", "--format", "md")
+    assert result["target_id"] == revision.revision_id
+    assert "An approved draft." in Path(result["path"]).read_text(encoding="utf-8")
+    assert not cli("export", "video-package", "work", expected=4)["exported"]
+    assert not cli("export", "video-package", "work", "--allow-incomplete")["exported"]
+    assert not list((root / "exports").rglob("*.mp4"))

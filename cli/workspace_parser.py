@@ -51,3 +51,24 @@ def add_workspace_commands(commands) -> None:
             parser.add_argument("--no-approve", action="store_true")
             parser.add_argument("--comment")
             parser.add_argument("--expected-draft-sha", help="Required when replacing an existing draft")
+
+    quality = commands.add_parser("quality", help="Inspect or check an exact final script")
+    checks = quality.add_subparsers(dest="quality_cmd", required=True)
+    for action in ("report", "validate", "fact-check"):
+        check = _action(checks, action)
+        _script_target(check)
+        check.add_argument("--strict", action="store_true", help="Fail if evidence is missing, stale or unsuccessful")
+
+    export = commands.add_parser("export", help="Export text or a validated video package")
+    exports = export.add_subparsers(dest="export_cmd", required=True)
+    text = _action(exports, "final-script")
+    _script_target(text)
+    text.add_argument("--format", choices=("txt", "md", "json"), default="txt")
+    video = _action(exports, "video-package")
+    video.add_argument("--dir")
+    video.add_argument("--allow-incomplete", action="store_true", help="Report missing requirements without publishing incomplete video")
+
+
+def _script_target(parser: ArgumentParser) -> None:
+    parser.add_argument("--target", choices=("approved", "draft", "latest", "revision"), default="approved")
+    parser.add_argument("--revision")

@@ -1,3 +1,4 @@
+from cli.commands.export_commands import handle_export
 from cli.commands.artifact_commands import handle_artifact
 from cli.commands.project_commands import handle_project
 from cli.commands.clean_commands import handle_clean
@@ -15,6 +16,7 @@ from cli.commands.regenerate_commands import (
     handle_regenerate,
 )
 from cli.commands.quality_commands import (
+    handle_quality,
     handle_fact_check_artifact,
     handle_validate_artifact,
 )
@@ -27,6 +29,12 @@ from core.infrastructure.logging.logger import log
 
 
 def handle_command(args) -> int:
+
+    if args.command == "export":
+        return handle_export(args)
+
+    if args.command == "quality":
+        return handle_quality(args)
 
     if args.command == "project":
         return handle_project(args)
