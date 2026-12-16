@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -95,3 +96,38 @@ def test_release_scripts_parse_in_windows_powershell() -> None:
         capture_output=True,
         text=True,
     )
+
+
+@pytest.mark.skipif(
+    shutil.which("powershell.exe") is None,
+    reason="The native checksum gate needs Windows PowerShell",
+)
+def test_windows_bootstrap_rejects_an_edited_lock(tmp_path):
+    lock = tmp_path / "visitor dependencies.txt"
+    checksum = tmp_path / "visitor dependencies.sha256"
+    lock.write_bytes((ROOT / "requirements-lock.txt").read_bytes())
+    checksum.write_bytes((ROOT / "requirements-lock.sha256").read_bytes())
+    command = r"""
+$ErrorActionPreference = 'Stop'
+. .\scripts\release_common.ps1
+$context = [pscustomobject]@{
+    Requirements = $env:DEMO_TEST_LOCK
+    RequirementsChecksum = $env:DEMO_TEST_CHECKSUM
+}
+Assert-ToYouGenRequirementsLock -Context $context
+"""
+
+    def verify():
+        return subprocess.run(
+            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command],
+            cwd=ROOT, capture_output=True,
+            env={**os.environ, "DEMO_TEST_LOCK": str(lock), "DEMO_TEST_CHECKSUM": str(checksum)},
+        )
+
+    valid = verify()
+    assert valid.returncode == 0, valid.stderr
+    # Change only the disposable copy and require a checksum-specific failure.
+    lock.write_bytes(lock.read_bytes() + b"# unexpected change\n")
+    invalid = verify()
+    assert invalid.returncode != 0
+    assert b"does not match" in invalid.stderr
