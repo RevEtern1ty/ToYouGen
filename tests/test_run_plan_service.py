@@ -119,3 +119,18 @@ def test_cluster_honors_the_selected_range(monkeypatch):
     )
     assert result.is_success()
     assert seen == [("demo", "generate_outline", "assemble_script")]
+
+
+def test_complete_auto_resume_has_no_work(tmp_path, monkeypatch, temp_topics_file):
+    from core.service import run_plan_service
+
+    (tmp_path / "data" / "demo").mkdir(parents=True)
+    register_topic("demo", title="Demo", status="approved")
+    monkeypatch.setattr(run_plan_service, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(run_plan_service, "OUTPUT_DIR", tmp_path / "output")
+    monkeypatch.setattr(run_plan_service, "resolve_auto_resume_step", lambda *a, **kw: None)
+
+    plan = build_run_plan("demo", mock=True, product="text", resume_from="auto")
+
+    assert plan["steps"] == []
+    assert plan["resume_from"] is None

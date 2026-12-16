@@ -73,6 +73,7 @@ def build_run_plan(
 
     resolved_resume_from = resume_from
     resume_note = None
+    already_complete = False
     if discovered_artifacts and not provenance_matches and resume_from is not None:
         resolved_resume_from = None
         resume_note = f"Ignored stale resume request: {resume_from}"
@@ -84,10 +85,11 @@ def build_run_plan(
             resume_note = f"AUTO resume resolved to {auto_step}"
         else:
             resolved_resume_from = None
+            already_complete = True
             resume_note = "Nothing to resume"
 
     steps = select_steps(build_pipeline_steps(product), resolved_resume_from, until_step)
-    planned_steps = _plan_steps(steps, usable_artifacts) if resume_note != "Nothing to resume" else []
+    planned_steps = [] if already_complete else _plan_steps(steps, usable_artifacts)
 
     return {
         "topic": topic,

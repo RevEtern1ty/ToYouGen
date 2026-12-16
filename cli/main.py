@@ -35,9 +35,12 @@ def _run(args) -> int:
 
             return handle_doctor(args)
         return handle_command(args)
-    except (ToYouGenError, OSError, ValueError) as error:
+    except ToYouGenError as error:
+        log(f"Pipeline failed: {error}")
+        return error.exit_code
+    except (OSError, ValueError) as error:
         log(f"Command failed: {error}")
-        return getattr(error, "exit_code", 2)
+        return 2
 
 
 if __name__ == "__main__":

@@ -63,7 +63,7 @@ def test_status_and_config_succeed_for_available_topic(
     assert cli_main.main() == 0
 
 
-def test_step_timeout_returns_controlled_generation_exit_code(monkeypatch):
+def test_step_timeout_returns_controlled_generation_exit_code(monkeypatch, capsys):
     messages = []
     monkeypatch.setattr("sys.argv", ["toyougen", "list"])
     monkeypatch.setattr(
@@ -72,14 +72,10 @@ def test_step_timeout_returns_controlled_generation_exit_code(monkeypatch):
         lambda args: (_ for _ in ()).throw(StepTimeout("slow step")),
     )
     monkeypatch.setattr(cli_main, "log", messages.append)
-    monkeypatch.setattr(
-        cli_main.traceback,
-        "print_exc",
-        lambda: pytest.fail("controlled timeout must not print a traceback"),
-    )
 
     assert cli_main.main() == 3
     assert messages == ["Pipeline failed: slow step"]
+    assert "Traceback" not in capsys.readouterr().err
 
 
 def _patch_query_roots(tmp_path, monkeypatch):
