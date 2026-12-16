@@ -19,7 +19,10 @@ git ls-remote origin
 
 Do not continue if the URL is different from the trusted remote above.
 
-## Current qualified recovery point
+## Historical Step 25 recovery point
+
+For the integrated application, use the [current main setup](../README.md)
+with Python 3.11 or newer. The remaining steps reproduce the earlier milestone.
 
 | Item | Value |
 | --- | --- |
@@ -108,6 +111,7 @@ Start the recovered application against the isolated data root:
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\start.ps1 `
   -DataRoot $dataRoot `
+  -Port 8877 `
   -NoBrowser
 Invoke-RestMethod http://127.0.0.1:8877/api/operator/health
 powershell -NoProfile -ExecutionPolicy Bypass -File .\stop.ps1 `
