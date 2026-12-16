@@ -4,20 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 
 from core.domain.repurpose import ListingDraft, MarketplaceProfile, get_marketplace_profile
 from exceptions.validation import ValidationError
-
-
-class MarketplaceAdapter(Protocol):
-    profile: MarketplaceProfile
-
-    def validate_listing(self, listing: ListingDraft) -> tuple[dict[str, Any], ...]: ...
-
-    def validate_package(self, files: tuple[Path, ...]) -> tuple[dict[str, Any], ...]: ...
-
-    def package_label(self) -> str: ...
 
 
 @dataclass(frozen=True)

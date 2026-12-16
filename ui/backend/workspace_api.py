@@ -2896,22 +2896,6 @@ def _drain_available_body(
         connection.settimeout(previous_timeout)
 
 
-def read_binary_body(
-    handler: BaseHTTPRequestHandler,
-    *,
-    max_bytes: int = MAX_BINARY_BODY_BYTES,
-) -> bytes:
-    upload = read_binary_upload(
-        handler,
-        temp_root=RUNTIME_ROOT / ".ingest",
-        max_bytes=max_bytes,
-    )
-    try:
-        return upload.read_bytes(max_bytes=max_bytes)
-    finally:
-        upload.cleanup()
-
-
 def read_binary_upload(
     handler: BaseHTTPRequestHandler,
     *,

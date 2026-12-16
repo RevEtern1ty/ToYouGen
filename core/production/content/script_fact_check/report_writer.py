@@ -5,17 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from core.infrastructure.storage.atomic import atomic_publish_files, atomic_write_json
+from core.infrastructure.storage.atomic import atomic_publish_files
 from core.production.content.script_fact_check.models import Claim, FactCheckReport
-
-
-def write_claims(path: Path, claims: list[Claim]) -> Path:
-    payload = [claim.to_dict() for claim in claims]
-    return atomic_write_json(path, payload)
-
-
-def write_fact_report(path: Path, report: FactCheckReport) -> Path:
-    return atomic_write_json(path, report.to_dict())
 
 
 def write_fact_artifacts(

@@ -4,16 +4,20 @@ import pytest
 
 import core.pipeline.pipeline as pipeline
 from core.domain.config.generation_config import GenerationConfig
+from core.infrastructure.storage import lock_store
 from exceptions.validation import ValidationError
 
 
-def test_topic_lock_has_explicit_unsuccessful_outcome(monkeypatch):
-    monkeypatch.setattr(pipeline, "is_topic_locked", lambda topic: True)
+def test_topic_lock_has_explicit_unsuccessful_outcome(tmp_path, monkeypatch):
+    monkeypatch.setattr(lock_store, "OUTPUT_DIR", tmp_path)
+    lock_store.lock_topic("demo")
 
     result = pipeline.run("demo", mock=True)
 
     assert result.outcome == "topic_locked"
     assert not result.is_success()
+    lock_store.unlock_topic("demo")
+    assert not pipeline.is_topic_locked("demo")
 
 
 def test_dry_run_has_explicit_successful_outcome_without_status_write(monkeypatch):

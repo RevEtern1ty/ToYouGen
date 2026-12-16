@@ -1,7 +1,6 @@
 """Validate generation options and their dependent settings."""
 
 from dataclasses import dataclass, field, fields
-from enum import Enum
 
 from core.domain.config.url_validation import (
     require_http_endpoint,
@@ -22,11 +21,6 @@ SUPPORTED_CONFIG_SECTIONS = frozenset(
         "pipeline",
     }
 )
-
-
-class SceneMode(str, Enum):
-    AUTO = "auto"
-    FIXED = "fixed"
 
 
 STYLE_PRESETS = frozenset(

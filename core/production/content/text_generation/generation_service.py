@@ -650,21 +650,6 @@ def _parse_object(raw_response: str, label: str) -> dict:
     return data
 
 
-def _build_document(raw_response: str, label: str, factory):
-    return _build_document_from_data(_parse_object(raw_response, label), label, factory)
-
-
-def _build_and_validate(
-    raw_response: str,
-    label: str,
-    factory,
-    validation: Callable[[Any], None],
-):
-    document = _build_document(raw_response, label, factory)
-    _validate_generated(label, lambda: validation(document))
-    return document
-
-
 def _build_scene_plan_response(
     raw_response: str,
     outline: OutlineDocument,
