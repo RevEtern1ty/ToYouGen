@@ -1,0 +1,20 @@
+# Only send application files to the builder. Keep local outputs and secrets private.
+**
+!requirements-lock.txt
+!requirements-lock.sha256
+!release.json
+!topics.example.yaml
+!cli/
+!cli/**
+!core/
+!core/**
+!exceptions/
+!exceptions/**
+!ui/
+!ui/**
+**/__pycache__/
+**/*.pyc
+**/.env*
+**/*.local.yaml
+**/*secrets*
+**/*.log
