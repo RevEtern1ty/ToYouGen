@@ -1,3 +1,5 @@
+"""Collect pipeline run options from the desktop interface."""
+
 from __future__ import annotations
 
 import tkinter as tk

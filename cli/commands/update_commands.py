@@ -1,3 +1,5 @@
+"""Apply pipeline updates starting from a changed step or file."""
+
 from core.application.pipeline_operation.update_pipeline import (
     update_artifact,
     update_topic,

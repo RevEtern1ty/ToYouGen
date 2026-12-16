@@ -1,3 +1,5 @@
+"""Display and update the scrollable command output."""
+
 from __future__ import annotations
 
 import tkinter as tk

@@ -1,3 +1,5 @@
+"""Manage topic selection and actions in the desktop interface."""
+
 from __future__ import annotations
 
 import tkinter as tk

@@ -1,3 +1,5 @@
+"""Preview and run a queue of eligible topics."""
+
 from core.infrastructure.logging.logger import log
 from core.pipeline.pipeline import run
 from core.service.queue_service import (

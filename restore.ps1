@@ -1,3 +1,4 @@
+# Restore a project from a verified runtime backup.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]

@@ -1,3 +1,5 @@
+"""Inspect, render and activate versioned prompt templates."""
+
 from __future__ import annotations
 
 import json

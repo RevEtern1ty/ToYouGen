@@ -1,3 +1,5 @@
+"""Construct CLI commands for actions in the desktop interface."""
+
 from __future__ import annotations
 
 import sys

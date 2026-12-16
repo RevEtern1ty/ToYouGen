@@ -1,3 +1,5 @@
+"""Route project knowledge and digital product requests to Repurpose Studio."""
+
 from __future__ import annotations
 
 from collections.abc import Callable

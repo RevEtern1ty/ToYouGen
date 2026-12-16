@@ -1,3 +1,4 @@
+# Stop the local server owned by the selected runtime.
 [CmdletBinding()]
 param(
     [string]$DataRoot = "",

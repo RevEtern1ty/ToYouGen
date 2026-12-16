@@ -1,3 +1,5 @@
+"""Initialize topics, change their status and transfer verified backups."""
+
 import json
 from pathlib import Path
 

@@ -1,3 +1,5 @@
+"""Route parsed commands to the matching application handlers."""
+
 from cli.commands.export_commands import handle_export
 from cli.commands.artifact_commands import handle_artifact
 from cli.commands.project_commands import handle_project

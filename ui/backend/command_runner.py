@@ -1,3 +1,5 @@
+"""Run batch commands on behalf of the local server and capture their output."""
+
 from __future__ import annotations
 
 import os

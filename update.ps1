@@ -1,3 +1,4 @@
+# Check the release and refresh the installed application environment.
 [CmdletBinding()]
 param(
     [string]$DataRoot = "",

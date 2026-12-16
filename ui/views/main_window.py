@@ -1,3 +1,5 @@
+"""Connect desktop panels and dispatch user actions."""
+
 from __future__ import annotations
 
 import queue

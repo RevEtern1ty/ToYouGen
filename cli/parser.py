@@ -1,3 +1,5 @@
+"""Define the command tree, aliases, defaults and argument constraints."""
+
 import argparse
 
 from cli.workspace_parser import add_workspace_commands

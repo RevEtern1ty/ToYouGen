@@ -1,3 +1,4 @@
+# Launch the installed local server and open the browser when it is ready.
 [CmdletBinding()]
 param(
     [string]$DataRoot = "",

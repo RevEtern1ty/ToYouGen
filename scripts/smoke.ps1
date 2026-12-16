@@ -1,3 +1,4 @@
+# Run a local batch smoke test with disposable project data.
 param(
     [string]$Topic = "smoke_test"
 )

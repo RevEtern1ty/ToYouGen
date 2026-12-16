@@ -1,3 +1,4 @@
+# Remove the installed application according to the selected data policy.
 [CmdletBinding()]
 param(
     [string]$DataRoot = "",

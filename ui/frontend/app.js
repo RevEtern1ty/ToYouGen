@@ -1,3 +1,4 @@
+// Connect workspace actions, asynchronous jobs and browser navigation.
 import {
   ApiError,
   request,

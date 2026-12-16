@@ -1,3 +1,5 @@
+"""Regenerate selected text stages or assemble the current scene scripts."""
+
 from __future__ import annotations
 
 import json

@@ -1,3 +1,5 @@
+"""Show a summary of the generated script for a topic."""
+
 from core.service.inspect_service import inspect_topic
 
 

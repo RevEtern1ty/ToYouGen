@@ -1,3 +1,5 @@
+"""Choose the Python interpreter used to launch CLI subprocesses."""
+
 from __future__ import annotations
 
 import sys

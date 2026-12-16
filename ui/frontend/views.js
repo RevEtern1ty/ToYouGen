@@ -1,3 +1,4 @@
+// Render project screens and review controls from current workspace data.
 import {
   VIEW_LABELS,
   artifactStatus,

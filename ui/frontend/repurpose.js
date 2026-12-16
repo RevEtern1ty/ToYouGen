@@ -1,3 +1,4 @@
+// Manage knowledge, product designs and listing drafts in Repurpose Studio.
 import { request, topicPath } from "./api.js";
 import { getLocale, t } from "./i18n.js";
 

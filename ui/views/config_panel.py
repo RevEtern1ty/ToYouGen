@@ -1,3 +1,5 @@
+"""Display configuration controls for the selected topic."""
+
 from __future__ import annotations
 
 import tkinter as tk

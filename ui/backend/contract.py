@@ -1,3 +1,5 @@
+"""Describe the operations and choices available to browser clients."""
+
 from __future__ import annotations
 
 from ui.backend.validation import (

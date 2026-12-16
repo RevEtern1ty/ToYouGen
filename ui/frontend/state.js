@@ -1,3 +1,4 @@
+// Keep browser selections and workflow state consistent across views.
 import { t } from "./i18n.js";
 
 export const VIEW_LABELS = {

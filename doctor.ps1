@@ -1,3 +1,4 @@
+# Check the installed environment and managed runtime.
 [CmdletBinding()]
 param(
     [string]$DataRoot = "",

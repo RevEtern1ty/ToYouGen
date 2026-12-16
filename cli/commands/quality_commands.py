@@ -1,3 +1,5 @@
+"""Run revision-specific validation and report the freshness of quality checks."""
+
 from __future__ import annotations
 
 import json

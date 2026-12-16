@@ -1,3 +1,4 @@
+// Guide operators through their first project and resume saved progress.
 import { t } from "./i18n.js";
 
 const STORAGE_KEY = "toyougen.firstVideoGuide.v1";

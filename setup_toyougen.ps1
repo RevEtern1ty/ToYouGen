@@ -1,3 +1,4 @@
+# Prepare the Python environment for a development checkout.
 [CmdletBinding()]
 param()
 

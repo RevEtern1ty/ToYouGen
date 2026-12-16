@@ -1,3 +1,4 @@
+# Build the Windows source archive and its checksum.
 [CmdletBinding()]
 param(
     [string]$OutputDirectory = ""

@@ -1,3 +1,5 @@
+"""Build a deterministic source archive and its release manifest."""
+
 from __future__ import annotations
 
 import argparse

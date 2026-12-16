@@ -1,3 +1,5 @@
+"""Display the current state of a topic and its generated outputs."""
+
 from core.infrastructure.logging.logger import log
 from core.pipeline.registry.step_registry import pipeline_artifact_keys
 from core.service.status_service import get_topic_status

@@ -1,3 +1,4 @@
+# Exercise installation and launch from a clean Windows source archive.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]

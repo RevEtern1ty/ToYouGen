@@ -1,3 +1,5 @@
+"""Build HTTP responses for JSON, downloads and ranged media playback."""
+
 from __future__ import annotations
 
 import json

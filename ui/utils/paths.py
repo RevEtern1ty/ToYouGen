@@ -1,3 +1,5 @@
+"""Resolve the checkout paths used by desktop commands."""
+
 from pathlib import Path
 
 

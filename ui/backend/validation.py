@@ -1,3 +1,5 @@
+"""Validate API parameters before forwarding them to application services."""
+
 from __future__ import annotations
 
 import re

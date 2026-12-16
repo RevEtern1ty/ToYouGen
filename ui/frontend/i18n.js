@@ -1,3 +1,4 @@
+// Select the interface language and format localized messages.
 const SUPPORTED_LOCALES = Object.freeze(["en", "ru"]);
 const DEFAULT_LOCALE = "en";
 const STORAGE_KEY = "toyougen.locale";

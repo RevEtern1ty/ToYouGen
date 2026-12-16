@@ -1,3 +1,4 @@
+# Share runtime paths, process checks and release helpers across launchers.
 Set-StrictMode -Version Latest
 
 function Get-ToYouGenReleaseContext {

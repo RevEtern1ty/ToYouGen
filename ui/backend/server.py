@@ -1,3 +1,5 @@
+"""Bind the local HTTP server and serve the workspace and API routes."""
+
 from __future__ import annotations
 
 import os

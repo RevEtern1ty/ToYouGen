@@ -1,3 +1,4 @@
+// Organize the help topics and their links to workspace actions.
 export const HELP_SECTIONS = Object.freeze([
   "about",
   "storage",

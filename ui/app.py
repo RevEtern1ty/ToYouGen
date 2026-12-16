@@ -1,3 +1,5 @@
+"""Start the local browser workspace and serve the frontend."""
+
 from __future__ import annotations
 
 import argparse

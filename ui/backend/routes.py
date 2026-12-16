@@ -1,3 +1,5 @@
+"""Match API paths and HTTP methods to their request handlers."""
+
 from __future__ import annotations
 
 import threading

@@ -1,3 +1,5 @@
+"""Apply, remove and inspect locks on steps and artifacts."""
+
 from core.application.topic.lock_topic import (
     get_topic_locks,
     lock_topic_artifact,

@@ -1,3 +1,4 @@
+# Diagnose the development checkout and its Python environment.
 [CmdletBinding()]
 param()
 

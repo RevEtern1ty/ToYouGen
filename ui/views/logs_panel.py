@@ -1,3 +1,5 @@
+"""Present command output in the desktop log panel."""
+
 from __future__ import annotations
 
 import tkinter as tk

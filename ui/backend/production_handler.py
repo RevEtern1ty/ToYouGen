@@ -1,3 +1,5 @@
+"""Map production API requests to the shared command service."""
+
 from __future__ import annotations
 
 from collections.abc import Callable

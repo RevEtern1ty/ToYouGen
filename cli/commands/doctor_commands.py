@@ -1,3 +1,5 @@
+"""Report environment readiness and return strict diagnostic exit codes."""
+
 import json
 
 from core.infrastructure.logging.logger import log

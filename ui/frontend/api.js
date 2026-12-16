@@ -1,3 +1,4 @@
+// Send local API requests, upload media and translate server errors.
 export class ApiError extends Error {
   constructor(message, { code = "REQUEST_FAILED", status = 0, details = {} } = {}) {
     super(message);

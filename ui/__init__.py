@@ -1,1 +1,1 @@
-"""Local UI prototype package."""
+"""Expose the local browser workspace and desktop compatibility client."""

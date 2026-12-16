@@ -1,3 +1,4 @@
+// Resolve context-sensitive help for the active form field.
 import { t } from "./i18n.js";
 
 function defineField(

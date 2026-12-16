@@ -1,3 +1,4 @@
+# Set up the Python environment and initialize a managed ToYouGen runtime.
 [CmdletBinding()]
 param(
     [string]$DataRoot = "",

@@ -1,3 +1,4 @@
+# Stop the server started from the development checkout.
 [CmdletBinding()]
 param()
 

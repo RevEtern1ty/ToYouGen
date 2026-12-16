@@ -1,3 +1,5 @@
+"""Translate browser editing requests into workspace operations."""
+
 from __future__ import annotations
 
 import json

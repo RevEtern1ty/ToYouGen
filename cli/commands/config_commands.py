@@ -1,3 +1,5 @@
+"""Inspect, validate and update effective topic settings."""
+
 import json
 
 from core.infrastructure.logging.logger import log

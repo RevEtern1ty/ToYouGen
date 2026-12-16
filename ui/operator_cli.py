@@ -1,3 +1,5 @@
+"""Run runtime maintenance, backup and recovery operations from the terminal."""
+
 from __future__ import annotations
 
 import argparse
