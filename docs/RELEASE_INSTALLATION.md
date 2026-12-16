@@ -2,18 +2,18 @@
 
 ## Delivery model
 
-`1.0.0-rc.1` is delivered only as a Windows source bootstrap. It creates an
+The Windows release is delivered as a source bootstrap. It creates an
 isolated Python virtual environment and runs the local web application through
-PowerShell launchers. It is not an offline installer or a portable executable
-bundle. See `ADR-001-WINDOWS-DELIVERY.md` for the decision and support boundary.
+PowerShell launchers. The first install downloads packages from the configured
+package index.
 
 ## Prerequisites
 
-- Windows 10 or 11;
-- 64-bit Python 3.10 or newer, available through `py -3` or `python`;
-- internet access to a configured Python package index for a fresh install;
-- Git only when `update.ps1` must update a source checkout;
-- compatible FFmpeg and ffprobe executables for media rendering;
+- Windows 10 or 11.
+- 64-bit Python 3.11 or newer, available through `py -3` or `python`.
+- Internet access to a configured Python package index for a fresh install.
+- Git only when `update.ps1` must update a source checkout.
+- Compatible FFmpeg and ffprobe executables for media rendering.
 - enough free storage for source media, renders, exports, and backups.
 
 The archive does not embed Python, wheels, FFmpeg, or ffprobe. An installation
@@ -25,10 +25,10 @@ Place the ZIP and its sibling checksum in one directory, then compare:
 
 ```powershell
 Get-FileHash `
-  .\ToYouGen-1.0.0-rc.1-windows-source-bootstrap.zip `
+  .\ToYouGen-1.0.0-rc.2-windows-source-bootstrap.zip `
   -Algorithm SHA256
 Get-Content `
-  .\ToYouGen-1.0.0-rc.1-windows-source-bootstrap.zip.sha256
+  .\ToYouGen-1.0.0-rc.2-windows-source-bootstrap.zip.sha256
 ```
 
 Extract the verified archive to a normal user-writable directory. Do not run it
@@ -113,6 +113,8 @@ From a clean tracked revision:
 .\build_release.ps1
 ```
 
-The build refuses tracked modifications. It creates a deterministic archive,
-an archive checksum, and `release-manifest.json` containing the source revision,
-delivery contract, and SHA-256 for every member.
+The build requires a clean tracked revision. It packages the application,
+operating guides, and verification files. Historical audit inputs and evidence
+remain in Git. The archive checksum is written next to the ZIP.
+`release-manifest.json` contains the source revision, delivery contract, and
+SHA-256 for every member.

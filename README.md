@@ -1,389 +1,86 @@
 # ToYouGen
 
-ToYouGen is a local-first content production workspace written in Python.
-Its canonical production graph is shared by the browser workspace and supported
-CLI adapters, with versioned artifacts from research through final delivery.
-
-The project is intentionally built **as a real engineering system**, not a demo script.
-
----
-
-## Table of Contents
-
-1. [Project Goals](#project-goals)
-2. [Current Status](#current-status)
-3. [Key Features](#key-features)
-4. [Architecture Overview](#architecture-overview)
-5. [Project Structure](#project-structure)
-6. [Pipeline Flow](#pipeline-flow)
-7. [Getting Started](#getting-started)
-8. [CLI Usage](#cli-usage)
-9. [Pipeline Output](#pipeline-output)
-10. [Mock Mode](#mock-mode)
-11. [Testing](#testing)
-12. [Future Plans](#future-plans)
-
----
-
-## Project Goals
-
-This project is developed with **three clear purposes**:
-
-1. **Skill Development**
-   - Deepen understanding of Python as a language
-   - Practice clean architecture, error handling, and data flow
-   - Build experience with pipeline orchestration and CLI tooling
-
-2. **Portfolio Project**
-   - Serve as a technical project for potential employers
-   - Demonstrate ability to design maintainable, extensible systems
-   - Show real-world engineering decisions (artifacts, results, observability)
-
-3. **Commercial Foundation**
-   - Act as a base for a future content-production toolchain
-   - Target use cases:
-     - YouTube content generation
-     - Etsy / digital store automation
-   - Designed to evolve into a production-ready system
-
----
-
-## Current Status
-
- **The project is under active development**
-
-- The canonical browser/application production graph is implemented and stable
-- Mock execution mode is fully supported
-- Production text generation separates loopback local HTTP, consent-bound
-  remote HTTPS, and OpenAI Responses providers
-- Windows DPAPI secret protection, explicit provider qualification state, and
-  versioned price provenance
-- Legacy mock media and Tk surfaces are deprecated with an explicit migration window
-
----
-
-## Key Features
-
-- Browser workspace with supported CLI production adapters
-- Topic-based pipeline processing
-- Deterministic pipeline order
-- Modular production steps
-- Unified step interface
-- Topic registry with lifecycle states
-- Mock execution mode
-- Structured pipeline artifacts
-- Versioned global and per-topic prompt templates
-- Artifact-level regeneration with explicit downstream stale state
-- Hash-bound validation and fact-check reports
-- Managed local sources and revision-bound content-quality reports
-- Versioned scene TTS with mock, manual, and ElevenLabs provider paths
-- Versioned scene visuals, manual image/video import, and thumbnail approval
-- Deterministic local FFmpeg rendering with resumable jobs and media validation
-- Local-first Repurpose Studio with traceable project knowledge, versioned product
-  recipes, print rendering, Etsy listing drafts, immutable exports, and bundles
-- Persistent local generation jobs for HTTP polling
-- Full pipeline execution report in JSON
-- Controlled and observable error handling
-- Isolated and reproducible tests
-
-Repurpose Studio is an optional post-production workspace; it does not add a gate to
-the canonical video workflow. See the [Repurpose Studio overview](docs/REPURPOSE_STUDIO.md)
-and [user guide](docs/REPURPOSE_USER_GUIDE.md).
-
----
-
-## Architecture Overview
-
-ToYouGen is structured around a **pipeline orchestration model**.
-
-### Core ideas
-
-Each pipeline step:
-- Performs a single responsibility
-- Accepts a common input signature
-- Returns structured artifacts
-- Reports execution metadata
-- Can succeed or fail independently
-
-The pipeline itself:
-- Controls execution order
-- Collects results
-- Persists execution data
-- Remains independent from step implementation details
-
-This design makes the system:
-- Easy to debug
-- Easy to extend
-- Ready for UI / CI integration
-
----
-
-## Project Structure
-
-```text
-
-ToYouGen/
-│
-├── cli/                    # CLI entry points
-│   ├── main.py             # Run pipeline
-│   └── init_topic.py       # Initialize new topic
-│
-├── core/
-│   ├── pipeline/           # Pipeline orchestration
-│   │   ├── pipeline.py
-│   │   └── result.py
-│   │
-│   ├── production/         # Pipeline steps
-│   │   ├── validate_topic.py
-│   │   ├── fact_check.py
-│   │   ├── generate_outline.py
-│   │   ├── generate_scenes.py
-│   │   ├── generate_scene_scripts.py
-│   │   ├── assemble_script.py
-│   │   ├── tts_generate.py
-│   │   ├── generate_images.py
-│   │   ├── generate_pdf.py
-│   │   └── generate_markdown.py
-│   │
-│   └── paths.py            # Centralized path management
-│
-├── data/                   # Topic input data
-│   └── <topic_name>/
-│
-├── output/                 # Pipeline results
-│   └── <topic_name>/
-│
-├── exceptions/             # Custom exception hierarchy
-├── utils/                  # Logging, helpers
-├── topics.example.yaml     # Empty local-registry template
-├── topics.yaml             # Local registry created at runtime
-├── requirements.txt
-└── README.md
-
-```
----
-
-## Pipeline Flow
-
-Pipeline execution follows a strict, deterministic order.
-Each step is executed sequentially and recorded in the pipeline result.
-
-### Execution Order
-
-1. `validate_topic`  
-   Verifies that the topic input structure is complete and valid.
-
-2. `fact_check`  
-   Parses and validates factual statements from the topic context.
-
-3. `generate_outline`
-   Builds a structured outline from topic context and validated facts.
-
-4. `generate_scenes`
-   Converts the outline into a structured scene plan.
-
-5. `generate_scene_scripts`
-   Generates narration for each planned scene.
-
-6. `assemble_script` / `validate_script` / `fact_check_script`
-   Assembles and validates the final text artifact and checks its claims against
-   the offline topic evidence.
-
-7. Product-specific steps
-
-   - `text` stops after the validated and offline-checked script artifacts.
-   - `etsy` adds Markdown and PDF outputs.
-   - `video` adds mock-only audio, images, video, shorts, and metadata.
-   - `all` runs both document and video product steps.
-
-`text` is the default product and the only boundary that can use the configured
-local HTTP text provider without entering mock-only asset steps.
-
-8. `tts_generate` (`video` / `all` only)
-   Converts the generated script into audio narration.
-
-9. `generate_images` (`video` / `all` only)
-   Generates one image per script segment.
-
-10. Remaining product steps
-    Video runs video/shorts/metadata steps; Etsy runs Markdown/PDF steps.
-
-The legacy CLI video product still uses its deterministic mock asset steps.
-The browser **Audio**, **Visuals**, and **Render** workspaces are separate
-production workflows.
-Audio supports mock generation, manual import, and ElevenLabs TTS. Visuals
-supports editable prompts, immutable image/video import, deterministic mock
-generation, an optional loopback local HTTP image adapter, scene coverage,
-thumbnail approval, and license-aware export. Render assembles approved
-revision-bound media locally with FFmpeg, generates SRT subtitles, validates
-the final H.264/AAC MP4 with ffprobe, and adds a valid current video to export.
-The legacy CLI image, video, and shorts steps remain mock-only.
-
-Pipeline mode and provider selection are strict. `--mock` always selects the
-deterministic mock provider. A run without `--mock` is `REAL` and requires
-`script.generation.provider: local_http`; `provider: mock` is rejected during
-preflight before any topic status or output is written. Products `video` and
-`all` are also rejected during real-mode preflight while their asset adapters
-remain mock-only. The selected provider is persisted as `text_provider` in
-`pipeline_result.json`.
-
-`script.generation` is the only supported text-provider configuration section.
-The obsolete top-level `text` section is rejected with a migration error, as are
-other unknown top-level generation config sections.
-
-The only config loader is
-`core/application/config/generation_config_loader.py`. It merges typed defaults,
-`core/config/app.yaml`, optional `core/config/app.local.yaml`, and finally
-`data/<topic>/config.yaml`. The obsolete repository-root `config.yaml` is not a
-supported config source.
-
-The test suite exercises the complete `REAL` text pipeline through an ephemeral
-loopback HTTP server, including request envelopes and persisted raw responses.
-This verifies the local HTTP adapter contract without calling an external model;
-it does not measure model quality or prove a configured external endpoint is
-available.
-
----
-
-### Step Behavior
-
-Each pipeline step:
-
-- Can succeed or fail independently
-- Produces structured artifacts (files, metadata)
-- Reports execution time and status
-- Is recorded in the pipeline result
-
-A failure in one step does not necessarily stop the entire pipeline
-(depending on `fail_fast` configuration).
-Without a CLI override, `pipeline.fail_fast` from the effective config is used.
-`--fail-fast` forces stop-on-error and `--no-fail-fast` allows independent later
-steps to continue when their own requirements are available.
-Both modes persist the partial `pipeline_result.json`; a failed run leaves the
-topic in `error`, never silently in `processing`.
-
----
-
-## Getting Started
-
-For the release-candidate Windows workflow, use
-[Release Installation](docs/RELEASE_INSTALLATION.md),
-[Release Update](docs/RELEASE_UPDATE.md), and
-[Release Backup](docs/RELEASE_BACKUP.md). For the legacy development launcher,
-use [Windows Installation](docs/INSTALLATION_WINDOWS.md) and the
-[Daily Operator Guide](docs/DAILY_OPERATOR_GUIDE.md). The local launchers handle
-setup, duplicate-safe startup, health checks, and graceful shutdown.
-
-### Requirements
-
-- Python **3.11+**
-- Git
-- Windows / Linux / macOS
-- (Recommended) Terminal or PowerShell
-- (Recommended) PyCharm
-
-### Clone the Repository
-
-This is the easiest way to get the project running when reviewing the code.
-
-#### PyCharm
-
-- Open the IDE
-- On the Welcome screen (or via **File → New → Project from Version Control**), choose **Clone Repository**
-- Select **Repository URL**
-- Make sure **Version control** is set to `Git`
-- Paste the repository URL into the **URL** field
-
-```bash
-git clone https://github.com/RevEtern1ty/ToYouGen.git
-cd ToYouGen
+ToYouGen is a local workspace for producing narrated videos. Start with a brief
+and sources, edit and approve the outline and scripts, add narration and visuals,
+then render a video and export a package with its inputs and revision history.
+Repurpose Studio can turn approved project material into versioned digital
+products and listing drafts.
+
+## Run ToYouGen
+
+Use the release archive or open a checkout of the matching release revision.
+Extract the archive before running its commands. The first install needs Python
+3.11 or newer and access to a Python package index. Python, a browser, and the
+built-in mock text provider are sufficient for the first editorial walkthrough.
+FFmpeg and ffprobe are needed for MP4 rendering.
+
+### Windows 10 or 11
+
+Open PowerShell in the extracted ToYouGen directory and run both commands.
+The second opens your browser when the local server is ready.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -LegacyMode Skip
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start.ps1
 ```
 
-### Create Virtual Environment
+Open <http://127.0.0.1:8765/> if the browser stays closed. Use `-Port 8877` with
+`start.ps1` if that port is in use, and then open <http://127.0.0.1:8877/>.
+Run `stop.ps1` to stop the server. Projects are kept in `%LOCALAPPDATA%\ToYouGen`
+by default. The release installation guide covers custom paths and legacy data.
+[Windows release installation](docs/RELEASE_INSTALLATION.md)
 
-- Windows (PowerShell)
-```bash
-python -m venv .venv
-.venv\Scripts\activate
+### Linux or macOS source checkout
 
-```
+Run these commands from the source directory in a POSIX-compatible shell, then
+open <http://127.0.0.1:8765/>. Use the same `TOYOUGEN_RUNTIME_ROOT` each time to
+keep access to your projects. Press Ctrl+C in the terminal to stop the server.
 
-- Linux / macOS
-```bash
+```sh
 python3 -m venv .venv
-source .venv/bin/activate
+.venv/bin/python -m pip install -r requirements-lock.txt
+export TOYOUGEN_RUNTIME_ROOT="$PWD/../ToYouGen-data"
+.venv/bin/python -m ui.operator_cli migrate
+.venv/bin/python -m ui.app
 ```
 
-### Install Dependencies
+The packaged Windows bootstrap and the manual source launch use the same local
+browser workspace. macOS is a manual source path and is outside the Windows
+bootstrap qualification.
 
-```bash
-pip install -r requirements.txt
-```
+## First review
 
-Verify the interpreter, required distributions, and PDF namespace:
+1. If **Doctor** opens, select **Open Projects**. On a manual launch that skipped
+   runtime initialization, complete **Back up and migrate** first.
+2. Select **Create video project** and enter a title, a central question, and an
+   audience. For example, use *How a bicycle hub works* and *Curious cyclists*.
+3. Open **Write**, click **Generate** on **Outline**, and wait for the job.
+   Edit the title, click **Save draft**, and then click **Approve**.
+4. Open **History** under **Review** to see how generated and approved revisions
+   are recorded. Reopening the browser preserves the project and revision history.
 
-```bash
-python -m cli.main doctor
-```
+A fresh installation defaults to deterministic mock output. The walkthrough
+needs no API key or separate model. The user guide covers the full path through scene
+scripts, offline quality checks, media, and export. You can also use Help in the
+application for the guided first-video workflow.
+[First-video user guide](docs/BROWSER_MVP_FIRST_VIDEO.md)
 
-If `doctor` reports legacy `fpdf`, do not install it alongside `fpdf2`. In an
-otherwise healthy environment, remove and restore the shared namespace with:
+## Architecture
 
-```bash
-python -m pip uninstall --yes fpdf
-python -m pip install --force-reinstall "fpdf2>=2.8.6" "Pillow>=10.0"
-```
+- `ui/frontend/` renders the browser workspace and calls typed local HTTP routes
+  in `ui/backend/`.
+- `core/application/` owns generation, edits, approval, validation, render,
+  export, and the optional Repurpose workflow. Supported production CLI commands
+  delegate to the same services.
+- `core/domain/` defines revisions, dependencies, and production contracts.
+  `core/infrastructure/` persists them as local files with guarded paths.
+- `core/production/` connects text providers and runs media processing. The
+  older product pipeline under `core/pipeline/` is a compatibility surface.
 
-If the virtual environment points to a Python installation that was moved or
-removed, create a new venv with an available Python and reinstall
-`requirements.txt`; a venv is not portable across interpreter installations.
-
-On Windows, verify the project virtual environment before running the CLI or UI:
-
-```powershell
-.\.venv\Scripts\python.exe -c "import yaml; print('yaml ok')"
-.\.venv\Scripts\python.exe -m cli.main doctor
-.\.venv\Scripts\python.exe -m cli.main list
-.\.venv\Scripts\python.exe -m ui.app
-```
-
-## Browser Workspace
-
-The local browser workspace is the canonical production surface for the full
-first-video editorial flow. Supported CLI commands use the same application
-services and versioned artifact storage:
-
-```powershell
-.\.venv\Scripts\python.exe -m ui.app --host 127.0.0.1 --port 8765
-```
-
-Open `http://127.0.0.1:8765/`. The workspace supports project and context
-management, versioned prompts, outline and scene editing, scene scripts, final
-assembly, revision history, quality jobs, safe manual media imports, publishing
-readiness, local video rendering, and deterministic export packages.
-
-Its seven-stage Project-to-Deliver navigation is derived from persisted backend
-evidence. It progressively reveals advanced screens, reports blockers without
-inventing local completion state, guides first-run schema preparation, and uses
-visibility-aware job refresh intervals.
-
-Browser writes call application services directly through typed local HTTP
-routes. They do not construct or execute CLI subprocesses. Text and prompt
-writes use content hashes for compare-and-swap conflict protection; approval is
-always a separate action. Generation and quality work is persisted as jobs and
-survives a browser reload.
-
-See [Browser MVP and first-video export](docs/BROWSER_MVP_FIRST_VIDEO.md) for
-the operator workflow, API groups, asset validation, readiness rules, package
-layout, and current limitations.
-See [Local Video Rendering](docs/VIDEO_RENDERING.md) for FFmpeg setup, render
-profiles, subtitles, job recovery, validation, and final-video export.
-See [Canonical Production Pipeline](docs/CANONICAL_PRODUCTION_PIPELINE.md) for
-the command schema, effective-spec contract, dependency rules, and legacy
-migration dates.
-See [Workflow UX Contract](docs/WORKFLOW_UX_CONTRACT.md) for the stage-state
-machine, progressive navigation, first-run, polling, responsive, and
-accessibility contracts.
+The text provider can use an explicitly configured local model or a supported
+remote service. Local quality reports compare claims with supplied evidence.
+The architecture guides explain how the browser, providers, and stored revisions
+connect. [Project map](docs/PROJECT_MAP.md) · [Production pipeline](docs/CANONICAL_PRODUCTION_PIPELINE.md)
 
 ---
 

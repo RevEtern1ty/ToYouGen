@@ -203,25 +203,20 @@ signature-checked; subtitle text is decoded and structurally validated.
 
 Readiness has three aggregate states:
 
-- `NOT_READY`: at least one required check is missing.
-- `READY_WITH_WARNINGS`: required checks pass but optional production inputs
-  or quality reports are missing.
+- `NOT_READY`: at least one required check blocks export.
+- `READY_WITH_WARNINGS`: required checks pass and warnings remain for review.
 - `READY`: all checks pass.
 
-The two required checks are an approved final script and absence of recognized
-placeholder markers. Validation, fact-check, audio attachment, audio
-readability, known audio duration, per-scene visual coverage, matching validated
-render, timed subtitles, title, description, tags, thumbnail, and local sources
-are reported separately.
-Quality reports only pass when they match the currently approved final-script
-revision and are not stale.
+Required checks include an approved script without placeholders, current
+structure and fact-check reports, a current content-quality analysis without
+blockers, and a validated MP4 for the approved script within the configured
+duration limit. The export screen also lists warnings about optional production
+inputs and metadata. Quality reports must match the approved revision and hash.
 
-An export can be created in `READY` or `READY_WITH_WARNINGS` state so an editor
-can receive a useful package before every optional production asset exists.
-`NOT_READY` blocks package creation. The manifest preserves the exact readiness
-result and missing optional items. Readiness and package content are both
-calculated from approved revisions; a newer draft remains untouched and cannot
-silently change the package.
+Create the package in `READY` state. In `READY_WITH_WARNINGS`, record a reasoned
+override for the listed warnings and the approved script revision. `NOT_READY`
+blocks package creation. The manifest records readiness and the exact approved
+inputs used for the package.
 
 ## Export Package
 

@@ -17,8 +17,10 @@ state, port, and recent logs. Support bundles exclude secrets and project media.
 
 ## Python is not found
 
-Install 64-bit Python 3.10 or newer with the Python Launcher, open a new
-PowerShell session, and rerun `install.ps1`.
+Install 64-bit Python 3.11 or newer with the Python Launcher, open a new
+PowerShell session, and rerun `install.ps1`. If an existing `.venv` points to
+Python 3.10, stop the app and rename `.venv` before reinstalling. The virtual
+environment contains installed packages and the managed project root is separate.
 
 ## Dependencies cannot be installed
 

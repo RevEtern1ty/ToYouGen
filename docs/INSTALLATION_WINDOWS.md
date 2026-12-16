@@ -6,7 +6,7 @@ workflow does not require editing YAML or JSON files.
 ## Requirements
 
 - Windows 10 or Windows 11.
-- Python 3.10 or newer available as `py -3` or `python`.
+- Python 3.11 or newer available as `py -3` or `python`.
 - A modern browser.
 - Internet access during the first setup so Python packages can be installed.
 

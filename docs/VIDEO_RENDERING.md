@@ -142,9 +142,9 @@ codecs, size, subtitle revision, and validation state.
 
 ## Export integration
 
-The normal first-video export remains available with warnings when no final
-render exists. When a current validated render matches the approved final
-script, the immutable export also contains:
+The first-video package requires a current validated render that matches the
+approved final script and stays within the configured duration limit. The
+immutable package contains these files:
 
 ```text
 video/final_video.mp4

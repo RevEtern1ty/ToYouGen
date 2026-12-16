@@ -11,7 +11,7 @@ whether secrets are configured, never their values.
 
 ## The setup script fails
 
-Confirm Python 3.10 or newer is installed and available as `py -3` or `python`.
+Confirm Python 3.11 or newer is installed and available as `py -3` or `python`.
 Then rerun `setup_toyougen.ps1`. Review
 `output\.toyougen\logs\setup.log` for the exact package error.
 

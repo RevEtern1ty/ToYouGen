@@ -5,6 +5,18 @@ Versioning and this document follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+
+- The package CI builds and verifies the tracked release without a preinstalled
+  `.venv`, then installs and starts the extracted archive in a separate runtime.
+- An existing browser workspace reopens on reload. Approval prompts the editor
+  to save any in-progress edits first. Per-scene script approval also works
+  before the remaining scene scripts exist.
+- The local launcher reports address and port failures and supports IPv6
+  loopback. Portable artifact lock paths are normalized before validation.
+- The release archive excludes internal audit evidence and working instructions.
+  Updates validate the same dependency checksum as fresh installs.
+
 ### Added
 
 - A project-scoped Repurpose Studio for deriving traceable knowledge from approved
@@ -18,6 +30,8 @@ Versioning and this document follows Keep a Changelog.
 
 ### Security
 
+- Python 3.11 or newer and updated Pillow and fpdf2 versions are required for
+  installation, updates, and environment diagnostics.
 - Fail-closed factual, rights, stale-revision, cross-project, path-containment, image
   signature, decompression-bomb, and effective-DPI checks for product publication.
 
