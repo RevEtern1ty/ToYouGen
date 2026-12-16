@@ -5,6 +5,27 @@ Versioning and this document follows Keep a Changelog.
 
 ## [Unreleased]
 
+## [1.0.0-rc.3] - 2026-12-16
+
+### Added
+
+- Project, revision, job, prompt, quality and export commands now use the
+  production workspace. A separate importer copies earlier Text Factory
+  projects into a new runtime and keeps the original files intact.
+- Portable topic packages use verified backups. Restoring to a different
+  project ID copies inputs and clears generated state.
+- The CLI guide includes a local walkthrough and a bounded batch example.
+
+### Fixed
+
+- Querying jobs leaves active workers running. Controlled failures keep their
+  exit codes and JSON responses stay separate from console diagnostics.
+- The batch runner and its preview honor the requested step range for a
+  single topic or a cluster. Completed automatic resumes have no work.
+- CLI video exports enforce the same readiness checks as the browser.
+
+## [1.0.0-rc.2] - 2026-12-11
+
 ### Fixed
 
 - The package CI builds and verifies the tracked release without a preinstalled

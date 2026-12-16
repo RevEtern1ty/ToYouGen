@@ -25,10 +25,10 @@ Place the ZIP and its sibling checksum in one directory, then compare:
 
 ```powershell
 Get-FileHash `
-  .\ToYouGen-1.0.0-rc.2-windows-source-bootstrap.zip `
+  .\ToYouGen-1.0.0-rc.3-windows-source-bootstrap.zip `
   -Algorithm SHA256
 Get-Content `
-  .\ToYouGen-1.0.0-rc.2-windows-source-bootstrap.zip.sha256
+  .\ToYouGen-1.0.0-rc.3-windows-source-bootstrap.zip.sha256
 ```
 
 Extract the verified archive to a normal user-writable directory. Do not run it
