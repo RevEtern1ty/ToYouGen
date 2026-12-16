@@ -1,3 +1,5 @@
+"""Inspect the installed release and coordinate runtime upgrades."""
+
 from __future__ import annotations
 
 import json

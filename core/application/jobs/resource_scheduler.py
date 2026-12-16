@@ -1,3 +1,5 @@
+"""Schedule work against the available execution resources."""
+
 from __future__ import annotations
 
 import threading

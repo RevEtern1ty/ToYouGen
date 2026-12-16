@@ -1,3 +1,5 @@
+"""Approve a revision or snapshot a draft before recording its approval."""
+
 from __future__ import annotations
 
 from collections.abc import Callable

@@ -1,3 +1,5 @@
+"""Rank product suggestions against the knowledge available in a project."""
+
 from __future__ import annotations
 
 from collections import Counter

@@ -1,3 +1,5 @@
+"""Coordinate narration generation, review and reuse across scene revisions."""
+
 from __future__ import annotations
 
 import hashlib

@@ -1,3 +1,5 @@
+"""Restrict filesystem removal to the authorized project roots."""
+
 from __future__ import annotations
 
 import shutil

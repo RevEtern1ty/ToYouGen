@@ -1,3 +1,5 @@
+"""Persist narration records and locate their audio files."""
+
 from __future__ import annotations
 
 import hashlib

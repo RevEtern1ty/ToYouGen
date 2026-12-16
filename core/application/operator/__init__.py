@@ -1,3 +1,5 @@
+"""Expose local installation, maintenance and recovery operations."""
+
 from core.application.operator.backup_service import BackupService
 from core.application.operator.diagnostics_service import DiagnosticsService
 from core.application.operator.recovery_service import RecoveryService

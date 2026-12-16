@@ -1,3 +1,5 @@
+"""Expose the current production stage for a project."""
+
 from core.application.workflow.state_service import (
     WORKFLOW_SCHEMA_VERSION,
     WorkflowSnapshot,

@@ -1,3 +1,5 @@
+"""Expose the production commands shared by the CLI and web server."""
+
 from core.application.production.command_service import (
     PRODUCTION_COMMAND_SCHEMA_VERSION,
     ProductionCommand,

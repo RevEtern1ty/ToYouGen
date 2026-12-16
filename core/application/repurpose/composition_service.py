@@ -1,3 +1,5 @@
+"""Compose the pages and elements required by a product recipe."""
+
 from __future__ import annotations
 
 import math

@@ -1,3 +1,5 @@
+"""Present prompt previews and editing actions to the project workspace."""
+
 from __future__ import annotations
 
 from datetime import datetime, timezone

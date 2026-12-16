@@ -1,3 +1,5 @@
+"""Slice ordered records and report the bounds of a requested page."""
+
 from __future__ import annotations
 
 from typing import Any, Mapping, Sequence

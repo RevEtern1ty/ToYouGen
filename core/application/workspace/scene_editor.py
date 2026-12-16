@@ -1,3 +1,5 @@
+"""Manage scene plan edits and the ordering of individual scenes."""
+
 from __future__ import annotations
 
 from pathlib import Path

@@ -1,3 +1,5 @@
+"""Manage product revisions and their selected knowledge items."""
+
 from __future__ import annotations
 
 from dataclasses import replace

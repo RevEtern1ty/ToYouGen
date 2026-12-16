@@ -1,3 +1,5 @@
+"""Build and revise marketplace listing drafts for a product."""
+
 from __future__ import annotations
 
 import json

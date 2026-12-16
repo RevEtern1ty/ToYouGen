@@ -1,3 +1,5 @@
+"""Export an exact script revision, current approval or explicit draft."""
+
 from __future__ import annotations
 
 import json

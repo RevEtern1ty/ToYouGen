@@ -1,3 +1,5 @@
+"""Persist visual asset records and their scene associations."""
+
 from __future__ import annotations
 
 import hashlib

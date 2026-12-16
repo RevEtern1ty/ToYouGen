@@ -1,3 +1,5 @@
+"""Materialize versioned artifacts at the paths used by the batch pipeline."""
+
 from __future__ import annotations
 
 import json

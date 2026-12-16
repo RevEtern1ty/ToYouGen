@@ -1,3 +1,5 @@
+"""Expose the revision, approval and draft services used by the workspace."""
+
 from core.application.artifacts.approval_service import ApprovalService
 from core.application.artifacts.compatibility_service import (
     ArtifactCompatibilityService,

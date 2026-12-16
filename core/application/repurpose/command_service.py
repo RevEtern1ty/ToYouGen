@@ -1,3 +1,5 @@
+"""Dispatch Repurpose Studio requests to project-scoped operations."""
+
 from __future__ import annotations
 
 import hashlib

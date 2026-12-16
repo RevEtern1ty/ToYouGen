@@ -1,3 +1,5 @@
+"""Create, inspect and manage projects in the shared topic registry."""
+
 from __future__ import annotations
 
 import hashlib

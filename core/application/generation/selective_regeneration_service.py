@@ -1,3 +1,5 @@
+"""Run a requested generation stage while retaining unaffected revisions."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

@@ -1,3 +1,5 @@
+"""Manage mutable drafts and guard edits against concurrent changes."""
+
 from __future__ import annotations
 
 from collections.abc import Callable

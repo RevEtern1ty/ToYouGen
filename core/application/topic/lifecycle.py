@@ -1,3 +1,5 @@
+"""Check whether the current topic state permits the requested operation."""
+
 from core.infrastructure.storage.topic_registry import get_topic
 from exceptions.validation import ValidationError
 

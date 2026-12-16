@@ -1,3 +1,5 @@
+"""Resolve step and artifact locks and update their stored state."""
+
 from core.infrastructure.storage.lock_store import (lock_step,unlock_step,lock_artifact,unlock_artifact,load_locks,
 )
 from core.pipeline.artifacts.artifacts import ARTIFACTS_BY_KEY

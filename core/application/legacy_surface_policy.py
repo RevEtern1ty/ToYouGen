@@ -1,3 +1,5 @@
+"""Identify supported legacy commands and their replacements."""
+
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass

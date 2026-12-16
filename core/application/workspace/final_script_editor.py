@@ -1,3 +1,5 @@
+"""Edit and approve the assembled script for a project."""
+
 from __future__ import annotations
 
 from pathlib import Path

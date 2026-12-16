@@ -1,3 +1,5 @@
+"""Persist render plans and execution results for a project."""
+
 from __future__ import annotations
 
 import hashlib

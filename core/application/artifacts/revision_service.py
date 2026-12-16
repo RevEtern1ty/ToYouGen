@@ -1,3 +1,5 @@
+"""Create immutable artifact revisions and link them to their predecessors."""
+
 from __future__ import annotations
 
 from collections.abc import Callable

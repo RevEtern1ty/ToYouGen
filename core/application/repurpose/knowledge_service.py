@@ -1,3 +1,5 @@
+"""Track extracted knowledge and detect changes in its source revisions."""
+
 from __future__ import annotations
 
 from dataclasses import replace

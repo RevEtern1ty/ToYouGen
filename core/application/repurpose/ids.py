@@ -1,3 +1,5 @@
+"""Generate and check identifiers for knowledge and product records."""
+
 from __future__ import annotations
 
 from uuid import uuid4

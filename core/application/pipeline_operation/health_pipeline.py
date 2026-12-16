@@ -1,3 +1,5 @@
+"""Check the topic inputs and generated artifacts available to the pipeline."""
+
 from pathlib import Path
 from typing import Any, Dict, List
 

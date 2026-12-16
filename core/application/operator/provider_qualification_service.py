@@ -1,3 +1,5 @@
+"""Check whether configured providers can satisfy production requirements."""
+
 from __future__ import annotations
 
 import hashlib

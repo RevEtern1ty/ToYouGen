@@ -1,3 +1,5 @@
+"""Render product pages and previews for the requested print formats."""
+
 from __future__ import annotations
 
 import hashlib

@@ -1,3 +1,5 @@
+"""Assemble the topic workspace from project data, revisions and approvals."""
+
 from __future__ import annotations
 
 import hashlib

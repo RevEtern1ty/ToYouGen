@@ -1,3 +1,5 @@
+"""Edit the script associated with a single scene."""
+
 from __future__ import annotations
 
 from pathlib import Path

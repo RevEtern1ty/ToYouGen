@@ -1,3 +1,5 @@
+"""Derive and validate stable project identifiers."""
+
 from __future__ import annotations
 
 import json

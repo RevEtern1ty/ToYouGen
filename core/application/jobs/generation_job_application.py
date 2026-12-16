@@ -1,3 +1,5 @@
+"""Translate generation requests into executable jobs and capture their results."""
+
 from __future__ import annotations
 
 from pathlib import Path

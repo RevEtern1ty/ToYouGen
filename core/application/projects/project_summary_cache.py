@@ -1,3 +1,5 @@
+"""Cache project summaries and refresh them when their inputs change."""
+
 from __future__ import annotations
 
 import hashlib

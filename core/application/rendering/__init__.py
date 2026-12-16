@@ -1,3 +1,5 @@
+"""Plan and track video production from reviewed media."""
+
 from core.application.rendering.render_plan_service import RenderPlanService
 from core.application.rendering.render_store import RenderStore
 from core.application.rendering.subtitle_service import SubtitleService

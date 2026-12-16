@@ -1,3 +1,5 @@
+"""Read application logs for the operator interface."""
+
 from __future__ import annotations
 
 import json

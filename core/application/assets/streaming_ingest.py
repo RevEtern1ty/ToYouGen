@@ -1,3 +1,5 @@
+"""Stage bounded upload streams while hashing the incoming bytes."""
+
 from __future__ import annotations
 
 import hashlib

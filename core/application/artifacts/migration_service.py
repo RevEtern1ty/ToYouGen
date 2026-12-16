@@ -1,3 +1,5 @@
+"""Import unversioned pipeline outputs into the revision store."""
+
 from __future__ import annotations
 
 from collections.abc import Callable

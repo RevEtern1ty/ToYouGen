@@ -1,3 +1,5 @@
+"""Route operator credentials through the configured secret storage backend."""
+
 from __future__ import annotations
 
 from typing import Any, Mapping, Protocol

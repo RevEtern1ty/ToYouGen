@@ -1,3 +1,5 @@
+"""Track job progress, cancellation requests and interrupted work."""
+
 from __future__ import annotations
 
 import threading

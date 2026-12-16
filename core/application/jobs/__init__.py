@@ -1,3 +1,5 @@
+"""Expose generation jobs and their resource scheduling rules."""
+
 from core.application.jobs.generation_job_service import (
     GenerationJobRunner,
     GenerationJobService,

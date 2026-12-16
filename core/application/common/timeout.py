@@ -1,3 +1,5 @@
+"""Limit how long the caller waits for a step running in a worker thread."""
+
 import threading
 from collections.abc import Callable
 from typing import TypeVar

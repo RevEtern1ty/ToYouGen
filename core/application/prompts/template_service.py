@@ -1,3 +1,5 @@
+"""Validate and store the active prompt template for each generation stage."""
+
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping

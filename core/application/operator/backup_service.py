@@ -1,3 +1,5 @@
+"""Create verified project archives and restore them without overwriting projects."""
+
 from __future__ import annotations
 
 import hashlib

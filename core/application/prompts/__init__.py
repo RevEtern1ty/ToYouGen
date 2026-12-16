@@ -1,3 +1,5 @@
+"""Manage project-specific prompt templates and rendering."""
+
 from core.application.prompts.history_service import (
     PromptHistoryService,
     PromptRevisionCompareResult,

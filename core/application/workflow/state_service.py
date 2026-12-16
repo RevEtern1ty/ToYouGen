@@ -1,3 +1,5 @@
+"""Derive workflow progress and the next available actions from project state."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

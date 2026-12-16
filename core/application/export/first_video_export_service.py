@@ -1,3 +1,5 @@
+"""Check export readiness and assemble a versioned video delivery package."""
+
 from __future__ import annotations
 
 import hashlib

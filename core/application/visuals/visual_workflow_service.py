@@ -1,3 +1,5 @@
+"""Coordinate visual generation, selection and review across scene revisions."""
+
 from __future__ import annotations
 
 import os

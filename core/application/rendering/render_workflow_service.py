@@ -1,3 +1,5 @@
+"""Coordinate render execution and expose the status of generated video."""
+
 from __future__ import annotations
 
 import os

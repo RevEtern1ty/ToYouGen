@@ -1,3 +1,5 @@
+"""Define the revision and scene summaries returned to workspace clients."""
+
 from __future__ import annotations
 
 import re

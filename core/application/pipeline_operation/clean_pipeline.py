@@ -1,3 +1,5 @@
+"""Remove selected generated outputs while honoring project locks."""
+
 from pathlib import Path
 import shutil
 

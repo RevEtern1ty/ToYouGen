@@ -1,3 +1,5 @@
+"""Substitute declared variables into prompt text and report invalid inputs."""
+
 from __future__ import annotations
 
 import json

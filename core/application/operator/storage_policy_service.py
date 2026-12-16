@@ -1,3 +1,5 @@
+"""Apply storage limits and identify data eligible for cleanup."""
+
 from __future__ import annotations
 
 import hashlib

@@ -1,3 +1,5 @@
+"""Coordinate product design, rights checks and versioned marketplace rules."""
+
 from __future__ import annotations
 
 from dataclasses import replace

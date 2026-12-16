@@ -1,3 +1,5 @@
+"""Preserve scene identifiers across edits and legacy plan migrations."""
+
 from __future__ import annotations
 
 import hashlib

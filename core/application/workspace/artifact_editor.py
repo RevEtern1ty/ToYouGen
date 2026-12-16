@@ -1,3 +1,5 @@
+"""Resolve editor state and save changes against the expected artifact version."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

@@ -1,3 +1,5 @@
+"""Register and retrieve project sources for editorial review."""
+
 from __future__ import annotations
 
 import hashlib

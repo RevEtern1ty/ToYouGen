@@ -1,3 +1,5 @@
+"""Compare workspace content across drafts and saved revisions."""
+
 from __future__ import annotations
 
 from pathlib import Path

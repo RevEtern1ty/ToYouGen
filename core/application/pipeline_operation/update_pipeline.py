@@ -1,3 +1,5 @@
+"""Invalidate downstream outputs when a step or input file changes."""
+
 from core.infrastructure.logging.logger import log
 from core.application.config.generation_config_loader import load_generation_config
 from core.application.pipeline_operation.clean_pipeline import clean_step_output

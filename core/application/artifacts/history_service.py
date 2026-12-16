@@ -1,3 +1,5 @@
+"""List, compare and restore revisions while protecting referenced history."""
+
 from __future__ import annotations
 
 import difflib

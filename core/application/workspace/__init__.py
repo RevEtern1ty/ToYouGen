@@ -1,3 +1,5 @@
+"""Expose editable project state to the browser workspace."""
+
 from core.application.workspace.artifact_editor import ArtifactEditorService
 from core.application.workspace.compare_service import ArtifactCompareService
 from core.application.workspace.final_script_editor import (

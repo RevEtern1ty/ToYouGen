@@ -1,3 +1,5 @@
+"""Inspect and compare saved versions of prompt templates."""
+
 from __future__ import annotations
 
 import difflib

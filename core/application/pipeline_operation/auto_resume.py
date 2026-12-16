@@ -1,3 +1,5 @@
+"""Locate the first pipeline step whose output needs to be regenerated."""
+
 from core.application.pipeline_operation.health_pipeline import build_health_report
 from core.infrastructure.logging.logger import log
 

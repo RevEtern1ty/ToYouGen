@@ -1,3 +1,5 @@
+"""Report whether a project is ready for each repurposing stage."""
+
 from __future__ import annotations
 
 

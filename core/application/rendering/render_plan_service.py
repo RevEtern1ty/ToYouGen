@@ -1,3 +1,5 @@
+"""Build a scene timeline from selected visuals, narration and render settings."""
+
 from __future__ import annotations
 
 import hashlib

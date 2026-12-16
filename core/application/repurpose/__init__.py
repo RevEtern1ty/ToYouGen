@@ -1,3 +1,5 @@
+"""Turn approved project material into versioned digital products."""
+
 from core.application.repurpose.builder_service import ProductBuilderService
 from core.application.repurpose.command_service import (
     RepurposeCommand,

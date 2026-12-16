@@ -1,3 +1,5 @@
+"""Collect local diagnostic information for troubleshooting."""
+
 from __future__ import annotations
 
 import os

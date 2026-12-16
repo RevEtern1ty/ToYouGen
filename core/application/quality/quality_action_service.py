@@ -1,3 +1,5 @@
+"""Validate scripts, compare claims with sources and detect outdated reports."""
+
 from __future__ import annotations
 
 import json

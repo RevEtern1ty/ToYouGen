@@ -1,3 +1,5 @@
+"""Validate operator preferences and resolve managed runtime directories."""
+
 from __future__ import annotations
 
 import json

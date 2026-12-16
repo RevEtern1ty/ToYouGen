@@ -1,3 +1,5 @@
+"""Resolve the content and identity of the artifact selected for a workflow."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

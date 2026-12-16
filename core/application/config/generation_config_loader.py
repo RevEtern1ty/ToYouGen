@@ -1,3 +1,5 @@
+"""Load layered generation settings and validate the resulting configuration."""
+
 from pathlib import Path
 
 import yaml

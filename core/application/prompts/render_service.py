@@ -1,3 +1,5 @@
+"""Resolve a template and prepare its variables for a render request."""
+
 from __future__ import annotations
 
 import json

@@ -1,3 +1,5 @@
+"""Record generated content with its input revisions and generation run."""
+
 from __future__ import annotations
 
 from pathlib import Path

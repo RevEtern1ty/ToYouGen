@@ -1,3 +1,5 @@
+"""Initialize a topic directory and register its title and lifecycle state."""
+
 import re
 import shutil
 import tempfile

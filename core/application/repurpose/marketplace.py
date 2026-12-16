@@ -1,3 +1,5 @@
+"""Resolve offline marketplace profiles and validate listing requirements."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

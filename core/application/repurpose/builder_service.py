@@ -1,3 +1,5 @@
+"""Select knowledge items and populate the chosen product recipe."""
+
 from __future__ import annotations
 
 import re

@@ -1,3 +1,5 @@
+"""Validate production requests and dispatch them to the owning workflow."""
+
 from __future__ import annotations
 
 import hashlib

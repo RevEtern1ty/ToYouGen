@@ -1,3 +1,5 @@
+"""Derive timed subtitle cues and write subtitle tracks."""
+
 from __future__ import annotations
 
 import hashlib

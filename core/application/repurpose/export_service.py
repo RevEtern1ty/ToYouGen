@@ -1,3 +1,5 @@
+"""Package customer files separately from internal product provenance."""
+
 from __future__ import annotations
 
 import hashlib

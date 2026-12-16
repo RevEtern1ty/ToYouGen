@@ -1,3 +1,5 @@
+"""Extract reusable knowledge from approved source material."""
+
 from __future__ import annotations
 
 import re

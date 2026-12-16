@@ -1,3 +1,5 @@
+"""Inspect uploaded media and attach it to the correct project and scene."""
+
 from __future__ import annotations
 
 import hashlib

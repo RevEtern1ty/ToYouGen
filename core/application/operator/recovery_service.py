@@ -1,3 +1,5 @@
+"""Recover interrupted project state and manage archived project data."""
+
 from __future__ import annotations
 
 import hashlib

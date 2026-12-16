@@ -1,3 +1,5 @@
+"""Edit the outline while retaining its revision history."""
+
 from __future__ import annotations
 
 from pathlib import Path
