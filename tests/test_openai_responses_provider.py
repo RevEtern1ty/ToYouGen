@@ -96,7 +96,7 @@ def test_openai_provider_posts_separated_messages_schema_and_auth():
     assert response.usage == TextProviderUsage(100, 20, 50, 150)
     assert response.estimated_cost_usd == 0.00191
     assert response.cost_estimate["status"] == "CURRENT"
-    assert response.cost_estimate["catalog_version"] == "2026-08-01.1"
+    assert response.cost_estimate["catalog_version"] == "2026-12-16.1"
 
 
 def test_openai_provider_retries_429_using_retry_after():
@@ -358,5 +358,5 @@ def _public_resolver(hostname, port, *, type):
 def _pricing_catalog():
     return PricingCatalog.from_path(
         DEFAULT_PRICING_PATH,
-        today=lambda: date(2026, 8, 1),
+        today=lambda: date(2026, 12, 16),
     )

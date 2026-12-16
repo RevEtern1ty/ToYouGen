@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "catalog_version": "2026-08-01.1",
+  "catalog_version": "2026-12-16.1",
   "entries": [
     {
       "provider": "openai",
@@ -9,10 +9,10 @@
       "currency": "USD",
       "price": "5.00",
       "unit_size": 1000000,
-      "effective_on": "2026-08-01",
-      "last_verified_on": "2026-08-01",
-      "expires_on": "2026-08-31",
-      "source_url": "https://developers.openai.com/api/docs/models/compare"
+      "effective_on": "2026-12-16",
+      "last_verified_on": "2026-12-16",
+      "expires_on": "2027-01-15",
+      "source_url": "https://developers.openai.com/api/docs/models/gpt-5.6-sol"
     },
     {
       "provider": "openai",
@@ -21,10 +21,10 @@
       "currency": "USD",
       "price": "0.50",
       "unit_size": 1000000,
-      "effective_on": "2026-08-01",
-      "last_verified_on": "2026-08-01",
-      "expires_on": "2026-08-31",
-      "source_url": "https://developers.openai.com/api/docs/models/compare"
+      "effective_on": "2026-12-16",
+      "last_verified_on": "2026-12-16",
+      "expires_on": "2027-01-15",
+      "source_url": "https://developers.openai.com/api/docs/models/gpt-5.6-sol"
     },
     {
       "provider": "openai",
@@ -33,118 +33,118 @@
       "currency": "USD",
       "price": "30.00",
       "unit_size": 1000000,
-      "effective_on": "2026-08-01",
-      "last_verified_on": "2026-08-01",
-      "expires_on": "2026-08-31",
-      "source_url": "https://developers.openai.com/api/docs/models/compare"
+      "effective_on": "2026-12-16",
+      "last_verified_on": "2026-12-16",
+      "expires_on": "2027-01-15",
+      "source_url": "https://developers.openai.com/api/docs/models/gpt-5.6-sol"
     },
     {
       "provider": "openai",
       "model": "gpt-5.6-terra",
       "unit": "input_tokens",
       "currency": "USD",
-      "price": "2.50",
+      "price": "2.00",
       "unit_size": 1000000,
-      "effective_on": "2026-08-01",
-      "last_verified_on": "2026-08-01",
-      "expires_on": "2026-08-31",
-      "source_url": "https://developers.openai.com/api/docs/models/compare"
+      "effective_on": "2026-12-16",
+      "last_verified_on": "2026-12-16",
+      "expires_on": "2027-01-15",
+      "source_url": "https://developers.openai.com/api/docs/models/gpt-5.6-terra"
     },
     {
       "provider": "openai",
       "model": "gpt-5.6-terra",
       "unit": "cached_input_tokens",
       "currency": "USD",
-      "price": "0.25",
+      "price": "0.20",
       "unit_size": 1000000,
-      "effective_on": "2026-08-01",
-      "last_verified_on": "2026-08-01",
-      "expires_on": "2026-08-31",
-      "source_url": "https://developers.openai.com/api/docs/models/compare"
+      "effective_on": "2026-12-16",
+      "last_verified_on": "2026-12-16",
+      "expires_on": "2027-01-15",
+      "source_url": "https://developers.openai.com/api/docs/models/gpt-5.6-terra"
     },
     {
       "provider": "openai",
       "model": "gpt-5.6-terra",
       "unit": "output_tokens",
       "currency": "USD",
-      "price": "15.00",
+      "price": "12.00",
       "unit_size": 1000000,
-      "effective_on": "2026-08-01",
-      "last_verified_on": "2026-08-01",
-      "expires_on": "2026-08-31",
-      "source_url": "https://developers.openai.com/api/docs/models/compare"
+      "effective_on": "2026-12-16",
+      "last_verified_on": "2026-12-16",
+      "expires_on": "2027-01-15",
+      "source_url": "https://developers.openai.com/api/docs/models/gpt-5.6-terra"
     },
     {
       "provider": "openai",
       "model": "gpt-5.6-luna",
       "unit": "input_tokens",
       "currency": "USD",
-      "price": "1.00",
+      "price": "0.20",
       "unit_size": 1000000,
-      "effective_on": "2026-08-01",
-      "last_verified_on": "2026-08-01",
-      "expires_on": "2026-08-31",
-      "source_url": "https://developers.openai.com/api/docs/models/compare"
+      "effective_on": "2026-12-16",
+      "last_verified_on": "2026-12-16",
+      "expires_on": "2027-01-15",
+      "source_url": "https://developers.openai.com/api/docs/models/gpt-5.6-luna"
     },
     {
       "provider": "openai",
       "model": "gpt-5.6-luna",
       "unit": "cached_input_tokens",
       "currency": "USD",
-      "price": "0.10",
+      "price": "0.02",
       "unit_size": 1000000,
-      "effective_on": "2026-08-01",
-      "last_verified_on": "2026-08-01",
-      "expires_on": "2026-08-31",
-      "source_url": "https://developers.openai.com/api/docs/models/compare"
+      "effective_on": "2026-12-16",
+      "last_verified_on": "2026-12-16",
+      "expires_on": "2027-01-15",
+      "source_url": "https://developers.openai.com/api/docs/models/gpt-5.6-luna"
     },
     {
       "provider": "openai",
       "model": "gpt-5.6-luna",
       "unit": "output_tokens",
       "currency": "USD",
-      "price": "6.00",
+      "price": "1.20",
       "unit_size": 1000000,
-      "effective_on": "2026-08-01",
-      "last_verified_on": "2026-08-01",
-      "expires_on": "2026-08-31",
-      "source_url": "https://developers.openai.com/api/docs/models/compare"
+      "effective_on": "2026-12-16",
+      "last_verified_on": "2026-12-16",
+      "expires_on": "2027-01-15",
+      "source_url": "https://developers.openai.com/api/docs/models/gpt-5.6-luna"
     },
     {
       "provider": "elevenlabs",
       "model": "eleven_multilingual_v2",
       "unit": "characters",
       "currency": "USD",
-      "price": "0.10",
+      "price": "0.08",
       "unit_size": 1000,
-      "effective_on": "2026-08-01",
-      "last_verified_on": "2026-08-01",
-      "expires_on": "2026-08-31",
-      "source_url": "https://join.elevenlabs.io/api/developer-api"
+      "effective_on": "2026-12-16",
+      "last_verified_on": "2026-12-16",
+      "expires_on": "2027-01-15",
+      "source_url": "https://elevenlabs.io/pricing/api"
     },
     {
       "provider": "elevenlabs",
       "model": "eleven_flash_v2_5",
       "unit": "characters",
       "currency": "USD",
-      "price": "0.05",
+      "price": "0.04",
       "unit_size": 1000,
-      "effective_on": "2026-08-01",
-      "last_verified_on": "2026-08-01",
-      "expires_on": "2026-08-31",
-      "source_url": "https://join.elevenlabs.io/api/developer-api"
+      "effective_on": "2026-12-16",
+      "last_verified_on": "2026-12-16",
+      "expires_on": "2027-01-15",
+      "source_url": "https://elevenlabs.io/pricing/api"
     },
     {
       "provider": "elevenlabs",
       "model": "eleven_turbo_v2_5",
       "unit": "characters",
       "currency": "USD",
-      "price": "0.05",
+      "price": "0.04",
       "unit_size": 1000,
-      "effective_on": "2026-08-01",
-      "last_verified_on": "2026-08-01",
-      "expires_on": "2026-08-31",
-      "source_url": "https://join.elevenlabs.io/api/developer-api"
+      "effective_on": "2026-12-16",
+      "last_verified_on": "2026-12-16",
+      "expires_on": "2027-01-15",
+      "source_url": "https://elevenlabs.io/pricing/api"
     }
   ]
 }

@@ -114,14 +114,15 @@ a provider request.
 
 ## Versioned pricing provenance
 
-`core/config/provider_pricing.v1.json` is catalog version `2026-08-01.1`.
-Every provider/model/unit entry records currency, price, unit size, effective
-date, last-verified date, expiry date, and an HTTPS source URL. The initial
-catalog covers the listed OpenAI GPT-5.6 token units and ElevenLabs
-multilingual, flash, and turbo character units. Its sources are the official
-[OpenAI model comparison](https://developers.openai.com/api/docs/models/compare)
-and [ElevenLabs developer API pricing](https://join.elevenlabs.io/api/developer-api)
-pages, verified on 2026-08-01.
+The [pricing catalog](../core/config/provider_pricing.v1.json) records the
+currency, unit size, effective date, verification window and source URL for
+each rate. The reference rates cover standard text tokens for
+[Sol](https://developers.openai.com/api/docs/models/gpt-5.6-sol),
+[Terra](https://developers.openai.com/api/docs/models/gpt-5.6-terra) and
+[Luna](https://developers.openai.com/api/docs/models/gpt-5.6-luna), plus
+[ElevenLabs character usage](https://elevenlabs.io/pricing/api).
+Long-context charges, cache writes, tools, negotiated discounts and taxes
+can change the bill. Verify the applicable rates before any paid run.
 
 Provider responses persist a structured estimate with the catalog version,
 quantities, status, amount, currency, and per-unit provenance. An estimate is
