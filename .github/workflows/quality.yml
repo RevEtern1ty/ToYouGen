@@ -42,13 +42,6 @@ jobs:
           $actual = (Get-FileHash requirements-lock.txt -Algorithm SHA256).Hash
           if ($actual.ToLowerInvariant() -ne $expected.ToLowerInvariant()) { throw "Dependency lock checksum mismatch" }
           python -m pip install --disable-pip-version-check --no-input -r requirements-lock.txt
-      - name: Report reference rates due for verification
-        run: |
-          $catalog = Get-Content core/config/provider_pricing.v1.json -Raw | ConvertFrom-Json
-          $expiry = ($catalog.entries.expires_on | Sort-Object | Select-Object -First 1)
-          if ([datetime]$expiry -le [datetime]::UtcNow.Date.AddDays(14)) {
-              Write-Output "::warning file=core/config/provider_pricing.v1.json::Review provider prices. Earliest expiry is $expiry."
-          }
       - name: Compile and check syntax
         run: |
           python -m compileall -q core cli ui scripts tests
