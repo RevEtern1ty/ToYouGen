@@ -195,6 +195,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
@@ -207,8 +209,15 @@ jobs:
           if ($actual.ToLowerInvariant() -ne $expected.ToLowerInvariant()) { throw "Dependency lock checksum mismatch" }
           python -m pip install --disable-pip-version-check --no-input -r requirements-lock.txt
       - name: Enforce language policy and multilingual behavior
+        env:
+          COMMIT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          python scripts/check_repository_language.py
+          if ($env:COMMIT_BASE -and $env:COMMIT_BASE -notmatch '^0+$') {
+              python scripts/check_repository_language.py --since-commit $env:COMMIT_BASE
+          } else {
+              python scripts/check_repository_language.py
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pytest -q -p no:cacheprovider tests/test_repository_language_policy.py tests/test_locale_quality_rules.py tests/test_multilingual_fact_safety.py
 
   package-smoke:
