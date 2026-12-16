@@ -193,6 +193,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="List supported prompt stages as JSON",
     )
 
+    prompt_list = prompt_sub.add_parser("list", help="List active text templates")
+    prompt_list.add_argument("topic")
+    validate = prompt_sub.add_parser("validate", help="Validate the selected template")
+    validate.add_argument("topic")
+    _add_prompt_stage(validate)
     prompt_get = prompt_sub.add_parser("get", help="Get active prompt")
     prompt_get.add_argument("topic")
     _add_prompt_stage(prompt_get)
@@ -203,12 +208,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     prompt_render.add_argument("topic")
     _add_prompt_stage(prompt_render)
-    prompt_render.add_argument("--variables", required=True)
+    prompt_render.add_argument("--variables", "--vars-file")
     prompt_render.add_argument("--provider")
     prompt_render.add_argument("--model")
 
     prompt_save = prompt_sub.add_parser(
-        "save",
+        "save", aliases=["set"],
         help="Create an immutable prompt revision",
     )
     prompt_save.add_argument("topic", nargs="?")
@@ -221,6 +226,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=True,
     )
 
+    prompt_save.add_argument("--no-activate", dest="select", action="store_false")
     prompt_history = prompt_sub.add_parser(
         "history",
         help="List prompt revision history",
@@ -230,13 +236,13 @@ def build_parser() -> argparse.ArgumentParser:
     _add_prompt_scope(prompt_history)
 
     prompt_compare = prompt_sub.add_parser(
-        "compare",
+        "compare", aliases=["diff"],
         help="Compare two prompt revisions",
     )
     prompt_compare.add_argument("topic", nargs="?")
     _add_prompt_stage(prompt_compare)
-    prompt_compare.add_argument("--left", required=True)
-    prompt_compare.add_argument("--right", required=True)
+    prompt_compare.add_argument("--left", "--from", required=True)
+    prompt_compare.add_argument("--right", "--to", required=True)
 
     prompt_restore = prompt_sub.add_parser(
         "restore",
@@ -248,7 +254,7 @@ def build_parser() -> argparse.ArgumentParser:
     prompt_restore.add_argument("--revision", required=True)
 
     prompt_select = prompt_sub.add_parser(
-        "select",
+        "select", aliases=["activate"],
         help="Select an existing prompt revision",
     )
     prompt_select.add_argument("topic", nargs="?")
@@ -263,6 +269,9 @@ def build_parser() -> argparse.ArgumentParser:
     prompt_reset.add_argument("topic")
     _add_prompt_stage(prompt_reset)
 
+    for action in set(prompt_sub.choices.values()):
+        action.add_argument("--json", action="store_true")
+
     regenerate_parser = sub.add_parser(
         "regenerate",
         help="Regenerate one versioned text artifact",
@@ -271,16 +280,29 @@ def build_parser() -> argparse.ArgumentParser:
         dest="regenerate_kind",
         required=True,
     )
+    downstream = regenerate_sub.add_parser("downstream", help="Preview dependencies without modifying them")
+    downstream.add_argument("topic")
+    downstream.add_argument("artifact_key", choices=("outline_path", "scenes_path", "scene_scripts_path", "script_path"))
+    downstream.add_argument("--item-id")
+    downstream.add_argument("--plan", action="store_true")
+    downstream.add_argument("--json", action="store_true")
+    final = regenerate_sub.add_parser("final-script")
+    final.add_argument("topic")
+    final.add_argument("--max-attempts", type=_positive_int, default=1)
+    final.add_argument("--json", action="store_true")
+    plan = regenerate_sub.add_parser("scene-plan")
+    plan.add_argument("topic")
+    _add_regeneration_options(plan)
     regenerate_outline = regenerate_sub.add_parser("outline")
     regenerate_outline.add_argument("topic")
     _add_regeneration_options(regenerate_outline)
     regenerate_scene = regenerate_sub.add_parser("scene")
     regenerate_scene.add_argument("topic")
-    regenerate_scene.add_argument("--scene", required=True)
+    regenerate_scene.add_argument("--scene", "--scene-id", required=True)
     _add_regeneration_options(regenerate_scene)
     regenerate_script = regenerate_sub.add_parser("scene-script")
     regenerate_script.add_argument("topic")
-    regenerate_script.add_argument("--scene", required=True)
+    regenerate_script.add_argument("--scene", "--scene-id", required=True)
     _add_regeneration_options(regenerate_script)
 
     assemble_parser = sub.add_parser(
@@ -388,10 +410,15 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _canonical_stage(value: str) -> str:
+    return {"scenes": "scene_plan", "assembly": "final_script_rewrite"}.get(value, value)
+
+
 def _add_prompt_stage(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--stage",
         required=True,
+        type=_canonical_stage,
         choices=[
             "outline",
             "scene_plan",
@@ -415,6 +442,7 @@ def _add_prompt_scope(parser: argparse.ArgumentParser) -> None:
 
 
 def _add_regeneration_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--json", action="store_true")
     parser.add_argument("--prompt-revision")
     parser.add_argument("--mock", action="store_true")
     parser.add_argument(
@@ -438,6 +466,7 @@ def _add_quality_artifact_options(
     parser.add_argument(
         "--artifact-kind",
         required=True,
+        type=_canonical_stage,
         choices=[
             "outline",
             "scene_plan",

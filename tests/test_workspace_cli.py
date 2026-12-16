@@ -84,3 +84,11 @@ def test_reading_jobs_does_not_interrupt_an_active_worker(cli, tmp_path):
     assert cli("job", "status", pending.job_id)["status"] == "RUNNING"
     assert service.get_job(pending.job_id) == started
     assert cli("job", "cancel", pending.job_id)["status"] == "CANCEL_REQUESTED"
+
+
+def test_prompt_aliases_use_the_canonical_template(cli):
+    cli("project", "create", "work")
+    assert len(cli("prompt", "list", "work")["templates"]) == 3
+    assert cli("prompt", "validate", "work", "--stage", "scenes")["valid"]
+    preview = cli("regenerate", "downstream", "work", "script_path", "--plan")
+    assert "validation" in preview["outputs"]

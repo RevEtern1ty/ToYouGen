@@ -33,7 +33,7 @@ _TEMPLATE_FILE_FIELDS = {
 
 def handle_prompt(args) -> int:
     template_service, render_service, history_service = _services()
-    command = args.prompt_cmd
+    command = {"activate": "select", "diff": "compare", "set": "save"}.get(args.prompt_cmd, args.prompt_cmd)
 
     if command == "list-stages":
         _print_json(
@@ -50,7 +50,18 @@ def handle_prompt(args) -> int:
         )
         return 0
 
+    if command == "list":
+        _print_json({"templates": [
+            template_service.get_active_template(args.topic, stage).to_dict()
+            for stage in sorted(_MVP_STAGES, key=lambda value: value.value)
+        ]})
+        return 0
     stage = PromptStage(args.stage)
+    if command == "validate":
+        revision = template_service.get_active_template(args.topic, stage)
+        result = template_service.validate_template(revision)
+        _print_json(result.to_dict())
+        return 0 if result.valid else 2
     if command == "get":
         revision = template_service.get_active_template(args.topic, stage)
         _print_json(
@@ -64,7 +75,7 @@ def handle_prompt(args) -> int:
         return 0
 
     if command == "render":
-        variables = _read_json_object(Path(args.variables))
+        variables = _read_json_object(Path(args.variables)) if args.variables else {}
         rendered = render_service.render_preview(
             args.topic,
             stage,
@@ -263,6 +274,9 @@ def _get_global_active(
 
 def _read_template_file(path: Path) -> dict[str, Any]:
     data = _read_json_object(path)
+    if "variables_schema" in data and "variable_schema" not in data:
+        data["variable_schema"] = data.pop("variables_schema")
+        data.setdefault("name", path.stem)
     unknown = sorted(set(data) - _TEMPLATE_FILE_FIELDS)
     if unknown:
         raise ValidationError(
