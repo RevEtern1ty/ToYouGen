@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime
 import logging
 from logging.handlers import RotatingFileHandler
@@ -86,19 +88,33 @@ def _file_logger() -> logging.Logger | None:
     return logger
 
 
+_STDERR_LOGS = ContextVar("stderr_logs", default=False)
+
+
+@contextmanager
+def diagnostic_stream(use_stderr: bool):
+    """Keep command output machine-readable without redirecting worker threads."""
+    token = _STDERR_LOGS.set(use_stderr)
+    try:
+        yield
+    finally:
+        _STDERR_LOGS.reset(token)
+
+
 def log(message: str):
     ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     normalized = redact_sensitive_text(normalize_console_markers(message))
     line = f"[{ts}] {normalized}"
+    stream = sys.stderr if _STDERR_LOGS.get() else sys.stdout
     try:
-        print(line)
+        print(line, file=stream)
     except UnicodeEncodeError:
-        encoding = sys.stdout.encoding or "utf-8"
+        encoding = stream.encoding or "utf-8"
         safe_line = line.encode(encoding, errors="replace").decode(
             encoding,
             errors="replace",
         )
-        print(safe_line)
+        print(safe_line, file=stream)
     file_logger = _file_logger()
     if file_logger is not None:
         file_logger.info(normalized)

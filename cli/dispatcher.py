@@ -1,3 +1,5 @@
+from cli.commands.artifact_commands import handle_artifact
+from cli.commands.project_commands import handle_project
 from cli.commands.clean_commands import handle_clean
 from cli.commands.config_commands import handle_config
 from cli.commands.delete_commands import handle_delete
@@ -25,6 +27,12 @@ from core.infrastructure.logging.logger import log
 
 
 def handle_command(args) -> int:
+
+    if args.command == "project":
+        return handle_project(args)
+
+    if args.command == "artifact":
+        return handle_artifact(args)
 
     if args.command == "list":
         cmd_list()

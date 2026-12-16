@@ -182,6 +182,8 @@ class ProjectService:
         *,
         topic_id: str | None = None,
         title: str,
+        cluster: str | None = None,
+        episode: int | None = None,
         context: str | None = None,
         niche: str | None = None,
         language: str | None = None,
@@ -199,6 +201,8 @@ class ProjectService:
             title=title,
             status="draft",
             niche=_optional_text(niche),
+            cluster=cluster,
+            episode=episode,
             language=(
                 _required_text(language, "language")
                 if language is not None

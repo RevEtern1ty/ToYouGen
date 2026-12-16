@@ -3,7 +3,7 @@
 import sys
 
 from cli.parser import build_parser
-from core.infrastructure.logging.logger import log
+from core.infrastructure.logging.logger import diagnostic_stream, log
 from exceptions.base import ToYouGenError
 
 
@@ -20,6 +20,15 @@ def main() -> int:
         parser.print_help()
         return 2
 
+    machine_output = getattr(args, "json", False) or args.command in {
+        "project", "artifact", "jobs", "job", "quality", "export", "production",
+        "regenerate", "assemble", "validate-artifact", "fact-check-artifact", "prompt",
+    }
+    with diagnostic_stream(machine_output):
+        return _run(args)
+
+
+def _run(args) -> int:
     try:
         if args.command == "doctor":
             from cli.commands.doctor_commands import handle_doctor

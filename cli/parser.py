@@ -1,5 +1,7 @@
 import argparse
 
+from cli.workspace_parser import add_workspace_commands
+
 from core.domain.statuses import ALLOWED_STATUSES
 from core.infrastructure.logging.logger import log
 from core.pipeline.registry.products import DEFAULT_PRODUCT, SUPPORTED_PRODUCTS
@@ -43,6 +45,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="ToYouGen CLI")
 
     sub = parser.add_subparsers(dest="command")
+
+    add_workspace_commands(sub)
 
     # LOCK
     lock_parser = sub.add_parser("lock", help="Lock step or artifact")
