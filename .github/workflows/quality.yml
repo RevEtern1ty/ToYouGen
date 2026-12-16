@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.11"
           cache: pip
       - uses: actions/setup-node@v4
         with:
@@ -61,7 +61,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.11"
           cache: pip
       - name: Install exact dependencies
         run: |
@@ -89,7 +89,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.11"
           cache: pip
       - name: Install exact dependencies
         run: |
@@ -110,7 +110,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.11"
           cache: pip
       - name: Install exact dependencies and FFmpeg
         run: |
@@ -139,7 +139,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.11"
           cache: pip
       - uses: actions/setup-node@v4
         with:
@@ -161,7 +161,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.11"
           cache: pip
       - name: Install exact dependencies
         run: |
@@ -180,7 +180,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.11"
           cache: pip
       - name: Install exact dependencies
         run: |
@@ -203,7 +203,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.11"
           cache: pip
       - name: Install exact dependencies
         run: |
@@ -214,14 +214,37 @@ jobs:
       - name: Run package tests and build twice
         run: |
           python -m pytest -q -p no:cacheprovider tests/test_release_package.py tests/test_release_package_verifier.py tests/test_release_runtime.py tests/test_release_scripts.py
-          .\build_release.ps1 -OutputDirectory dist-first
-          .\build_release.ps1 -OutputDirectory dist-second
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/build_release.py --source . --output dist-first
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/build_release.py --source . --output dist-second
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $first = Get-ChildItem dist-first -Filter *.zip | Select-Object -First 1
           $second = Get-ChildItem dist-second -Filter *.zip | Select-Object -First 1
           $firstHash = (Get-FileHash $first.FullName -Algorithm SHA256).Hash
           $secondHash = (Get-FileHash $second.FullName -Algorithm SHA256).Hash
           if ($firstHash -ne $secondHash) { throw "Release builds are not reproducible" }
           python scripts/verify_release_package.py --archive $first.FullName --checksum "$($first.FullName).sha256" --json-output package-verification.json
+      - name: Install and start the verified archive
+        run: |
+          $archive = Get-ChildItem dist-first -Filter *.zip | Select-Object -First 1
+          $smokeRoot = Join-Path $env:RUNNER_TEMP "toyougen-package-smoke"
+          $installRoot = Join-Path $smokeRoot "app"
+          $dataRoot = Join-Path $smokeRoot "data"
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $installRoot
+          $source = (Get-ChildItem -LiteralPath $installRoot -Directory | Select-Object -First 1).FullName
+          & (Join-Path $source "install.ps1") -DataRoot $dataRoot -LegacyMode Skip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          try {
+              & (Join-Path $source "start.ps1") -DataRoot $dataRoot -NoBrowser -Port 8879
+              if ($LASTEXITCODE -ne 0) { throw "The installed archive failed to start" }
+              $health = Invoke-RestMethod -Uri "http://127.0.0.1:8879/api/operator/health" -TimeoutSec 5
+              if ($health.service -ne "toyougen" -or $health.status -ne "READY") {
+                  throw "The installed archive did not start a healthy ToYouGen server"
+              }
+          } finally {
+              & (Join-Path $source "stop.ps1") -DataRoot $dataRoot
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: windows-source-bootstrap
@@ -238,7 +261,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.11"
           cache: pip
       - name: Install exact dependencies
         run: |
@@ -258,7 +281,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.11"
           cache: pip
       - name: Install exact dependencies
         run: |

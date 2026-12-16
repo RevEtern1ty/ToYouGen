@@ -30,6 +30,12 @@ def test_dependency_lock_matches_recorded_checksum_in_worktree() -> None:
     assert hashlib.sha256(lock_path.read_bytes()).hexdigest() == expected
 
 
+def test_installer_and_updater_check_the_lock_before_installing() -> None:
+    for script in ("install.ps1", "update.ps1"):
+        source = (ROOT / script).read_text(encoding="utf-8")
+        assert source.index("Assert-ToYouGenRequirementsLock -Context $Context") < source.index("-m pip install")
+
+
 def test_release_scripts_are_present_and_avoid_global_environment_changes() -> None:
     missing = [name for name in REQUIRED_SCRIPTS if not (ROOT / name).is_file()]
     # Later release-script commits must complete this exact public contract.

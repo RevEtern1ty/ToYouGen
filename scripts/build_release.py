@@ -30,7 +30,7 @@ def main() -> int:
     _validate_release_contract(release)
     release["source_revision"] = _git_revision(source)
     version = str(release["version"])
-    files = _tracked_files(source)
+    files = _release_files(source)
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     archive = output / f"ToYouGen-{version}-windows-source-bootstrap.zip"
@@ -111,9 +111,14 @@ def build_archive(
     return _file_sha256(archive)
 
 
-def _tracked_files(source: Path) -> list[PurePosixPath]:
+def _release_files(source: Path) -> list[PurePosixPath]:
     completed = subprocess.run(
-        ["git", "ls-files", "-z"],
+        [
+            "git", "ls-files", "-z", "--", ".",
+            ":(exclude,top)audit_input",
+            ":(exclude,top)audit_reports",
+            ":(exclude,top)CODEX_TASK.md",
+        ],
         cwd=source,
         capture_output=True,
         check=True,

@@ -39,6 +39,11 @@ def test_quality_workflow_covers_release_qualification_contracts() -> None:
     assert "test_multilingual_fact_safety.py" in source
     assert "verify_release_package.py" in source
     assert "Release builds are not reproducible" in source
+    package_steps = document["jobs"]["package-smoke"]["steps"]
+    build = next(step["run"] for step in package_steps if "build twice" in step.get("name", ""))
+    smoke = next(step["run"] for step in package_steps if "verified archive" in step.get("name", ""))
+    assert build.count("python scripts/build_release.py") == 2
+    assert all(value in smoke for value in ("Expand-Archive", "install.ps1", "start.ps1", "stop.ps1"))
     assert "test_phase6_scale_contracts.py" in source
     assert "github.event_name == 'schedule'" in source
     assert "Get-ChildItem ui/frontend -Filter *.js" in source

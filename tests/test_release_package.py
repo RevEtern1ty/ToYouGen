@@ -2,10 +2,31 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 import zipfile
 from pathlib import Path, PurePosixPath
 
-from scripts.build_release import build_archive
+from scripts.build_release import _release_files, build_archive
+
+
+def test_release_files_keep_application_and_omit_internal_audit_evidence(tmp_path: Path) -> None:
+    paths = (
+        "README.md",
+        "core/app.py",
+        "audit_input/input.pdf",
+        "audit_reports/step/audit.md",
+        "CODEX_TASK.md",
+    )
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    for name in paths:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("fixture\n", encoding="utf-8")
+    subprocess.run(["git", "add", "--", *paths], cwd=tmp_path, check=True)
+
+    assert _release_files(tmp_path) == [
+        PurePosixPath("README.md"), PurePosixPath("core/app.py")
+    ]
 
 
 def test_release_archive_is_reproducible_and_self_describing(
