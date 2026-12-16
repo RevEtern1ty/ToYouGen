@@ -137,6 +137,7 @@ def test_cluster_run_propagates_selected_product_and_mode(monkeypatch):
                 "fail_fast": None,
                 "dry_run": False,
                 "resume_from": None,
+                "until_step": None,
             },
         )
     ]

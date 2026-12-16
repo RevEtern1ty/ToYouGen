@@ -153,16 +153,29 @@ def build_parser() -> argparse.ArgumentParser:
     set_status_parser.add_argument("status", choices=sorted(ALLOWED_STATUSES))
 
     # CONFIG
-    config_parser = sub.add_parser("config", help="Show effective config for topic")
-    config_parser.add_argument("topic")
+    config_parser = sub.add_parser("config", help="Show, validate, or update effective config")
+    config_parser.add_argument("config_target", help="Topic id, or get/validate/set")
+    config_parser.add_argument("topic", nargs="?")
+    config_parser.add_argument("key", nargs="?")
+    config_parser.add_argument("value", nargs="?")
+    config_parser.add_argument("--json", action="store_true")
 
     # LIST
     sub.add_parser("list", help="List available topics")
 
     # DOCTOR
-    sub.add_parser("doctor", help="Check Python environment and dependencies")
+    doctor_parser = sub.add_parser("doctor", help="Check Python environment and dependencies")
+    doctor_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print the environment report as JSON without timestamped log lines",
+    )
+    doctor_parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Treat warnings as failures for CI/fresh-install gates",
+    )
 
-    # PROMPT
     prompt_parser = sub.add_parser(
         "prompt",
         help="Manage versioned prompt templates",
@@ -336,8 +349,14 @@ def build_parser() -> argparse.ArgumentParser:
     # RUN
     run_parser = sub.add_parser("run", help="Run pipeline")
     run_parser.add_argument("topic", nargs="?")
-    run_parser.add_argument("--resume-from")
+    run_parser.add_argument("--resume-from", "--from-step", dest="resume_from")
+    run_parser.add_argument("--until-step")
     run_parser.add_argument("--cluster")
+    run_parser.add_argument(
+        "--plan",
+        action="store_true",
+        help="Print a non-mutating execution plan instead of running steps",
+    )
     run_parser.add_argument("--dry-run", action="store_true")
     run_parser.add_argument("--mock", action="store_true")
     run_parser.add_argument(

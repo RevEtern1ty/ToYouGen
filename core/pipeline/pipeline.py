@@ -61,22 +61,38 @@ def validate_step_outputs(step: StepDefinition, artifacts: dict) -> None:
         if isinstance(value, (str, Path)):
             validate_artifact(key, value)
 
-def select_steps(steps: list[StepDefinition],resume_from: str | None,) -> list[StepDefinition]:
+def select_steps(
+    steps: list[StepDefinition],
+    resume_from: str | None,
+    until_step: str | None = None,
+) -> list[StepDefinition]:
     """
     Select step subset for resume mode.
     """
-    if not resume_from:
-        return steps
-
     step_names = [step.name for step in steps]
-
-    if resume_from not in step_names:
+    if until_step is not None and until_step not in step_names:
         raise ValidationError(
-            f"Unknown resume step '{resume_from}'. Allowed: {step_names}"
+            f"Unknown until step '{until_step}'. Allowed: {step_names}"
         )
+    start_index = 0
+    if not resume_from:
+        selected = steps
+    else:
+        if resume_from not in step_names:
+            raise ValidationError(
+                f"Unknown resume step '{resume_from}'. Allowed: {step_names}"
+            )
+        start_index = step_names.index(resume_from)
+        selected = steps[start_index:]
 
-    start_index = step_names.index(resume_from)
-    return steps[start_index:]
+    if until_step is None:
+        return selected
+    end_index = step_names.index(until_step)
+    if end_index < start_index:
+        raise ValidationError(
+            f"until step '{until_step}' is before resume step '{resume_from}'"
+        )
+    return steps[start_index : end_index + 1]
 
 
 def should_skip_step(step: StepDefinition, result: PipelineResult) -> bool:
@@ -319,7 +335,7 @@ def is_retryable_step_error(error: Exception) -> bool:
 
 
 def run(topic: str, mock: bool = False, *, fail_fast: bool | None = None,
-        product: str = DEFAULT_PRODUCT,dry_run: bool = False,resume_from: str | None = None,) -> PipelineResult:
+        product: str = DEFAULT_PRODUCT,dry_run: bool = False, resume_from: str | None = None, until_step: str | None = None,) -> PipelineResult:
     """
     Main orchestration pipeline.
     Executes all generation steps in correct order.
@@ -443,7 +459,9 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool | None = None,
             pr.outcome = "nothing_to_resume"
             return pr
 
-    steps = select_steps(steps, resume_from)
+    steps = select_steps(steps, resume_from, until_step)
+    if until_step:
+        log(f"[PLAN] Stop after step | {until_step}")
 
     if resume_from:
         log(f"[RESUME] Resume from step | {resume_from}")

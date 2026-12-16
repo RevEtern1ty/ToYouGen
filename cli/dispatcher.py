@@ -1,7 +1,6 @@
 from cli.commands.clean_commands import handle_clean
-from cli.commands.config_commands import cmd_config
+from cli.commands.config_commands import handle_config
 from cli.commands.delete_commands import handle_delete
-from cli.commands.doctor_commands import handle_doctor
 from cli.commands.health_commands import handle_health
 from cli.commands.inspect_commands import handle_inspect
 from cli.commands.list_commands import cmd_list
@@ -36,8 +35,7 @@ def handle_command(args) -> int:
         return 0
 
     if args.command == "config":
-        cmd_config(args.topic)
-        return 0
+        return handle_config(args)
 
     if args.command == "lock":
         return handle_lock(args)
@@ -74,9 +72,6 @@ def handle_command(args) -> int:
 
     if args.command == "delete":
         return handle_delete(args.delete_args)
-
-    if args.command == "doctor":
-        return handle_doctor(args)
 
     if args.command == "prompt":
         return handle_prompt(args)
