@@ -245,3 +245,11 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# Local audit evidence, editor tasks and tool caches
+/audit_input/
+/audit_reports/
+/CODEX_TASK.md
+/AGENTS.md
+/.codex/
+.ruff_cache/

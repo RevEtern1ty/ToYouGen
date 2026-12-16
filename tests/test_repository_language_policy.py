@@ -24,7 +24,8 @@ def test_current_tracked_repository_obeys_language_policy() -> None:
     violations, checked, allowed = scan_paths(ROOT, tracked_paths(ROOT), entries)
     assert violations == []
     assert checked > 100
-    assert allowed >= 8
+    assert {entry.path_prefix for entry in entries} == {"ui/frontend/i18n/ru.json"}
+    assert allowed == 1
 
 
 def test_non_latin_and_mixed_script_text_has_precise_diagnostics() -> None:

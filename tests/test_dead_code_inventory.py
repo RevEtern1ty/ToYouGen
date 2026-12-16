@@ -22,3 +22,15 @@ def test_dynamic_and_compatibility_candidates_are_retained() -> None:
     assert Path("ui/core/command_builder.py").is_file()
     assert Path("ui/views/main_window.py").is_file()
     assert Path("ui/widgets/status_bar.py").is_file()
+
+
+def test_repository_contains_only_deliverable_sources() -> None:
+    from scripts.check_repository_language import tracked_paths
+
+    root = Path(__file__).resolve().parents[1]
+    forbidden = {"audit_input", "audit_reports", ".codex", "__pycache__", ".venv", "node_modules"}
+    for entry in tracked_paths(root):
+        path = Path(entry)
+        assert not forbidden.intersection(path.parts), entry
+        assert path.name not in {"AGENTS.md", "CODEX_TASK.md", ".gitkeep", ".keep", ".DS_Store"}, entry
+        assert path.suffix not in {".pyc", ".pyo", ".bak", ".tmp"}, entry

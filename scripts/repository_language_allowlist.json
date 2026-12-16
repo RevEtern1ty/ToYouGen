@@ -2,22 +2,6 @@
   "version": 1,
   "entries": [
     {
-      "path_prefix": "audit_reports/final/",
-      "reason": "Localized final audit deliverables explicitly required for the Russian-speaking operator."
-    },
-    {
-      "path_prefix": "audit_reports/improvement/",
-      "reason": "Localized improvement audit and evidence explicitly required for the Russian-speaking operator."
-    },
-    {
-      "path_prefix": "audit_reports/quality-build/",
-      "reason": "Localized production-quality audit deliverables explicitly required by the active release plan."
-    },
-    {
-      "path_prefix": "audit_reports/step21/",
-      "reason": "Localized Step 21 UI and UX audit deliverables explicitly required for the Russian-speaking owner."
-    },
-    {
       "path_prefix": "ui/frontend/i18n/ru.json",
       "reason": "Intentional Russian interface translation catalog for the bilingual product UI."
     }
