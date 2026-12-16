@@ -34,3 +34,22 @@ def test_repository_contains_only_deliverable_sources() -> None:
         assert not forbidden.intersection(path.parts), entry
         assert path.name not in {"AGENTS.md", "CODEX_TASK.md", ".gitkeep", ".keep", ".DS_Store"}, entry
         assert path.suffix not in {".pyc", ".pyo", ".bak", ".tmp"}, entry
+
+
+def test_packages_have_content_beyond_empty_initializers() -> None:
+    from scripts.check_repository_language import tracked_paths
+
+    root = Path(__file__).resolve().parents[1]
+    files = [Path(name) for name in tracked_paths(root)]
+    populated = {
+        parent
+        for path in files if path.name != "__init__.py"
+        for parent in path.parents
+    }
+    empty = [
+        str(path.parent) for path in files
+        if path.name == "__init__.py" and path.parent not in populated
+        and not (root / path).read_text(encoding="utf-8").strip()
+    ]
+
+    assert not empty, f"Empty package directories: {empty}"
