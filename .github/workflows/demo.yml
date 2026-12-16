@@ -1,0 +1,70 @@
+name: First visit
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "31 5 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    name: Build, edit and reopen in Chrome
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - name: Build a fresh demo
+        run: docker compose up --build --wait --wait-timeout 120
+      - name: Save and approve a draft in Chrome
+        run: |
+          npm ci --prefix tests/browser --ignore-scripts --no-fund --no-audit
+          npm test --prefix tests/browser
+      - name: Recreate the container and verify the volume
+        run: |
+          docker compose up --force-recreate --no-build --wait --wait-timeout 120
+          npm test --prefix tests/browser -- --reopen
+          docker compose exec -T demo ffmpeg -version
+          docker compose exec -T demo ffprobe -version
+      - name: Collect startup errors
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Remove the disposable CI workspace
+        if: always()
+        run: docker compose down --volumes
+
+  windows-launcher:
+    name: Open a clean checkout with the Windows launcher
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Run the same launcher as a first-time visitor
+        shell: pwsh
+        run: |
+          $launcher = Start-Process cmd.exe -ArgumentList '/d /c try_toyougen.cmd --no-browser --port 8876' -PassThru -NoNewWindow
+          try {
+              $deadline = (Get-Date).AddMinutes(5)
+              do {
+                  if ($launcher.HasExited) { throw "Launcher exited with code $($launcher.ExitCode)" }
+                  Start-Sleep -Seconds 2
+                  try {
+                      $health = Invoke-RestMethod 'http://127.0.0.1:8876/api/operator/health' -TimeoutSec 5
+                  } catch { $health = $null }
+              } until ($health -or (Get-Date) -ge $deadline)
+              if ($health.demo_topic_id -ne "bicycle_hub") { throw "The demo did not start" }
+              $result = Invoke-RestMethod 'http://127.0.0.1:8876/api/topics/bicycle_hub/outline' -TimeoutSec 10
+              if ($result.summary.revision_count -ne 1) { throw "Expected a new outline" }
+          } finally {
+              if (-not $launcher.HasExited) { taskkill.exe /PID $launcher.Id /T /F }
+          }
