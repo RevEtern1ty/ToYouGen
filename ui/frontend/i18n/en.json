@@ -717,6 +717,7 @@
   "error.network": "The local ToYouGen service is unavailable.",
   "error.generic": "Something went wrong. Review the message and try again.",
   "error.unsaved": "Discard unsaved changes?",
+  "error.save_before_approval": "Save your draft and wait for the save to finish before approving.",
   "toast.refreshed": "Workspace refreshed.",
   "toast.saved": "Changes saved.",
   "accessibility.main_navigation": "Main navigation",

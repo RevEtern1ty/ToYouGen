@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from core.application.topic.validation import validate_topic_id
+from core.domain.artifacts.errors import ArtifactNotAvailableError
 from core.domain.artifacts.revision import (
     ArtifactKind,
     ArtifactRef,
@@ -102,7 +103,7 @@ class ArtifactResolutionService:
                     legacy_fallback=True,
                 )
 
-        raise ValidationError(
+        raise ArtifactNotAvailableError(
             f"no content is available for {artifact_ref.kind.value}"
         )
 

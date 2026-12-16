@@ -323,12 +323,12 @@ async function initialize() {
   const rememberedProject = state.projects.find(
     (project) => project.topic_id === remembered.topicId,
   );
-  if (cache.diagnostics.first_run) {
+  if (remembered.topicId && rememberedProject && !rememberedProject.error) {
+    await openProject(remembered.topicId, remembered.view);
+  } else if (cache.diagnostics.first_run) {
     state.view = "doctor";
     rememberWorkspace();
     await renderCurrentView();
-  } else if (remembered.topicId && rememberedProject && !rememberedProject.error) {
-    await openProject(remembered.topicId, remembered.view);
   } else {
     state.topicId = null;
     state.workspace = null;
@@ -2083,14 +2083,14 @@ async function saveOutline() {
 }
 
 async function approveOutline() {
+  requireSavedDraft();
   const summary = state.workspace.outline.summary;
   const result = await request(topicPath(state.topicId, "/outline/approve"), {
     method: "POST",
     body: approvalRequest(summary),
   });
   markSaved();
-  await refreshWorkspace(false);
-  await renderCurrentView();
+  await refreshWorkspace();
   toast(t("outline.toast.approved", { id: result.approved_revision_id }), "success");
 }
 
@@ -2187,6 +2187,7 @@ async function saveScene() {
 }
 
 async function approveScene() {
+  requireSavedDraft();
   const current = state.workspace.scenes.scenes.find(
     (scene) => scene.scene_id === state.sceneId,
   );
@@ -2195,19 +2196,18 @@ async function approveScene() {
     body: approvalRequest(current.summary),
   });
   markSaved();
-  await refreshWorkspace(false);
-  await refreshScenes();
+  await refreshWorkspace();
   toast(t("scenes.toast.approved"), "success");
 }
 
 async function approveAllScenes() {
+  requireSavedDraft();
   await request(topicPath(state.topicId, "/scenes/approve-all"), {
     method: "POST",
     body: {},
   });
   markSaved();
-  await refreshWorkspace(false);
-  await refreshScenes();
+  await refreshWorkspace();
   toast(t("scenes.toast.all_approved"), "success");
 }
 
@@ -2349,6 +2349,7 @@ async function saveScript() {
 }
 
 async function approveScript() {
+  requireSavedDraft();
   const current = state.workspace.scene_scripts.find(
     (script) => script.scene_id === state.scriptSceneId,
   );
@@ -2357,8 +2358,7 @@ async function approveScript() {
     { method: "POST", body: approvalRequest(current.summary) },
   );
   markSaved();
-  await refreshWorkspace(false);
-  await refreshScripts();
+  await refreshWorkspace();
   toast(t("scripts.toast.approved"), "success");
 }
 
@@ -2448,13 +2448,13 @@ async function saveFinal() {
 }
 
 async function approveFinal() {
+  requireSavedDraft();
   await request(topicPath(state.topicId, "/final-script/approve"), {
     method: "POST",
     body: approvalRequest(state.workspace.final_script.summary),
   });
   markSaved();
-  await refreshWorkspace(false);
-  await refreshFinal();
+  await refreshWorkspace();
   toast(t("final.toast.approved"), "success");
 }
 
@@ -2933,6 +2933,12 @@ function draftRequest(content, summary) {
     expected_content_sha256: summary.content_sha256 || "0".repeat(64),
     editor_state: { source: "browser" },
   };
+}
+
+function requireSavedDraft() {
+  if (state.dirty || autosaving) {
+    throw new ApiError(t("error.save_before_approval"));
+  }
 }
 
 function approvalRequest(summary) {

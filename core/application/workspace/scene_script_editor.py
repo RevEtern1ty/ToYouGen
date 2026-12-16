@@ -16,6 +16,7 @@ from core.application.workspace.dtos import (
     SceneScriptDTO,
 )
 from core.application.workspace.scene_editor import SceneEditorService
+from core.domain.artifacts.errors import ArtifactNotAvailableError
 from core.domain.artifacts.revision import (
     ArtifactKind,
     ArtifactRef,
@@ -217,10 +218,11 @@ class SceneScriptEditorService:
                 for scene in scene_list.scenes
             ],
         }
-        self.compatibility.materialize_scene_scripts(
-            topic_id,
-            document,
-        )
+        try:
+            self.compatibility.materialize_scene_scripts(topic_id, document)
+        except ArtifactNotAvailableError:
+            # The compatibility document requires every active scene script.
+            return
 
 
 def _scene_script_ref(scene_id: str) -> ArtifactRef:

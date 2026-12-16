@@ -118,7 +118,7 @@ export function renderStageGuide(workflow, view) {
       <div class="stage-guide-actions">
         <button class="primary" type="button" data-action="navigate" data-view="${escapeHtml(stage.primary_view)}">${escapeHtml(stageAction(stage))}</button>
         <button type="button" data-action="learn-stage" data-stage="${escapeHtml(stage.key)}">${escapeHtml(t("workflow.learn"))}</button>
-      </section>
+      </div>
     </section>`;
 }
 

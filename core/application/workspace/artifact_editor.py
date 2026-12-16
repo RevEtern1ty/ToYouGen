@@ -23,7 +23,7 @@ from core.application.workspace.dtos import (
 )
 from core.domain.artifacts.approval import ApprovalPointer
 from core.domain.artifacts.draft import ArtifactDraft
-from core.domain.artifacts.errors import ArtifactConflictError
+from core.domain.artifacts.errors import ArtifactConflictError, ArtifactNotAvailableError
 from core.domain.artifacts.revision import (
     ArtifactKind,
     ArtifactRef,
@@ -150,10 +150,8 @@ class ArtifactEditorService:
                     allow_legacy_fallback=True,
                     allow_stale_approval=True,
                 )
-            except ValidationError as exc:
-                if allow_missing and str(exc).startswith(
-                    "no content is available"
-                ):
+            except ArtifactNotAvailableError:
+                if allow_missing:
                     return ArtifactEditorState(
                         artifact_ref=artifact_ref,
                         content=None,

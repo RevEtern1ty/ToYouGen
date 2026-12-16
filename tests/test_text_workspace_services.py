@@ -18,6 +18,7 @@ from core.application.workspace.dtos import (
     ApprovalRequest,
     DraftSaveRequest,
 )
+from core.application.workspace.scene_script_editor import SceneScriptEditorService
 from core.application.workspace.topic_workspace_service import (
     TopicWorkspaceService,
 )
@@ -351,6 +352,34 @@ def test_legacy_scene_arrays_receive_deterministic_stable_ids(
         ).scene_script["id"]
         == first_ids[0]
     )
+
+
+def test_scene_approval_succeeds_while_other_scripts_are_missing(tmp_path: Path) -> None:
+    topic_output = tmp_path / TOPIC_ID
+    topic_output.mkdir()
+    _write_json(topic_output / "scenes.json", _scenes())
+    editor = SceneScriptEditorService(tmp_path)
+    mirror = topic_output / "scene_scripts.json"
+    scene_scripts = _scene_scripts()["scenes"]
+
+    for index, content in enumerate(scene_scripts):
+        scene_id = content["id"]
+        saved = editor.save_scene_script_draft(
+            TOPIC_ID,
+            scene_id,
+            DraftSaveRequest(content=content, expected_content_sha256="0" * 64),
+        )
+        result = editor.approve_scene_script(
+            TOPIC_ID,
+            scene_id,
+            ApprovalRequest(expected_current_content_sha256=saved.current_content_sha256),
+        )
+        assert result.approved_revision_id
+        assert mirror.exists() is (index == len(scene_scripts) - 1)
+
+    assert [scene["id"] for scene in json.loads(mirror.read_text(encoding="utf-8"))["scenes"]] == [
+        script["id"] for script in scene_scripts
+    ]
 
 
 def test_scene_script_and_final_script_drafts_are_independent(

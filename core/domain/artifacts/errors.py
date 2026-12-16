@@ -12,6 +12,10 @@ class ArtifactConflictError(ArtifactError):
     exit_code = 2
 
 
+class ArtifactNotAvailableError(ValidationError):
+    """Raised when no revision or legacy content is available for an artifact."""
+
+
 class ArtifactIntegrityError(ValidationError):
     """Raised when a persisted artifact record is corrupt or inconsistent."""
 
