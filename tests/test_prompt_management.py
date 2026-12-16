@@ -1,3 +1,5 @@
+"""Check template validation, scoped overrides and version history."""
+
 from __future__ import annotations
 
 import hashlib

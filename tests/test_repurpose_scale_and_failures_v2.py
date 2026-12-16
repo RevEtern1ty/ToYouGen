@@ -1,3 +1,5 @@
+"""Exercise large product workloads and failure recovery."""
+
 from __future__ import annotations
 
 import time

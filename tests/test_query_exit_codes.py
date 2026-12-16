@@ -1,3 +1,5 @@
+"""Verify exit codes and diagnostics for CLI queries and timeouts."""
+
 import pytest
 
 import cli.main as cli_main

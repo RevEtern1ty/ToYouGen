@@ -1,3 +1,5 @@
+"""Verify the Windows workflow covers the required quality checks."""
+
 from __future__ import annotations
 
 from pathlib import Path

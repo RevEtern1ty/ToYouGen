@@ -1,3 +1,5 @@
+"""Exercise layout, rights and output rules in the product engine."""
+
 from __future__ import annotations
 
 import json

@@ -1,3 +1,5 @@
+"""Restrict provider requests to approved endpoint scopes."""
+
 from __future__ import annotations
 
 import json

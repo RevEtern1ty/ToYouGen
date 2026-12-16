@@ -1,3 +1,5 @@
+"""Test the browser workflow through export of a first video."""
+
 from __future__ import annotations
 
 import io

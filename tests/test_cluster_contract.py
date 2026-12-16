@@ -1,3 +1,5 @@
+"""Check episode ordering and execution rules for clusters."""
+
 from types import SimpleNamespace
 
 import pytest

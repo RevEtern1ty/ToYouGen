@@ -1,3 +1,5 @@
+"""Render and inspect real video with FFmpeg and ffprobe."""
+
 from __future__ import annotations
 
 import hashlib

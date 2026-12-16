@@ -1,3 +1,5 @@
+"""Check when the pipeline runs, skips or blocks a step."""
+
 from core.infrastructure.storage.topic_registry import register_topic, is_runnable
 
 def test_pipeline_allowed_only_for_approved(temp_topics_file):

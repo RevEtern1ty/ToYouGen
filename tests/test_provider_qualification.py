@@ -1,3 +1,5 @@
+"""Exercise provider qualification with deterministic responses."""
+
 from __future__ import annotations
 
 import json

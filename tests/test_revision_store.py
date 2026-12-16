@@ -1,3 +1,5 @@
+"""Verify immutable revision writes and history lookups."""
+
 from datetime import datetime, timezone
 
 import pytest

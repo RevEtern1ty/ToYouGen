@@ -1,3 +1,5 @@
+"""Verify provider pricing and estimates for known and unknown models."""
+
 from __future__ import annotations
 
 import json

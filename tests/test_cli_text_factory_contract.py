@@ -1,3 +1,5 @@
+"""Preserve the public Text Factory command forms across integration."""
+
 import shlex
 
 import pytest

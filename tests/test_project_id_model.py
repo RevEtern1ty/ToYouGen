@@ -1,3 +1,5 @@
+"""Verify stable project identifiers across title changes and collisions."""
+
 from __future__ import annotations
 
 import re

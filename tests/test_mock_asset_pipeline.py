@@ -1,3 +1,5 @@
+"""Check mock media files and their metadata without external providers."""
+
 import json
 from pathlib import Path
 

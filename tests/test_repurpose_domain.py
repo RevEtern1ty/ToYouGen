@@ -1,3 +1,5 @@
+"""Check knowledge records and digital product domain rules."""
+
 from __future__ import annotations
 
 from dataclasses import replace

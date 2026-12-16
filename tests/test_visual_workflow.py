@@ -1,3 +1,5 @@
+"""Exercise visual asset generation, selection and review."""
+
 from __future__ import annotations
 
 import io

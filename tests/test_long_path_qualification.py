@@ -1,3 +1,5 @@
+"""Exercise storage and release operations under long Windows paths."""
+
 from __future__ import annotations
 
 import os

@@ -1,3 +1,5 @@
+"""Exercise render execution, cancellation and failed media commands."""
+
 from __future__ import annotations
 
 import hashlib

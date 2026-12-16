@@ -1,3 +1,5 @@
+"""Exercise the local server, browser routes and startup diagnostics."""
+
 import errno
 import re
 from pathlib import Path

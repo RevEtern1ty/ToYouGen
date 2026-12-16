@@ -1,3 +1,5 @@
+"""Verify aggregate pipeline results for success and failure paths."""
+
 import pytest
 
 import core.pipeline.pipeline as pipeline

@@ -1,3 +1,5 @@
+"""Verify language checks and the documented localization exceptions."""
+
 from __future__ import annotations
 
 import json
@@ -101,3 +103,20 @@ def test_release_manifest_is_used_when_git_metadata_is_absent(
         encoding="utf-8",
     )
     assert tracked_paths(tmp_path) == ["docs/release.md"]
+
+
+def test_python_modules_explain_their_purpose() -> None:
+    import ast
+
+    from scripts.check_repository_language import tracked_paths
+
+    root = Path(__file__).resolve().parents[1]
+    missing = []
+    for path in tracked_paths(root):
+        if not path.endswith(".py"):
+            continue
+        tree = ast.parse((root / path).read_text(encoding="utf-8-sig"), filename=path)
+        if not ast.get_docstring(tree):
+            missing.append(path)
+
+    assert not missing, f"Missing module docstrings: {missing}"

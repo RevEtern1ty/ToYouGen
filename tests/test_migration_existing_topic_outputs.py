@@ -1,3 +1,5 @@
+"""Verify migration of existing topic outputs into revision history."""
+
 import json
 from datetime import datetime, timezone
 

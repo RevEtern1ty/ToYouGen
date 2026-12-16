@@ -1,3 +1,5 @@
+"""Exercise draft persistence and concurrent edit protection."""
+
 from datetime import datetime, timezone
 
 import pytest

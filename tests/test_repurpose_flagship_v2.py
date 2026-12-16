@@ -1,3 +1,5 @@
+"""Run the primary digital product workflow from knowledge to delivery."""
+
 from __future__ import annotations
 
 from dataclasses import replace

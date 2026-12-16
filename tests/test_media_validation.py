@@ -1,3 +1,5 @@
+"""Check rendered streams and intermediate media against expected properties."""
+
 from __future__ import annotations
 
 import hashlib

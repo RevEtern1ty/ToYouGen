@@ -1,3 +1,5 @@
+"""Validate the documents exchanged between structured text stages."""
+
 import json
 
 import pytest

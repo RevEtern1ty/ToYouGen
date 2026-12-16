@@ -1,3 +1,5 @@
+"""Reject unsafe filesystem targets during maintenance commands."""
+
 import pytest
 
 from cli.commands import delete_commands

@@ -1,3 +1,5 @@
+"""Verify standalone script formats and the exact content exported."""
+
 import json
 from pathlib import Path
 

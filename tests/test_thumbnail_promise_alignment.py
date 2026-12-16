@@ -1,3 +1,5 @@
+"""Check title and thumbnail promises against the underlying content."""
+
 from core.domain.thumbnail_hypotheses import ThumbnailHypothesisSet
 from core.production.visuals.thumbnail_hypothesis_planner import (
     build_thumbnail_hypotheses,

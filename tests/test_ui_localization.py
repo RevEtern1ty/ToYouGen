@@ -1,3 +1,5 @@
+"""Verify translated interface strings and language switching."""
+
 from __future__ import annotations
 
 import json

@@ -1,3 +1,5 @@
+"""Verify console normalization and redaction of sensitive log data."""
+
 from core.infrastructure.logging.logger import log, normalize_console_markers
 
 

@@ -1,3 +1,5 @@
+"""Check how protected outputs affect pipeline decisions."""
+
 import pytest
 
 import core.pipeline.pipeline as pipeline

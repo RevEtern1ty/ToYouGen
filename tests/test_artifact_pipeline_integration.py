@@ -1,3 +1,5 @@
+"""Verify that pipeline runs populate the versioned artifact store."""
+
 import json
 
 import core.production.content.assemble_script as assemble_script

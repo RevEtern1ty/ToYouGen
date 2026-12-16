@@ -1,3 +1,5 @@
+"""Check automatic and manual dimensions of the editorial rubric."""
+
 import pytest
 
 from core.application.artifacts.revision_service import ArtifactRevisionService

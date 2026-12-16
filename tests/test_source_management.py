@@ -1,3 +1,5 @@
+"""Exercise source registration, validation and evidence retrieval."""
+
 import json
 
 import pytest

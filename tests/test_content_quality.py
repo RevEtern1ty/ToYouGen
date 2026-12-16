@@ -1,3 +1,5 @@
+"""Exercise content scoring and feedback for generated scripts."""
+
 from core.application.artifacts.revision_service import (
     ArtifactRevisionService,
 )

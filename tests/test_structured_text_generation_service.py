@@ -1,3 +1,5 @@
+"""Exercise generation, validation and retries for structured responses."""
+
 import pytest
 
 import core.production.content.text_generation.artifact_store as artifact_store

@@ -1,3 +1,5 @@
+"""Ensure quality blockers and overrides apply to the exported revision."""
+
 from types import SimpleNamespace
 
 import pytest

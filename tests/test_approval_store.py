@@ -1,3 +1,5 @@
+"""Verify approval record persistence and target identity."""
+
 from datetime import datetime, timezone
 
 import pytest

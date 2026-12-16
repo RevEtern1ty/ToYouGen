@@ -1,3 +1,5 @@
+"""Check that documented commands and output names match the application."""
+
 from pathlib import Path
 
 

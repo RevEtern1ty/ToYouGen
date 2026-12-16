@@ -1,3 +1,5 @@
+"""Check parsing of structured responses and malformed JSON."""
+
 import pytest
 
 from core.production.content.text_generation.json_parser import (

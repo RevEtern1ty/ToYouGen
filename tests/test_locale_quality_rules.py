@@ -1,3 +1,5 @@
+"""Test language selection and localized content rules."""
+
 from core.domain.config.generation_config import ContentQualityConfig
 from core.production.content.content_quality_analyzer import analyze_content_quality
 

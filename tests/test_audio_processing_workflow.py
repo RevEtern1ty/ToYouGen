@@ -1,3 +1,5 @@
+"""Verify audio processing, review and reuse of narration."""
+
 from __future__ import annotations
 
 import hashlib

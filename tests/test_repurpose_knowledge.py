@@ -1,3 +1,5 @@
+"""Verify knowledge extraction and links to approved source content."""
+
 from __future__ import annotations
 
 from copy import deepcopy

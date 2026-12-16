@@ -1,3 +1,5 @@
+"""Check release archive membership, metadata and reproducibility."""
+
 from __future__ import annotations
 
 import hashlib

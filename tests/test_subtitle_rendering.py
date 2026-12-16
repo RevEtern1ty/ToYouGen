@@ -1,3 +1,5 @@
+"""Verify subtitle timing and inclusion in rendered media."""
+
 from __future__ import annotations
 
 import hashlib

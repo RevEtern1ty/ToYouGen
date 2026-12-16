@@ -1,3 +1,5 @@
+"""Check Windows bootstrap scripts and their shared launch contract."""
+
 from __future__ import annotations
 
 import hashlib

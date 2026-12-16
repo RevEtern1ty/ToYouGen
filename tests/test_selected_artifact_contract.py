@@ -1,3 +1,5 @@
+"""Check which artifact revision is selected for a downstream operation."""
+
 import json
 
 import pytest

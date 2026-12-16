@@ -1,3 +1,5 @@
+"""Check provider adapters against the structured text contract."""
+
 import io
 import json
 import urllib.error

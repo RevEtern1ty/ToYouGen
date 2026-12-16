@@ -1,3 +1,5 @@
+"""Run a full offline batch workflow and check its saved outputs."""
+
 import json
 from pathlib import Path
 

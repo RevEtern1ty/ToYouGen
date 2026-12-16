@@ -1,3 +1,5 @@
+"""Verify production progress and next actions for different project states."""
+
 from __future__ import annotations
 
 from copy import deepcopy

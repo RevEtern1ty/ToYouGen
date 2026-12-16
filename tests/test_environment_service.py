@@ -1,3 +1,5 @@
+"""Check environment diagnostics for missing or incompatible dependencies."""
+
 from pathlib import Path
 from types import SimpleNamespace
 import json

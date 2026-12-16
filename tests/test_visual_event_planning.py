@@ -1,3 +1,5 @@
+"""Check visual event timing and coverage of scene narration."""
+
 from core.domain.visual_planning import VisualEventPlan
 from core.production.visuals.visual_event_planner import plan_visual_events
 

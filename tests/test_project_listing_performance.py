@@ -1,3 +1,5 @@
+"""Guard the cost of listing projects with cached summaries."""
+
 from __future__ import annotations
 
 import json

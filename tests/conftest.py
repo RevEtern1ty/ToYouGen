@@ -1,3 +1,5 @@
+"""Isolate project paths and supply shared fixtures for the test suite."""
+
 import pytest
 
 @pytest.fixture

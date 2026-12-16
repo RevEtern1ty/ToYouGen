@@ -1,3 +1,5 @@
+"""Exercise rendering from plan creation through output review."""
+
 from __future__ import annotations
 
 import hashlib

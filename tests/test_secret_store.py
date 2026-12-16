@@ -1,3 +1,5 @@
+"""Verify platform credential storage, account binding and migration."""
+
 from __future__ import annotations
 
 import json

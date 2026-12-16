@@ -1,3 +1,5 @@
+"""Check voice profiles, provider requests and opt-in synthesis."""
+
 from __future__ import annotations
 
 import base64

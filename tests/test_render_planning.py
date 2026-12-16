@@ -1,3 +1,5 @@
+"""Check scene timing and media choices in generated render plans."""
+
 from __future__ import annotations
 
 import hashlib

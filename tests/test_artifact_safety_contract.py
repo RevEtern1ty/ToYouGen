@@ -1,3 +1,5 @@
+"""Check artifact paths and reject operations outside a project."""
+
 import json
 
 import pytest

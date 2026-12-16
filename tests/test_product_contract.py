@@ -1,3 +1,5 @@
+"""Check which pipeline steps each product selects."""
+
 from types import SimpleNamespace
 
 from cli.commands import queue_commands

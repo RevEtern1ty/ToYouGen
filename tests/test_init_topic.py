@@ -1,3 +1,5 @@
+"""Exercise topic initialization and rollback on partial failure."""
+
 import yaml
 import pytest
 

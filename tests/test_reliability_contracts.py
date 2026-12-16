@@ -1,3 +1,5 @@
+"""Exercise recovery from interrupted writes and workflow failures."""
+
 from __future__ import annotations
 
 import hashlib

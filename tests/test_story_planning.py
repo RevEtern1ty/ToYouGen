@@ -1,3 +1,5 @@
+"""Check story structure and beat planning for generated content."""
+
 from core.production.content.text_generation.models import (
     OutlineDocument,
     ScenesDocument,

@@ -1,3 +1,5 @@
+"""Keep the declared compatibility surfaces available during deprecation."""
+
 from core.application.legacy_surface_policy import (
     LEGACY_REMOVAL_NOT_BEFORE,
     LEGACY_REMOVAL_VERSION,

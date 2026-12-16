@@ -1,3 +1,5 @@
+"""Reject incomplete artifact sets when deciding whether to reuse output."""
+
 import json
 
 import pytest

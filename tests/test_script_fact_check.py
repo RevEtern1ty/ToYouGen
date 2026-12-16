@@ -1,3 +1,5 @@
+"""Compare script claims with local evidence and inspect the resulting report."""
+
 import core.production.content.script_fact_check.local_source_loader as source_loader
 from core.production.content.script_fact_check.claim_extractor import extract_claims
 from core.production.content.script_fact_check.evidence_matcher import match_claim_to_evidence

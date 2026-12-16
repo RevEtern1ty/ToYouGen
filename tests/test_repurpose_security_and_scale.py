@@ -1,3 +1,5 @@
+"""Check project isolation, asset safety and resource limits for products."""
+
 from __future__ import annotations
 
 import json

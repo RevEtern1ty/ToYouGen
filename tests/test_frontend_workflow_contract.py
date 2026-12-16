@@ -1,3 +1,5 @@
+"""Verify browser actions follow the supported workspace workflow."""
+
 from pathlib import Path
 
 

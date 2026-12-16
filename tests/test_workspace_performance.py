@@ -1,3 +1,5 @@
+"""Check workspace reads against the expected performance limits."""
+
 from __future__ import annotations
 
 import json

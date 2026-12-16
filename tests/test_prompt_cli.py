@@ -1,3 +1,5 @@
+"""Exercise command-line prompt selection, preview and revision handling."""
+
 from __future__ import annotations
 
 import json

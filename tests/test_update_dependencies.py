@@ -1,3 +1,5 @@
+"""Check downstream invalidation after edits to pipeline inputs."""
+
 from types import SimpleNamespace
 
 import pytest

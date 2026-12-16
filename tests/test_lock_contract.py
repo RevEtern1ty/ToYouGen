@@ -1,3 +1,5 @@
+"""Verify topic locks, artifact locks and invalid lock paths."""
+
 import json
 
 import pytest

@@ -1,3 +1,5 @@
+"""Exercise atomic file replacement and recovery on write failure."""
+
 import json
 from pathlib import Path
 

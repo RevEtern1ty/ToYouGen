@@ -1,3 +1,5 @@
+"""Exercise claim checks across supported languages."""
+
 import re
 
 import pytest

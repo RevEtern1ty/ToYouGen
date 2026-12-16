@@ -1,3 +1,5 @@
+"""Check that UI command builders emit valid CLI argument lists."""
+
 import pytest
 
 from cli.parser import build_parser

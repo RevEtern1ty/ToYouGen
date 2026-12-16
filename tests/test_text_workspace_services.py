@@ -1,3 +1,5 @@
+"""Exercise draft editing, approval and scene identity in the workspace."""
+
 from __future__ import annotations
 
 import json

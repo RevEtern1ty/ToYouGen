@@ -1,3 +1,5 @@
+"""Exercise the text pipeline through a controlled provider endpoint."""
+
 import json
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

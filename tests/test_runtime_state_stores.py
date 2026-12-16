@@ -1,3 +1,5 @@
+"""Verify that runtime state survives storage round trips."""
+
 import pytest
 
 from core.application.delete.delete_service import delete_registry_entry

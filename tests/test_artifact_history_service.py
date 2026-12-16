@@ -1,3 +1,5 @@
+"""Exercise revision history, comparison and restoration rules."""
+
 import pytest
 
 from core.application.artifacts.approval_service import ApprovalService

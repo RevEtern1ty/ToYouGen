@@ -1,3 +1,5 @@
+"""Check that clients use the same effective configuration."""
+
 import json
 from pathlib import Path
 from types import SimpleNamespace

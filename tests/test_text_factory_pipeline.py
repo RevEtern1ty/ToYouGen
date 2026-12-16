@@ -1,3 +1,5 @@
+"""Run the Text Factory pipeline through its versioned outputs."""
+
 from pathlib import Path
 
 from core.pipeline.pipeline import should_skip_step

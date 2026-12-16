@@ -1,3 +1,5 @@
+"""Verify byte ranges and response headers for media requests."""
+
 from __future__ import annotations
 
 import io

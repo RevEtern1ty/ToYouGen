@@ -1,3 +1,5 @@
+"""Check pipeline previews, bounded ranges and automatic resume."""
+
 from core.infrastructure.storage.topic_registry import register_topic
 from core.service.run_plan_service import build_run_plan, format_run_plan
 

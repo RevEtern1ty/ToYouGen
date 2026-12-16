@@ -1,3 +1,5 @@
+"""Exercise runtime settings, recovery, backups and operator diagnostics."""
+
 from __future__ import annotations
 
 import json

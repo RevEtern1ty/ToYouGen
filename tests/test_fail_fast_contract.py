@@ -1,3 +1,5 @@
+"""Check where pipeline execution stops after a failed step."""
+
 import json
 
 import pytest

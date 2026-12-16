@@ -1,3 +1,5 @@
+"""Check OpenAI request construction and the optional live smoke test."""
+
 import io
 import json
 import os

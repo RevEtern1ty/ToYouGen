@@ -1,3 +1,6 @@
+"""Guard required compatibility modules and reject obsolete project files."""
+
+import ast
 from pathlib import Path
 
 from core.pipeline.registry.step_registry import build_pipeline_steps
@@ -49,7 +52,10 @@ def test_packages_have_content_beyond_empty_initializers() -> None:
     empty = [
         str(path.parent) for path in files
         if path.name == "__init__.py" and path.parent not in populated
-        and not (root / path).read_text(encoding="utf-8").strip()
+        and not any(
+            not isinstance(node, ast.Expr) or not isinstance(node.value, ast.Constant)
+            for node in ast.parse((root / path).read_text(encoding="utf-8")).body
+        )
     ]
 
     assert not empty, f"Empty package directories: {empty}"

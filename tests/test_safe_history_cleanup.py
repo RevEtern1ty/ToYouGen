@@ -1,3 +1,5 @@
+"""Prevent cleanup from removing history that is still referenced."""
+
 from __future__ import annotations
 
 import json

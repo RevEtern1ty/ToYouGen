@@ -1,3 +1,5 @@
+"""Verify installation state, migration and release compatibility."""
+
 from __future__ import annotations
 
 import json

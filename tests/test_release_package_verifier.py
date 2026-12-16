@@ -1,3 +1,5 @@
+"""Reject damaged archives, unsafe paths and inconsistent manifests."""
+
 from __future__ import annotations
 
 import hashlib

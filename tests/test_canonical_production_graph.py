@@ -1,3 +1,5 @@
+"""Check that production actions share one dependency graph."""
+
 from __future__ import annotations
 
 import ast

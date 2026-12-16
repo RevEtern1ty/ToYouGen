@@ -1,3 +1,5 @@
+"""Check record ordering, page bounds and pagination metadata."""
+
 import pytest
 
 from core.application.pagination import paginate_records
