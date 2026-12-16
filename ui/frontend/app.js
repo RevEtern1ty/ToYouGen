@@ -52,6 +52,7 @@ import {
   renderSettings,
   renderSources,
   renderStageGuide,
+  renderDemoGuide,
   renderVisuals,
 } from "./views.js";
 import {
@@ -321,13 +322,17 @@ async function initialize() {
     request("/api/operator/health"),
   ]);
   elements.appVersion.textContent = `v${cache.health.release.version}`;
+  state.demoTopicId = cache.health.demo_topic_id;
   await loadProjects();
+  const sample = state.projects.find((project) => project.topic_id === state.demoTopicId);
   const remembered = restoreWorkspaceChoice();
   const rememberedProject = state.projects.find(
     (project) => project.topic_id === remembered.topicId,
   );
   if (remembered.topicId && rememberedProject && !rememberedProject.error) {
     await openProject(remembered.topicId, remembered.view);
+  } else if (sample && !sample.error && !sample.archived) {
+    await openProject(sample.topic_id, "outline");
   } else if (cache.diagnostics.first_run) {
     state.view = "doctor";
     rememberWorkspace();
@@ -949,7 +954,12 @@ function ensureStageGuide() {
   if (!state.topicId || GLOBAL_VIEWS.has(state.view) || state.view === "overview") return;
   const view = elements.main.querySelector(":scope > .view");
   if (!view || view.querySelector(":scope > .stage-guide")) return;
-  view.insertAdjacentHTML("afterbegin", renderStageGuide(state.workflow, state.view));
+  const sample = state.topicId === state.demoTopicId && state.view === "outline";
+  const summary = state.workspace?.outline?.summary;
+  const guide = sample && summary?.available && !summary.draft_stale && !summary.approval_stale
+    ? renderDemoGuide(summary)
+    : renderStageGuide(state.workflow, state.view);
+  view.insertAdjacentHTML("afterbegin", guide);
 }
 
 async function navigate(view) {

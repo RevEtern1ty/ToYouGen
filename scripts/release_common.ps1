@@ -96,6 +96,24 @@ function Set-ToYouGenReleaseEnvironment {
     $env:PYTHONUTF8 = "1"
 }
 
+function Get-ToYouGenFileSha256 {
+    param([Parameter(Mandatory = $true)] [string]$Path)
+
+    # Windows PowerShell may lack the Get-FileHash module in a clean session.
+    $algorithm = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [System.IO.File]::OpenRead($Path)
+        try {
+            $bytes = $algorithm.ComputeHash($stream)
+            return [System.BitConverter]::ToString($bytes).Replace("-", "").ToLowerInvariant()
+        } finally {
+            $stream.Dispose()
+        }
+    } finally {
+        $algorithm.Dispose()
+    }
+}
+
 function Assert-ToYouGenRequirementsLock {
     param([Parameter(Mandatory = $true)] [pscustomobject]$Context)
 
@@ -106,9 +124,7 @@ function Assert-ToYouGenRequirementsLock {
     if ($expectedHash -notmatch "^[0-9a-f]{64}$") {
         throw "requirements-lock.sha256 does not contain a valid SHA-256."
     }
-    $actualHash = (
-        Get-FileHash -LiteralPath $Context.Requirements -Algorithm SHA256
-    ).Hash.ToLowerInvariant()
+    $actualHash = Get-ToYouGenFileSha256 -Path $Context.Requirements
     if ($actualHash -ne $expectedHash) {
         throw "requirements-lock.txt does not match requirements-lock.sha256."
     }

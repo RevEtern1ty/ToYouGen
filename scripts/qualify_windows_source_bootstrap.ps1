@@ -52,9 +52,8 @@ if ($expectedFields.Count -ne 2) {
 if ($expectedFields[1] -ne [System.IO.Path]::GetFileName($archive)) {
     throw "The checksum filename does not match the selected archive."
 }
-$actualHash = (
-    Get-FileHash -LiteralPath $archive -Algorithm SHA256
-).Hash.ToLowerInvariant()
+. (Join-Path $PSScriptRoot "release_common.ps1")
+$actualHash = Get-ToYouGenFileSha256 -Path $archive
 if ($actualHash -ne $expectedFields[0].ToLowerInvariant()) {
     throw "The release archive SHA-256 does not match."
 }

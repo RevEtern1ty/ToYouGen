@@ -238,7 +238,8 @@ class OpenAIResponsesTextProvider:
                 request_id = _response_header(response, "x-request-id")
                 content_type = _response_header(response, "content-type")
         except urllib.error.HTTPError as exc:
-            raw = _redact(_read_error_body(exc), self._api_key)
+            with exc:
+                raw = _redact(_read_error_body(exc), self._api_key)
             self.last_raw_response = raw or None
             request_id = _header(exc.headers, "x-request-id")
             retry_after = _retry_after(exc.headers)

@@ -23,6 +23,7 @@ export const VIEW_LABELS = {
 
 export const state = {
   projects: [],
+  demoTopicId: null,
   topicId: null,
   workspace: null,
   workflow: null,

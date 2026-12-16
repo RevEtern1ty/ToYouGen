@@ -27,14 +27,15 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
+          python-version: "3.14"
           cache: pip
-      - uses: actions/setup-node@v4
+          cache-dependency-path: requirements-lock.txt
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
+          node-version: "26"
       - name: Verify dependency lock and install
         run: |
           $expected = ((Get-Content requirements-lock.sha256 -Raw) -split "\s+")[0]
@@ -44,6 +45,7 @@ jobs:
       - name: Compile and check syntax
         run: |
           python -m compileall -q core cli ui scripts tests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem ui/frontend -Filter *.js | ForEach-Object {
             node --check $_.FullName
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -54,27 +56,34 @@ jobs:
           python -m pytest -q -p no:cacheprovider tests/test_docs_contract.py tests/test_config_source_consistency.py tests/test_release_scripts.py tests/test_story_planning.py tests/test_editorial_quality_rubric.py
 
   windows-short-path:
-    name: 02 - Windows full suite, short path
+    name: 02 - Windows full suite, Python ${{ matrix.python }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.14", "3.15"]
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python }}
           cache: pip
+          cache-dependency-path: requirements-lock.txt
       - name: Install exact dependencies
         run: |
           $expected = ((Get-Content requirements-lock.sha256 -Raw) -split "\s+")[0]
           $actual = (Get-FileHash requirements-lock.txt -Algorithm SHA256).Hash
           if ($actual.ToLowerInvariant() -ne $expected.ToLowerInvariant()) { throw "Dependency lock checksum mismatch" }
-          python -m pip install --disable-pip-version-check --no-input -r requirements-lock.txt
+          python -m pip install --only-binary=:all: --disable-pip-version-check --no-input -r requirements-lock.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip check
       - name: Run full suite
         run: python -m pytest -q -p no:cacheprovider --junitxml=full-short.xml
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: full-short-junit
+          name: full-short-junit-${{ matrix.python }}
           path: full-short.xml
 
   windows-long-path:
@@ -86,11 +95,12 @@ jobs:
       matrix:
         path_length: [240, 260, 280, 320]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
+          python-version: "3.14"
           cache: pip
+          cache-dependency-path: requirements-lock.txt
       - name: Install exact dependencies
         run: |
           $expected = ((Get-Content requirements-lock.sha256 -Raw) -split "\s+")[0]
@@ -107,25 +117,28 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
+          python-version: "3.14"
           cache: pip
+          cache-dependency-path: requirements-lock.txt
       - name: Install exact dependencies and FFmpeg
         run: |
           $expected = ((Get-Content requirements-lock.sha256 -Raw) -split "\s+")[0]
           $actual = (Get-FileHash requirements-lock.txt -Algorithm SHA256).Hash
           if ($actual.ToLowerInvariant() -ne $expected.ToLowerInvariant()) { throw "Dependency lock checksum mismatch" }
           python -m pip install --disable-pip-version-check --no-input -r requirements-lock.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           choco install ffmpeg --yes --no-progress
       - name: Run real-media tests and fail on skips
         run: |
-          python -m pytest -q -p no:cacheprovider tests/test_real_ffmpeg_rendering.py tests/test_media_validation.py --junitxml=real-media.xml
+          python -m pytest -q -p no:cacheprovider tests/test_real_ffmpeg_rendering.py tests/test_media_validation.py tests/test_demo.py --junitxml=real-media.xml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           [xml]$report = Get-Content real-media.xml -Raw
           $skips = @($report.SelectNodes("//testcase/skipped")).Count
           if ($skips -ne 0) { throw "Real-media job skipped $skips test(s)" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: real-media-junit
@@ -136,14 +149,15 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
+          python-version: "3.14"
           cache: pip
-      - uses: actions/setup-node@v4
+          cache-dependency-path: requirements-lock.txt
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
+          node-version: "26"
       - name: Install exact dependencies
         run: |
           $expected = ((Get-Content requirements-lock.sha256 -Raw) -split "\s+")[0]
@@ -160,11 +174,12 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
+          python-version: "3.14"
           cache: pip
+          cache-dependency-path: requirements-lock.txt
       - name: Install exact dependencies
         run: |
           $expected = ((Get-Content requirements-lock.sha256 -Raw) -split "\s+")[0]
@@ -179,11 +194,12 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
+          python-version: "3.14"
           cache: pip
+          cache-dependency-path: requirements-lock.txt
       - name: Install exact dependencies
         run: |
           $expected = ((Get-Content requirements-lock.sha256 -Raw) -split "\s+")[0]
@@ -200,13 +216,14 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
+          python-version: "3.14"
           cache: pip
+          cache-dependency-path: requirements-lock.txt
       - name: Install exact dependencies
         run: |
           $expected = ((Get-Content requirements-lock.sha256 -Raw) -split "\s+")[0]
@@ -247,7 +264,7 @@ jobs:
           } finally {
               & (Join-Path $source "stop.ps1") -DataRoot $dataRoot
           }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-source-bootstrap
           path: |
@@ -260,11 +277,12 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
+          python-version: "3.14"
           cache: pip
+          cache-dependency-path: requirements-lock.txt
       - name: Install exact dependencies
         run: |
           $expected = ((Get-Content requirements-lock.sha256 -Raw) -split "\s+")[0]
@@ -280,11 +298,12 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
+          python-version: "3.14"
           cache: pip
+          cache-dependency-path: requirements-lock.txt
       - name: Install exact dependencies
         run: |
           $expected = ((Get-Content requirements-lock.sha256 -Raw) -split "\s+")[0]

@@ -5,6 +5,19 @@ Versioning and this document follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+
+- A separate demo opens an editable bicycle project with local example notes.
+  Windows, Docker Compose and uv launch the same browser workspace.
+- First-visit checks cover browser approval, persistence, installation from
+  Windows wheels and a real video export with verified file hashes.
+
+### Fixed
+
+- Mock scene scripts use the matching outline points, without repeating
+  instructions as narration. Providers close HTTP errors after reading them.
+- Updated the dependency lock and verified the reference pricing catalog.
+
 ## [1.0.0-rc.3] - 2026-12-16
 
 ### Added

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -21,7 +21,7 @@ def _catalog(on: date) -> PricingCatalog:
 
 
 def test_current_openai_estimate_has_versioned_provenance() -> None:
-    estimate = _catalog(date(2026, 8, 1)).estimate(
+    estimate = _catalog(date(2026, 12, 16)).estimate(
         "openai",
         "gpt-5.6-sol",
         {
@@ -34,7 +34,7 @@ def test_current_openai_estimate_has_versioned_provenance() -> None:
 
     assert estimate.status is PriceStatus.CURRENT
     assert estimate.amount_usd == 0.00191
-    assert payload["catalog_version"] == "2026-08-01.1"
+    assert payload["catalog_version"] == "2026-12-16.1"
     assert payload["acknowledgement_required"] is False
     assert {item["unit"] for item in payload["provenance"]} == {
         "input_tokens",
@@ -42,7 +42,7 @@ def test_current_openai_estimate_has_versioned_provenance() -> None:
         "output_tokens",
     }
     assert all(
-        item["last_verified_on"] == "2026-08-01"
+        item["last_verified_on"] == "2026-12-16"
         for item in payload["provenance"]
     )
     assert all(
@@ -52,12 +52,12 @@ def test_current_openai_estimate_has_versioned_provenance() -> None:
 
 
 def test_expired_and_unknown_prices_never_return_false_amount() -> None:
-    expired = _catalog(date(2026, 9, 1)).estimate(
+    expired = _catalog(date(2027, 1, 16)).estimate(
         "openai",
         "gpt-5.6-sol",
         {"input_tokens": 100},
     )
-    unknown = _catalog(date(2026, 8, 1)).estimate(
+    unknown = _catalog(date(2026, 12, 16)).estimate(
         "openai",
         "gpt-5.6",
         {"input_tokens": 100},
@@ -73,9 +73,9 @@ def test_expired_and_unknown_prices_never_return_false_amount() -> None:
 @pytest.mark.parametrize(
     ("model", "characters", "expected"),
     [
-        ("eleven_multilingual_v2", 1000, 0.10),
-        ("eleven_flash_v2_5", 1000, 0.05),
-        ("eleven_turbo_v2_5", 2500, 0.125),
+        ("eleven_multilingual_v2", 1000, 0.08),
+        ("eleven_flash_v2_5", 1000, 0.04),
+        ("eleven_turbo_v2_5", 2500, 0.10),
     ],
 )
 def test_elevenlabs_character_estimates(
@@ -83,7 +83,7 @@ def test_elevenlabs_character_estimates(
     characters: int,
     expected: float,
 ) -> None:
-    estimate = _catalog(date(2026, 8, 1)).estimate(
+    estimate = _catalog(date(2026, 12, 16)).estimate(
         "elevenlabs",
         model,
         {"characters": characters},
@@ -113,8 +113,22 @@ def test_catalog_rejects_unsupported_schema(tmp_path: Path) -> None:
 
 def test_catalog_rejects_invalid_quantity() -> None:
     with pytest.raises(ValidationError, match="quantities"):
-        _catalog(date(2026, 8, 1)).estimate(
+        _catalog(date(2026, 12, 16)).estimate(
             "openai",
             "gpt-5.6-sol",
             {"input_tokens": -1},
         )
+
+
+def test_each_rate_expires_after_its_validity_window() -> None:
+    for entry in _catalog(date(2026, 12, 16)).entries:
+        # Keep the check deterministic when the live wall clock crosses expiry.
+        args = entry.provider, entry.model, {entry.unit: entry.unit_size}
+        current = _catalog(entry.expires_on).estimate(*args)
+        expired = _catalog(entry.expires_on + timedelta(days=1)).estimate(*args)
+
+        assert current.status is PriceStatus.CURRENT
+        assert current.amount_usd == float(entry.price)
+        assert expired.status is PriceStatus.EXPIRED
+        assert expired.amount_usd is None
+        assert expired.to_dict()["acknowledgement_required"] is True

@@ -201,7 +201,8 @@ class ElevenLabsAudioProvider:
                 raw_bytes = response.read(MAX_RESPONSE_BYTES + 1)
                 headers = getattr(response, "headers", None)
         except urllib.error.HTTPError as exc:
-            raw = _redact(_read_error_body(exc), self._api_key)
+            with exc:
+                raw = _redact(_read_error_body(exc), self._api_key)
             self.last_error_body = raw or None
             request_id = (
                 _header(exc.headers, "request-id")

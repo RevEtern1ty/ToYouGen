@@ -1,0 +1,30 @@
+# Share loopback so the application can keep its local-only bind and Host checks.
+services:
+  demo:
+    build: .
+    network_mode: host
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    volumes:
+      - demo-data:/home/demo/.toyougen-demo
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import json, urllib.request;
+          url = 'http://127.0.0.1:8766/api/operator/health';
+          health = json.load(urllib.request.urlopen(url, timeout=3));
+          assert health.get('demo_topic_id') == 'bicycle_hub' and health['status'] == 'READY'
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+volumes:
+  demo-data:

@@ -60,9 +60,8 @@ Each request persists:
 - a structured USD estimate and source provenance when the model and units have
   current entries in the versioned price catalog.
 
-The estimate is diagnostic, not billing data. Catalog version `2026-08-01.1`
-records effective, verified, and expiry dates from the official [OpenAI model
-comparison](https://developers.openai.com/api/docs/models/compare). Unknown or
+The [pricing catalog](PROVIDER_SECURITY_AND_COSTS.md#versioned-pricing-provenance)
+records the source and validity window for each estimate. Unknown or
 expired pricing returns no amount and requires acknowledgement. Confirm current
 provider pricing before budgeting.
 

@@ -1,14 +1,16 @@
 """Check environment diagnostics for missing or incompatible dependencies."""
 
+import hashlib
+from importlib.metadata import PackageNotFoundError
+import json
 from pathlib import Path
 from types import SimpleNamespace
-import json
 
 import pytest
 
 import cli.commands.doctor_commands as doctor_commands
 import cli.main as cli_main
-from core.service.environment_service import build_environment_report
+from core.service.environment_service import build_environment_report, matches_release_lock
 
 
 HEALTHY_DISTRIBUTIONS = {
@@ -18,6 +20,42 @@ HEALTHY_DISTRIBUTIONS = {
     "Pillow": "13.0.0",
     "fpdf": None,
 }
+
+
+def _write_lock(root: Path, contents: bytes) -> None:
+    (root / "requirements-lock.txt").write_bytes(contents)
+    (root / "requirements-lock.sha256").write_text(
+        f"{hashlib.sha256(contents).hexdigest()}  requirements-lock.txt\n", encoding="ascii"
+    )
+
+
+def test_offline_start_requires_matching_versions_and_an_intact_lock(tmp_path, monkeypatch):
+    installed = {"PyYAML": "6.0.5", "Pillow": "13.0.0"}
+    monkeypatch.setattr("core.service.environment_service.version", installed.get)
+    assert not matches_release_lock(tmp_path)
+    _write_lock(tmp_path, b"PyYAML==6.0.5\nPillow==13.0.0\n")
+    assert matches_release_lock(tmp_path)
+
+    installed["Pillow"] = "12.0.0"
+    assert not matches_release_lock(tmp_path)
+    # Even a modified lock that matches the installed versions must be rejected.
+    (tmp_path / "requirements-lock.txt").write_bytes(b"PyYAML==6.0.5\nPillow==12.0.0\n")
+    assert not matches_release_lock(tmp_path)
+
+
+def test_missing_package_requires_installation(tmp_path, monkeypatch):
+    def missing(name):
+        raise PackageNotFoundError(name)
+
+    monkeypatch.setattr("core.service.environment_service.version", missing)
+    _write_lock(tmp_path, b"Pillow==13.0.0\n")
+    assert not matches_release_lock(tmp_path)
+
+
+@pytest.mark.parametrize("contents", [b"", b"PyYAML>=6\n", b"unreadable\xff\n"])
+def test_offline_start_rejects_unverifiable_locks(tmp_path, contents):
+    _write_lock(tmp_path, contents)
+    assert not matches_release_lock(tmp_path)
 
 
 def test_environment_report_accepts_clean_supported_environment():

@@ -51,6 +51,29 @@ def test_mock_service_generates_candidates_and_selected_artifacts(
     assert len(scene_scripts["scenes"]) == len(scenes["scenes"])
 
 
+def test_mock_narration_uses_each_scene_point_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(artifact_store, "OUTPUT_DIR", tmp_path)
+    service = StructuredTextGenerationService(mock=True)
+    facts = ["The axle stays in the fork.", "Spokes connect the hub to the rim."]
+    inputs = {
+        "topic": "wheel",
+        "facts_text": "\n".join(facts),
+        "context_text": "How the wheel turns.",
+    }
+
+    outline = service.generate_outline(**inputs)
+    scenes = service.generate_scene_plan(outline_json=outline, **inputs)
+    scripts = service.generate_scene_scripts(
+        topic="wheel",
+        outline_json=outline,
+        scenes_json=scenes,
+        facts_text=inputs["facts_text"],
+    )
+
+    # Instructions and repeated facts would become unsupported claims in review.
+    assert [scene["narration"] for scene in scripts["scenes"]] == facts
+
+
 def test_service_persists_raw_response_before_parse_error(tmp_path, monkeypatch):
     output_dir = tmp_path / "output"
     monkeypatch.setattr(artifact_store, "OUTPUT_DIR", output_dir)

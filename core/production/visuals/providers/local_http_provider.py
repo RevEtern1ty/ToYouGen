@@ -64,6 +64,7 @@ class LocalHttpVisualProvider:
                 else _transport(request, self.timeout_sec)
             )
         except HTTPError as exc:
+            exc.close()
             raise ValidationError(
                 f"local visual provider returned HTTP {exc.code}"
             ) from exc

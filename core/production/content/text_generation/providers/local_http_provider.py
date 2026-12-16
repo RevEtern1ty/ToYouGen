@@ -108,7 +108,8 @@ class LocalHttpTextProvider:
                         "HTTP text provider response Content-Type must be JSON"
                     )
         except urllib.error.HTTPError as exc:
-            error_body = self._sanitize(_read_error_body(exc))
+            with exc:
+                error_body = self._sanitize(_read_error_body(exc))
             self.last_raw_response = error_body or None
             detail = error_body.strip()[:500]
             message = f"HTTP text provider returned HTTP {exc.code}"

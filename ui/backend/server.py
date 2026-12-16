@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import socket
+import threading
+import webbrowser
 from http.server import ThreadingHTTPServer
 
 from ui.backend.routes import UIHandler
@@ -22,7 +24,7 @@ def create_server(
     return server_type((host, port), handler_class)
 
 
-def run_server(host: str, port: int) -> None:
+def run_server(host: str, port: int, *, open_browser: bool = False) -> None:
     server = create_server(host, port)
     display_host = f"[{host}]" if host == "::1" else host
     url = f"http://{display_host}:{server.server_port}"
@@ -32,6 +34,8 @@ def run_server(host: str, port: int) -> None:
     print("Press Ctrl+C to stop.", flush=True)
 
     try:
+        if open_browser:
+            threading.Thread(target=webbrowser.open, args=(url + "/",), daemon=True).start()
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nStopping UI server.")
