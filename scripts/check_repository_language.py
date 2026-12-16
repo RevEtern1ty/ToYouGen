@@ -14,6 +14,7 @@ from typing import Iterable, Sequence
 
 TEXT_SUFFIXES = {
     ".cfg",
+    ".cmd",
     ".css",
     ".csv",
     ".html",
@@ -21,8 +22,11 @@ TEXT_SUFFIXES = {
     ".js",
     ".json",
     ".md",
+    ".mjs",
     ".ps1",
     ".py",
+    ".sha256",
+    ".sh",
     ".srt",
     ".toml",
     ".tsv",
@@ -32,8 +36,10 @@ TEXT_SUFFIXES = {
     ".yml",
 }
 TEXT_FILENAMES = {
+    ".dockerignore",
     ".gitattributes",
     ".gitignore",
+    "Dockerfile",
     "LICENSE",
     "NOTICE",
 }
@@ -69,6 +75,10 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         type=Path,
         default=Path(__file__).with_name("repository_language_allowlist.json"),
         help="Reasoned path-prefix allowlist.",
+    )
+    parser.add_argument(
+        "--since-commit",
+        help="Also check commit messages and intermediate files after this Git revision.",
     )
     return parser.parse_args(argv)
 
@@ -144,7 +154,8 @@ def is_allowed(path: str, entries: Sequence[AllowEntry]) -> bool:
 
 
 def script_name(character: str) -> str:
-    if not unicodedata.category(character).startswith("L"):
+    # Unicode classifies the information icon in log messages as a lowercase letter.
+    if character == "\N{INFORMATION SOURCE}" or not unicodedata.category(character).startswith("L"):
         return ""
     name = unicodedata.name(character, "UNKNOWN")
     if "LATIN" in name:
@@ -227,6 +238,51 @@ def _is_text_path(path: str) -> bool:
     return pure.suffix.lower() in TEXT_SUFFIXES or pure.name in TEXT_FILENAMES
 
 
+def _scan_file(path: str, data: bytes, *, revision: str = "") -> list[Violation] | None:
+    # Cover new text formats automatically. Known source files must be UTF-8.
+    if not _is_text_path(path) and b"\0" in data[:8192]:
+        return None
+    label = f"{revision}:{path}" if revision else path
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        return [Violation(label, 1, error.start + 1, "tracked text file is not valid UTF-8")]
+    return scan_text(label, text)
+
+
+def scan_history(root: Path, base: str, entries: Sequence[AllowEntry]) -> list[Violation]:
+    """Catch messages and file versions that disappear before the final tree."""
+
+    def git(*args: str) -> bytes:
+        return subprocess.check_output(["git", *args], cwd=root)
+
+    log = git("log", "-z", "--format=%H%x00%B", "--end-of-options", f"{base}..HEAD", "--")
+    records = iter(log.split(b"\0")[:-1])
+    violations: list[Violation] = []
+    seen: set[tuple[str, bytes]] = set()
+    for raw_id, message in zip(records, records, strict=True):
+        commit = raw_id.decode("ascii")
+        label = commit[:12]
+        violations.extend(scan_text(f"{label}:message", message.decode("utf-8")))
+        # Compare merges with their first parent to include conflict resolutions.
+        changes = git(
+            "diff-tree", "-r", "-z", "--root", "--no-commit-id", "--no-renames",
+            "--no-abbrev", "--diff-merges=first-parent", "--diff-filter=AMT", commit, "--",
+        )
+        fields = iter(changes.split(b"\0")[:-1])
+        for header, raw_path in zip(fields, fields, strict=True):
+            _, mode, _, blob, _ = header.split()
+            path = raw_path.decode("utf-8")
+            if (path, blob) in seen or is_allowed(path, entries):
+                continue
+            seen.add((path, blob))
+            violations.extend(scan_filename(f"{label}:{path}"))
+            if mode != b"160000":  # A submodule points to another commit.
+                data = git("cat-file", "blob", blob.decode("ascii"))
+                violations.extend(_scan_file(path, data, revision=label) or [])
+    return violations
+
+
 def scan_paths(
     root: Path,
     paths: Iterable[str],
@@ -241,23 +297,11 @@ def scan_paths(
             allowed_files += 1
             continue
         violations.extend(scan_filename(path))
-        if not _is_text_path(path):
-            continue
-        checked_files += 1
         file_path = root / Path(*PurePosixPath(path).parts)
-        try:
-            text = file_path.read_text(encoding="utf-8")
-        except UnicodeDecodeError as error:
-            violations.append(
-                Violation(
-                    path=path,
-                    line=1,
-                    column=error.start + 1,
-                    message="tracked text file is not valid UTF-8",
-                )
-            )
-            continue
-        violations.extend(scan_text(path, text))
+        problems = _scan_file(path, file_path.read_bytes())
+        if problems is not None:
+            checked_files += 1
+            violations.extend(problems)
     return violations, checked_files, allowed_files
 
 
@@ -267,6 +311,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     entries = load_allowlist(args.allowlist.resolve())
     paths = tracked_paths(root)
     violations, checked_files, allowed_files = scan_paths(root, paths, entries)
+    if args.since_commit:
+        violations.extend(scan_history(root, args.since_commit, entries))
     if violations:
         for violation in violations:
             print(violation.render())

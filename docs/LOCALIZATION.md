@@ -2,17 +2,15 @@
 
 ## Supported locales
 
-The product interface supports English (`en`) and Russian (`ru`). English is the
-fallback locale. The selected locale is saved in browser local storage under
-`toyougen.locale` and is applied without restarting the server.
+The interface supports English (`en`) and Russian (`ru`). A saved choice in
+`toyougen.locale` takes precedence. On a first visit, browsers whose language
+starts with `ru` open the Russian interface. Other browsers open in English.
+Switching languages takes effect without restarting the server.
 
-Locale catalogs live in:
+The two catalogs use the same keys and require a nonempty value for each one.
 
 - `ui/frontend/i18n/en.json`
 - `ui/frontend/i18n/ru.json`
-
-Both catalogs must contain the same non-empty keys. Step 21 ships 1,483 keys per
-locale.
 
 ## Runtime behavior
 
@@ -38,16 +36,24 @@ use `data-i18n` attributes; generated views call `t()`.
 
 ## Repository language policy
 
-Permanent repository prose, code, tests, comments, identifiers, and commit
-messages remain English. Russian product copy is intentionally limited to the RU
-catalog. Russian owner-facing audit reports are separately allowlisted.
+Write documentation, comments, docstrings, identifiers, test descriptions and
+commit messages in English. Keep translated interface copy in the appropriate
+catalog. The only exception in the repository language allowlist is
+`ui/frontend/i18n/ru.json`. Audit reports follow the same rule as other documents.
 
-The language scanner validates text files and allows non-English text only in
-explicit localization or report resources. Python source remains ASCII-only.
+The scanner flags non-Latin letters, including lookalikes in otherwise Latin
+words. It checks tracked text files and file names. Reviewers still need to
+check meaning, grammar and examples. Multilingual analysis rules and test
+fixtures use Unicode escapes for the languages they exercise.
+
+Pull requests and pushes with an existing base also check each new commit
+message and intermediate version of a changed file. This catches a note even
+when a later commit removes it. To run that check locally on a feature branch,
+use `python scripts/check_repository_language.py --since-commit origin/main`.
 
 ## Verification
 
-The required checks are:
+Run these checks in a Windows checkout with the dependencies installed.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q tests\test_ui_localization.py tests\test_repository_language_policy.py
