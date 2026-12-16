@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import sys
 from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
 from typing import Mapping
 
 from core.version import MINIMUM_PYTHON
@@ -20,6 +22,25 @@ LEGACY_PDF_DISTRIBUTION = "fpdf"
 INSTALL_REQUIREMENTS_REMEDIATION = (
     "Install release dependencies with: python -m pip install -r requirements-lock.txt"
 )
+
+
+def matches_release_lock(root: Path = Path(__file__).resolve().parents[2]) -> bool:
+    """Check a previous installation locally before starting the demo."""
+    try:
+        lock = (root / "requirements-lock.txt").read_bytes()
+        checksum = (root / "requirements-lock.sha256").read_text(encoding="ascii").split()
+        if not checksum or hashlib.sha256(lock).hexdigest() != checksum[0].lower():
+            return False
+
+        # Only exact pins can be compared without running a package resolver.
+        pins = lock.decode("ascii").splitlines()
+        for line in pins:
+            pin = re.fullmatch(r"([\w.-]+)==([\w.+-]+)", line)
+            if not pin or version(pin[1]) != pin[2]:
+                return False
+        return bool(pins) and sys.version_info[:2] >= MINIMUM_PYTHON
+    except (OSError, UnicodeError, PackageNotFoundError):
+        return False
 
 
 def build_environment_report(

@@ -40,6 +40,21 @@ Compose shares the host network so the server can bind to loopback.
 If port 8766 is busy, stop the other demo or append `--port 0` to the native
 launcher command and use the printed URL.
 
+### Reopen the demo offline
+
+Keep the extracted folder and the installation from your first run. The local
+example has no renewal date. It does not need a current provider price list.
+
+| First setup | Next launch without downloads |
+| --- | --- |
+| Windows | Double-click **try_toyougen.cmd** again. It checks the local package versions and skips installation when they match. Keep the original Python installation and `.venv`. |
+| Docker | Run `docker compose up --no-build --pull never` from the same directory. Keep the image and the named volume. |
+| uv | Run `uv run --offline --no-project --python 3.14 --with-requirements requirements-lock.txt python -m ui.demo`. Keep the Python installation and uv cache. |
+
+Replacing Python, clearing the cache or removing the image can require a new
+setup. Back up your work before changing versions. Paid integrations depend
+on their providers and may require a separate price or compatibility check.
+
 ## Run your own workspace
 
 Use the release archive or open a checkout of the matching release revision.

@@ -4,8 +4,14 @@ setlocal
 pushd "%~dp0" || exit /b 1
 set "PYTHONUTF8=1"
 set "PYTHONDONTWRITEBYTECODE=1"
+if exist ".venv\Scripts\python.exe" (
+    ".venv\Scripts\python.exe" -c "from core.service.environment_service import matches_release_lock; raise SystemExit(0 if matches_release_lock() else 1)"
+    if not errorlevel 1 goto ready
+)
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\install.ps1" -LegacyMode Skip -DataRoot "%USERPROFILE%\.toyougen-demo"
 if errorlevel 1 goto failed
+
+:ready
 ".venv\Scripts\python.exe" -m ui.demo %*
 if errorlevel 1 goto failed
 popd

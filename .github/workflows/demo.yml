@@ -29,7 +29,7 @@ jobs:
           npm test --prefix tests/browser
       - name: Recreate the container and verify the volume
         run: |
-          docker compose up --force-recreate --no-build --wait --wait-timeout 120
+          docker compose up --force-recreate --no-build --pull never --wait --wait-timeout 120
           npm test --prefix tests/browser -- --reopen
           docker compose exec -T demo ffmpeg -version
           docker compose exec -T demo ffprobe -version
@@ -49,22 +49,35 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - name: Run the same launcher as a first-time visitor
+      - name: Install once and reopen the same demo without pip
         shell: pwsh
         run: |
-          $launcher = Start-Process cmd.exe -ArgumentList '/d /c try_toyougen.cmd --no-browser --port 8876' -PassThru -NoNewWindow
+          function Test-DemoLauncher {
+              $launcher = Start-Process cmd.exe -ArgumentList '/d /c try_toyougen.cmd --no-browser --port 8876' -PassThru -NoNewWindow
+              try {
+                  $deadline = (Get-Date).AddMinutes(5)
+                  do {
+                      if ($launcher.HasExited) { throw "Launcher exited with code $($launcher.ExitCode)" }
+                      Start-Sleep -Seconds 2
+                      try {
+                          $health = Invoke-RestMethod 'http://127.0.0.1:8876/api/operator/health' -TimeoutSec 5
+                      } catch { $health = $null }
+                  } until ($health -or (Get-Date) -ge $deadline)
+                  if ($health.demo_topic_id -ne "bicycle_hub") { throw "The demo did not start" }
+                  $result = Invoke-RestMethod 'http://127.0.0.1:8876/api/topics/bicycle_hub/outline' -TimeoutSec 10
+                  if ($result.summary.revision_count -ne 1) { throw "Expected a new outline" }
+              } finally {
+                  if (-not $launcher.HasExited) { taskkill.exe /PID $launcher.Id /T /F }
+              }
+          }
+
+          Test-DemoLauncher
+          # A warm launch must succeed even if the package installer is unavailable.
+          $env:PIP_NO_INDEX = "1"
+          $packages = ".venv\Lib\site-packages"
+          Rename-Item "$packages\pip" -NewName "pip-disabled"
           try {
-              $deadline = (Get-Date).AddMinutes(5)
-              do {
-                  if ($launcher.HasExited) { throw "Launcher exited with code $($launcher.ExitCode)" }
-                  Start-Sleep -Seconds 2
-                  try {
-                      $health = Invoke-RestMethod 'http://127.0.0.1:8876/api/operator/health' -TimeoutSec 5
-                  } catch { $health = $null }
-              } until ($health -or (Get-Date) -ge $deadline)
-              if ($health.demo_topic_id -ne "bicycle_hub") { throw "The demo did not start" }
-              $result = Invoke-RestMethod 'http://127.0.0.1:8876/api/topics/bicycle_hub/outline' -TimeoutSec 10
-              if ($result.summary.revision_count -ne 1) { throw "Expected a new outline" }
+              Test-DemoLauncher
           } finally {
-              if (-not $launcher.HasExited) { taskkill.exe /PID $launcher.Id /T /F }
+              Rename-Item "$packages\pip-disabled" -NewName "pip"
           }
