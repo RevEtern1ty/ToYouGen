@@ -32,9 +32,8 @@ class MockStructuredTextGenerationEngine:
 
         section_count = _outline_section_count(config, len(facts))
         duration = int(get_config_value(config, "script.target_duration_sec", 1800))
-        duration_per_section = max(30, duration // section_count)
+        duration_per_section = max(15, duration // section_count)
 
-        labels = ("Context", "Turning Point", "Legacy", "Details", "Conclusion")
         sections = []
         for index in range(section_count):
             fact = facts[index % len(facts)]
@@ -42,7 +41,7 @@ class MockStructuredTextGenerationEngine:
             sections.append(
                 {
                     "id": f"section_{section_number:03d}",
-                    "title": f"{labels[index % len(labels)]}: {_short_title(fact)}",
+                    "title": _short_title(fact),
                     "purpose": f"Explain the role of this point in the story: {fact}",
                     "key_points": [fact],
                     "estimated_duration_sec": duration_per_section,
@@ -122,7 +121,7 @@ class MockStructuredTextGenerationEngine:
                     "section_id": section_id,
                     "order": index,
                     "title": str(section.get("title") or f"Scene {index}"),
-                    "narration_goal": f"Turn this verified point into clear narration: {point}",
+                    "narration_goal": point,
                     "narration": "",
                     "duration_sec_estimate": max(15, duration),
                     "visual_summary": f"Documentary visuals supporting: {point}",
@@ -151,14 +150,12 @@ class MockStructuredTextGenerationEngine:
     ) -> str:
         title = str(scene.get("title") or scene.get("id") or "Scene")
         goal = str(scene.get("narration_goal") or "")
-        source_lines = _extract_source_lines(facts_text)
-        supporting_fact = source_lines[0] if source_lines else goal
-        narration = (
-            f"{title}. {goal} "
-            f"The core verified point is this: {supporting_fact}. "
-            "Presented plainly, it gives the viewer a stable path from context to consequence."
-        )
-        narration = _normalize_space(narration)
+        # Mock scenes already carry the outline point. Repeating an instruction
+        # or reusing the first fact in every scene creates unsupported claims.
+        narration = _normalize_space(goal)
+        if not narration:
+            source_lines = _extract_source_lines(facts_text)
+            narration = source_lines[0] if source_lines else title
 
         payload = {
             "id": str(scene.get("id") or "scene_001"),
@@ -210,10 +207,10 @@ def _title_from_topic(topic: str) -> str:
 
 
 def _short_title(text: str) -> str:
-    words = _normalize_space(text).strip(".").split()
+    words = _normalize_space(text).partition(":")[0].strip(".").split()
     if not words:
         return "Key Point"
-    return " ".join(words[:6])
+    return " ".join(words[:10])
 
 
 def _normalize_space(text: str) -> str:
