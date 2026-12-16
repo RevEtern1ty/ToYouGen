@@ -1,42 +1,47 @@
-from exceptions.base import ToYouGenError
-from core.infrastructure.logging.logger import log
-from cli.parser import build_parser
+"""Start the CLI and keep dependency diagnostics available before the application loads."""
 
 import sys
-import traceback
 
-handle_command = None
+from cli.parser import build_parser
+from core.infrastructure.logging.logger import diagnostic_stream, log
+from exceptions.base import ToYouGenError
 
 
-def _get_handle_command():
-    global handle_command
-    if handle_command is None:
-        from cli.dispatcher import handle_command as loaded_handle_command
+def handle_command(args) -> int:
+    from cli.dispatcher import handle_command as dispatch
 
-        handle_command = loaded_handle_command
-    return handle_command
+    return dispatch(args)
 
 
 def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
+    if args.command is None:
+        parser.print_help()
+        return 2
 
+    machine_output = getattr(args, "json", False) or args.command in {
+        "topic", "project", "artifact", "jobs", "job", "quality", "export", "production",
+        "regenerate", "assemble", "validate-artifact", "fact-check-artifact", "prompt",
+    }
+    with diagnostic_stream(machine_output):
+        return _run(args)
+
+
+def _run(args) -> int:
     try:
         if args.command == "doctor":
             from cli.commands.doctor_commands import handle_doctor
 
             return handle_doctor(args)
+        return handle_command(args)
+    except ToYouGenError as error:
+        log(f"Pipeline failed: {error}")
+        return error.exit_code
+    except (OSError, ValueError) as error:
+        log(f"Command failed: {error}")
+        return 2
 
-        return _get_handle_command()(args)
-
-    except ToYouGenError as e:
-        log(f"Pipeline failed: {e}")
-        return getattr(e, "exit_code", 2)
-
-    except Exception as e:
-        log(f"Unexpected error: {e}")
-        traceback.print_exc()
-        raise
 
 if __name__ == "__main__":
     sys.exit(main())

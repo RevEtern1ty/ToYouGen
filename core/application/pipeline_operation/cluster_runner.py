@@ -1,3 +1,5 @@
+"""Run an ordered group of related topics and report their combined result."""
+
 from dataclasses import dataclass
 
 from core.application.common.timeout import StepTimeout

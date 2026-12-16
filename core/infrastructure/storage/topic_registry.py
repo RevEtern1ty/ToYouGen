@@ -1,5 +1,8 @@
+"""Read, update and validate the topic registry shared by all clients."""
+
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Dict, Optional
 
 import yaml
@@ -31,22 +34,27 @@ class TopicEntry:
     created_at: Optional[str] = None
 
 
-def load_registry() -> Dict[str, dict]:
-    if not TOPICS_FILE.exists():
+def load_registry(topics_file: Path | None = None) -> Dict[str, dict]:
+    path = Path(topics_file) if topics_file is not None else TOPICS_FILE
+    if not path.exists():
         return {}
 
     try:
-        data = yaml.safe_load(TOPICS_FILE.read_text(encoding="utf-8"))
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, yaml.YAMLError) as exc:
         raise ValidationError(f"Invalid topic registry: {exc}") from exc
 
     return validate_registry_data(data or {})
 
 
-def save_registry(topics: Dict[str, dict]) -> None:
+def save_registry(
+    topics: Dict[str, dict],
+    topics_file: Path | None = None,
+) -> None:
+    path = Path(topics_file) if topics_file is not None else TOPICS_FILE
     topics = validate_registry_data(topics)
     atomic_write_text(
-        TOPICS_FILE,
+        path,
         yaml.safe_dump(topics, sort_keys=True, allow_unicode=True),
     )
 
@@ -125,28 +133,34 @@ def validate_topic_registration(
     *,
     status: str,
     overwrite: bool,
+    topics_file: Path | None = None,
 ) -> None:
     topic_id = validate_topic_id(topic_id)
     if status not in ALLOWED_STATUSES:
         raise ValidationError(
             f"Invalid status '{status}'. Allowed: {sorted(ALLOWED_STATUSES)}"
         )
-    if topic_id in load_registry() and not overwrite:
+    if topic_id in load_registry(topics_file) and not overwrite:
         raise ValidationError(
             f"Topic already exists in registry: {topic_id} (use --overwrite)"
         )
 
 
-def list_topics() -> Dict[str, TopicEntry]:
+def list_topics(
+    topics_file: Path | None = None,
+) -> Dict[str, TopicEntry]:
     return {
         topic_id: TopicEntry(**data)
-        for topic_id, data in load_registry().items()
+        for topic_id, data in load_registry(topics_file).items()
     }
 
 
-def get_topic(topic_id: str) -> TopicEntry:
+def get_topic(
+    topic_id: str,
+    topics_file: Path | None = None,
+) -> TopicEntry:
     topic_id = validate_topic_id(topic_id)
-    topics = list_topics()
+    topics = list_topics(topics_file)
     if topic_id not in topics:
         raise ValidationError(f"Unknown topic: {topic_id}")
     return topics[topic_id]
@@ -161,10 +175,16 @@ def register_topic(
     cluster: Optional[str] = None,
     episode: Optional[int] = None,
     overwrite: bool = False,
+    topics_file: Path | None = None,
 ) -> None:
     topic_id = validate_topic_id(topic_id)
-    validate_topic_registration(topic_id, status=status, overwrite=overwrite)
-    topics = load_registry()
+    validate_topic_registration(
+        topic_id,
+        status=status,
+        overwrite=overwrite,
+        topics_file=topics_file,
+    )
+    topics = load_registry(topics_file)
     entry = {
         "title": title,
         "status": status,
@@ -177,31 +197,41 @@ def register_topic(
     if episode is not None:
         entry["episode"] = episode
     topics[topic_id] = entry
-    save_registry(topics)
+    save_registry(topics, topics_file)
 
 
-def update_status(topic_id: str, status: str) -> None:
+def update_status(
+    topic_id: str,
+    status: str,
+    topics_file: Path | None = None,
+) -> None:
     topic_id = validate_topic_id(topic_id)
     if status not in ALLOWED_STATUSES:
         raise ValidationError(
             f"Invalid status '{status}'. Allowed: {sorted(ALLOWED_STATUSES)}"
         )
-    topics = load_registry()
+    topics = load_registry(topics_file)
     if topic_id not in topics:
         raise ValidationError(f"Unknown topic: {topic_id}")
     topics[topic_id]["status"] = status
-    save_registry(topics)
+    save_registry(topics, topics_file)
 
 
-def remove_topic(topic: str) -> bool:
+def remove_topic(
+    topic: str,
+    topics_file: Path | None = None,
+) -> bool:
     topic = validate_topic_id(topic)
-    data = load_registry()
+    data = load_registry(topics_file)
     if topic not in data:
         return False
     del data[topic]
-    save_registry(data)
+    save_registry(data, topics_file)
     return True
 
 
-def is_runnable(topic_id: str) -> bool:
-    return get_topic(topic_id).status in {"approved", "ready"}
+def is_runnable(
+    topic_id: str,
+    topics_file: Path | None = None,
+) -> bool:
+    return get_topic(topic_id, topics_file).status in {"approved", "ready"}

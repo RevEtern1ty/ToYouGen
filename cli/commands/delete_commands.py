@@ -1,3 +1,5 @@
+"""Check the deletion scope and require confirmation before removing data."""
+
 from cli.parser import (
     add_yes_dry_run_args,
     build_delete_action_parser,

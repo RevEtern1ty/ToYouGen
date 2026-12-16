@@ -1,3 +1,5 @@
+"""Render a script PDF and record the source and output digests."""
+
 import hashlib
 import json
 from datetime import datetime, timezone
@@ -64,7 +66,7 @@ def run(
     metadata_payload = json.dumps(metadata, indent=2, ensure_ascii=False)
     atomic_publish_files(
         {
-            pdf_path: lambda path: path.write_bytes(pdf_data),
+            pdf_path: generate_mock_pdf if mock else lambda path: path.write_bytes(pdf_data),
             metadata_path: lambda path: path.write_text(
                 metadata_payload,
                 encoding="utf-8",

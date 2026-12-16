@@ -1,11 +1,12 @@
+"""Define the command tree, aliases, defaults and argument constraints."""
+
 import argparse
 
+from cli.workspace_parser import add_workspace_commands
+
 from core.domain.statuses import ALLOWED_STATUSES
-from core.domain.artifacts.revision import ArtifactKind
-from core.domain.prompts.template import PromptStage
 from core.infrastructure.logging.logger import log
 from core.pipeline.registry.products import DEFAULT_PRODUCT, SUPPORTED_PRODUCTS
-from core.pipeline.artifacts.artifacts import ALL_ARTIFACT_KEYS
 
 
 class DeleteArgsError(Exception):
@@ -46,6 +47,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="ToYouGen CLI")
 
     sub = parser.add_subparsers(dest="command")
+
+    add_workspace_commands(sub)
 
     # LOCK
     lock_parser = sub.add_parser("lock", help="Lock step or artifact")
@@ -135,227 +138,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     queue_sub.add_parser("clear")
 
-    # JOBS
-    job_parser = sub.add_parser("job", help="Inspect UI/background job records")
-    job_sub = job_parser.add_subparsers(dest="job_cmd")
-
-    job_list = job_sub.add_parser("list", help="List recent jobs")
-    job_list.add_argument("--json", action="store_true")
-    job_list.add_argument("--limit", type=int, default=20)
-
-    job_status = job_sub.add_parser("status", help="Show a job status")
-    job_status.add_argument("job_id")
-    job_status.add_argument("--json", action="store_true")
-
-    job_logs = job_sub.add_parser("logs", help="Show job logs")
-    job_logs.add_argument("job_id")
-    job_logs.add_argument("--json", action="store_true")
-    job_logs.add_argument("--stream", default="all", choices=("all", "stdout", "stderr"))
-    job_logs.add_argument("--tail", type=int)
-
-    job_cancel = job_sub.add_parser("cancel", help="Request cancellation for a job")
-    job_cancel.add_argument("job_id")
-    job_cancel.add_argument("--json", action="store_true")
-
-    job_retry = job_sub.add_parser("retry", help="Retry a terminal job command")
-    job_retry.add_argument("job_id")
-    job_retry.add_argument("--yes", action="store_true")
-    job_retry.add_argument("--json", action="store_true")
-
-    # TOPIC PACKAGES
-    topic_parser = sub.add_parser("topic", help="Import, export, and back up topic packages")
-    topic_sub = topic_parser.add_subparsers(dest="topic_cmd")
-
-    topic_export = topic_sub.add_parser("export", help="Export a topic data package")
-    topic_export.add_argument("topic")
-    topic_export.add_argument("--file", required=True)
-    topic_export.add_argument("--include-output", action="store_true")
-    topic_export.add_argument("--json", action="store_true")
-
-    topic_backup = topic_sub.add_parser("backup", help="Create a timestamped topic backup")
-    topic_backup.add_argument("topic")
-    topic_backup.add_argument("--dir", default="backups")
-    topic_backup.add_argument("--include-output", action="store_true")
-    topic_backup.add_argument("--json", action="store_true")
-
-    topic_import = topic_sub.add_parser("import", help="Import a topic package")
-    topic_import.add_argument("--file", required=True)
-    topic_import.add_argument("--topic")
-    topic_import.add_argument("--yes", action="store_true")
-    topic_import.add_argument("--json", action="store_true")
-
-    topic_restore = topic_sub.add_parser("restore", help="Restore a topic backup")
-    topic_restore.add_argument("--file", required=True)
-    topic_restore.add_argument("--topic")
-    topic_restore.add_argument("--yes", action="store_true")
-    topic_restore.add_argument("--json", action="store_true")
-
     # HEALTH
     health_parser = sub.add_parser("health", help="Check topic health")
     health_parser.add_argument("topic")
     health_parser.add_argument("--product", choices=SUPPORTED_PRODUCTS)
-
-    # PROJECTS
-    project_parser = sub.add_parser("project", help="Manage text projects")
-    project_sub = project_parser.add_subparsers(dest="project_cmd", required=True)
-    project_create = project_sub.add_parser("create", help="Create a project")
-    project_create.add_argument("topic")
-    project_create.add_argument("--title")
-    project_create.add_argument("--niche")
-    project_create.add_argument("--cluster")
-    project_create.add_argument("--episode", type=int)
-    project_create.add_argument("--json", action="store_true")
-    project_sub.add_parser("list", help="List projects").add_argument("--json", action="store_true")
-    for action in ("inspect", "archive", "restore"):
-        action_parser = project_sub.add_parser(action, help=f"{action.title()} a project")
-        action_parser.add_argument("topic")
-        action_parser.add_argument("--json", action="store_true")
-    project_rename = project_sub.add_parser("rename", help="Rename a project")
-    project_rename.add_argument("topic")
-    project_rename.add_argument("new_topic")
-    project_rename.add_argument("--title")
-    project_rename.add_argument("--json", action="store_true")
-    project_delete = project_sub.add_parser("delete", help="Delete a project and its files")
-    project_delete.add_argument("topic")
-    project_delete.add_argument("--yes", action="store_true")
-    project_delete.add_argument("--dry-run", action="store_true")
-    project_delete.add_argument("--json", action="store_true")
-
-    # ARTIFACTS
-    artifact_parser = sub.add_parser("artifact", help="Manage canonical artifacts")
-    artifact_sub = artifact_parser.add_subparsers(dest="artifact_cmd", required=True)
-    artifact_kinds = [kind.value for kind in ArtifactKind]
-
-    artifact_tree = artifact_sub.add_parser("tree", help="Show the artifact dependency tree")
-    artifact_tree.add_argument("--json", action="store_true")
-    for action, help_text in (
-        ("current", "Resolve the current approved artifact"),
-        ("history", "List immutable artifact revisions"),
-    ):
-        action_parser = artifact_sub.add_parser(action, help=help_text)
-        action_parser.add_argument("topic")
-        action_parser.add_argument("--kind", required=True, choices=artifact_kinds)
-        action_parser.add_argument("--item-id")
-        action_parser.add_argument("--json", action="store_true")
-    artifact_stale = artifact_sub.add_parser("stale", help="Show stale approvals")
-    artifact_stale.add_argument("topic")
-    artifact_stale.add_argument("--json", action="store_true")
-    artifact_diff = artifact_sub.add_parser("diff", help="Compare two revisions")
-    artifact_diff.add_argument("topic")
-    artifact_diff.add_argument("--kind", required=True, choices=artifact_kinds)
-    artifact_diff.add_argument("--item-id")
-    artifact_diff.add_argument("--left", required=True)
-    artifact_diff.add_argument("--right", required=True)
-    artifact_diff.add_argument("--json", action="store_true")
-    artifact_approve = artifact_sub.add_parser("approve", help="Approve a revision or current draft")
-    artifact_approve.add_argument("topic")
-    artifact_approve.add_argument("--kind", required=True, choices=artifact_kinds)
-    artifact_approve.add_argument("--item-id")
-    artifact_approve.add_argument("--target", required=True, choices=["revision", "draft"])
-    artifact_approve.add_argument("--id")
-    artifact_approve.add_argument("--comment")
-    artifact_approve.add_argument("--json", action="store_true")
-    artifact_restore = artifact_sub.add_parser("restore", help="Restore an immutable revision")
-    artifact_restore.add_argument("topic")
-    artifact_restore.add_argument("--kind", required=True, choices=artifact_kinds)
-    artifact_restore.add_argument("--item-id")
-    artifact_restore.add_argument("--revision", required=True)
-    artifact_restore.add_argument("--no-approve", action="store_true")
-    artifact_restore.add_argument("--comment")
-    artifact_restore.add_argument("--json", action="store_true")
-    artifact_materialize = artifact_sub.add_parser("materialize", help="Publish an approved revision to legacy output")
-    artifact_materialize.add_argument("topic")
-    artifact_materialize.add_argument("--kind", required=True, choices=artifact_kinds)
-    artifact_materialize.add_argument("--item-id")
-    artifact_materialize.add_argument("--json", action="store_true")
-
-    # PROMPTS
-    prompt_parser = sub.add_parser("prompt", help="Manage versioned prompt templates")
-    prompt_sub = prompt_parser.add_subparsers(dest="prompt_cmd", required=True)
-    prompt_stages = [stage.value for stage in PromptStage]
-    prompt_list = prompt_sub.add_parser("list", help="List active prompt templates")
-    prompt_list.add_argument("topic")
-    prompt_list.add_argument("--json", action="store_true")
-    for action in ("get", "validate", "history", "reset"):
-        action_parser = prompt_sub.add_parser(action, help=f"{action.title()} a prompt template")
-        action_parser.add_argument("topic")
-        action_parser.add_argument("--stage", required=True, choices=prompt_stages)
-        action_parser.add_argument("--json", action="store_true")
-    prompt_render = prompt_sub.add_parser("render", help="Render the active prompt")
-    prompt_render.add_argument("topic")
-    prompt_render.add_argument("--stage", required=True, choices=prompt_stages)
-    prompt_render.add_argument("--vars-file")
-    prompt_render.add_argument("--json", action="store_true")
-    prompt_save = prompt_sub.add_parser("save", aliases=["set"], help="Save a prompt revision")
-    prompt_save.add_argument("topic")
-    prompt_save.add_argument("--stage", required=True, choices=prompt_stages)
-    prompt_save.add_argument("--file", required=True)
-    prompt_save.add_argument("--no-activate", action="store_true")
-    prompt_save.add_argument("--json", action="store_true")
-    prompt_activate = prompt_sub.add_parser("activate", help="Activate a prompt revision")
-    prompt_activate.add_argument("topic")
-    prompt_activate.add_argument("--stage", required=True, choices=prompt_stages)
-    prompt_activate.add_argument("--revision", required=True)
-    prompt_activate.add_argument("--json", action="store_true")
-    prompt_diff = prompt_sub.add_parser("diff", help="Compare prompt revisions")
-    prompt_diff.add_argument("topic")
-    prompt_diff.add_argument("--stage", required=True, choices=prompt_stages)
-    prompt_diff.add_argument("--from", dest="from_revision", required=True)
-    prompt_diff.add_argument("--to", dest="to_revision", required=True)
-    prompt_diff.add_argument("--json", action="store_true")
-    prompt_restore = prompt_sub.add_parser("restore", help="Restore a prompt revision")
-    prompt_restore.add_argument("topic")
-    prompt_restore.add_argument("--stage", required=True, choices=prompt_stages)
-    prompt_restore.add_argument("--revision", required=True)
-    prompt_restore.add_argument("--json", action="store_true")
-
-    # REGENERATION
-    regenerate_parser = sub.add_parser("regenerate", help="Regenerate selected content")
-    regenerate_sub = regenerate_parser.add_subparsers(dest="regenerate_cmd", required=True)
-    regenerate_outline = regenerate_sub.add_parser("outline", help="Regenerate the outline")
-    regenerate_outline.add_argument("topic")
-    regenerate_outline.add_argument("--mock", action="store_true")
-    regenerate_outline.add_argument("--json", action="store_true")
-    for action in ("scene", "scene-script"):
-        action_parser = regenerate_sub.add_parser(action, help=f"Regenerate one {action}")
-        action_parser.add_argument("topic")
-        action_parser.add_argument("--scene-id", required=True)
-        action_parser.add_argument("--mock", action="store_true")
-        action_parser.add_argument("--json", action="store_true")
-    regenerate_downstream = regenerate_sub.add_parser("downstream", help="Plan downstream regeneration")
-    regenerate_downstream.add_argument("topic")
-    regenerate_downstream.add_argument("artifact_key", choices=ALL_ARTIFACT_KEYS)
-    regenerate_downstream.add_argument("--plan", action="store_true")
-    regenerate_downstream.add_argument("--json", action="store_true")
-    regenerate_final = regenerate_sub.add_parser("final-script", help="Reassemble from approved scene scripts")
-    regenerate_final.add_argument("topic")
-    regenerate_final.add_argument("--json", action="store_true")
-
-    # QUALITY
-    quality_parser = sub.add_parser("quality", help="Validate canonical final scripts")
-    quality_sub = quality_parser.add_subparsers(dest="quality_cmd", required=True)
-    for action in ("report", "validate", "fact-check"):
-        action_parser = quality_sub.add_parser(action, help=f"{action.title()} the final script")
-        action_parser.add_argument("topic")
-        action_parser.add_argument("--target", default="approved", choices=["approved", "draft", "latest", "revision"])
-        action_parser.add_argument("--revision")
-        action_parser.add_argument("--json", action="store_true")
-        action_parser.add_argument("--strict", action="store_true")
-
-    # EXPORT
-    export_parser = sub.add_parser("export", help="Export approved production assets")
-    export_sub = export_parser.add_subparsers(dest="export_cmd", required=True)
-    export_final_script = export_sub.add_parser("final-script", help="Export a final script")
-    export_final_script.add_argument("topic")
-    export_final_script.add_argument("--format", default="txt", choices=["txt", "md", "json"])
-    export_final_script.add_argument("--target", default="approved", choices=["approved", "draft", "latest", "revision"])
-    export_final_script.add_argument("--revision")
-    export_final_script.add_argument("--json", action="store_true")
-    export_video = export_sub.add_parser("video-package", help="Build a traceable video production package")
-    export_video.add_argument("topic")
-    export_video.add_argument("--dir")
-    export_video.add_argument("--allow-incomplete", action="store_true")
-    export_video.add_argument("--json", action="store_true")
 
     # DELETE
     delete_parser = sub.add_parser("delete", help="Delete topic data, output, or artifacts")
@@ -396,6 +182,199 @@ def build_parser() -> argparse.ArgumentParser:
         help="Treat warnings as failures for CI/fresh-install gates",
     )
 
+    prompt_parser = sub.add_parser(
+        "prompt",
+        help="Manage versioned prompt templates",
+    )
+    prompt_sub = prompt_parser.add_subparsers(
+        dest="prompt_cmd",
+        required=True,
+    )
+    prompt_sub.add_parser(
+        "list-stages",
+        help="List supported prompt stages as JSON",
+    )
+
+    prompt_list = prompt_sub.add_parser("list", help="List active text templates")
+    prompt_list.add_argument("topic")
+    validate = prompt_sub.add_parser("validate", help="Validate the selected template")
+    validate.add_argument("topic")
+    _add_prompt_stage(validate)
+    prompt_get = prompt_sub.add_parser("get", help="Get active prompt")
+    prompt_get.add_argument("topic")
+    _add_prompt_stage(prompt_get)
+
+    prompt_render = prompt_sub.add_parser(
+        "render",
+        help="Render an active prompt preview",
+    )
+    prompt_render.add_argument("topic")
+    _add_prompt_stage(prompt_render)
+    prompt_render.add_argument("--variables", "--vars-file")
+    prompt_render.add_argument("--provider")
+    prompt_render.add_argument("--model")
+
+    prompt_save = prompt_sub.add_parser(
+        "save", aliases=["set"],
+        help="Create an immutable prompt revision",
+    )
+    prompt_save.add_argument("topic", nargs="?")
+    _add_prompt_stage(prompt_save)
+    _add_prompt_scope(prompt_save)
+    prompt_save.add_argument("--file", required=True)
+    prompt_save.add_argument(
+        "--select",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+    )
+
+    prompt_save.add_argument("--no-activate", dest="select", action="store_false")
+    prompt_history = prompt_sub.add_parser(
+        "history",
+        help="List prompt revision history",
+    )
+    prompt_history.add_argument("topic", nargs="?")
+    _add_prompt_stage(prompt_history)
+    _add_prompt_scope(prompt_history)
+
+    prompt_compare = prompt_sub.add_parser(
+        "compare", aliases=["diff"],
+        help="Compare two prompt revisions",
+    )
+    prompt_compare.add_argument("topic", nargs="?")
+    _add_prompt_stage(prompt_compare)
+    prompt_compare.add_argument("--left", "--from", required=True)
+    prompt_compare.add_argument("--right", "--to", required=True)
+
+    prompt_restore = prompt_sub.add_parser(
+        "restore",
+        help="Restore a revision as a new selected revision",
+    )
+    prompt_restore.add_argument("topic", nargs="?")
+    _add_prompt_stage(prompt_restore)
+    _add_prompt_scope(prompt_restore)
+    prompt_restore.add_argument("--revision", required=True)
+
+    prompt_select = prompt_sub.add_parser(
+        "select", aliases=["activate"],
+        help="Select an existing prompt revision",
+    )
+    prompt_select.add_argument("topic", nargs="?")
+    _add_prompt_stage(prompt_select)
+    _add_prompt_scope(prompt_select)
+    prompt_select.add_argument("--revision", required=True)
+
+    prompt_reset = prompt_sub.add_parser(
+        "reset",
+        help="Reset a topic override to global or default fallback",
+    )
+    prompt_reset.add_argument("topic")
+    _add_prompt_stage(prompt_reset)
+
+    for action in set(prompt_sub.choices.values()):
+        action.add_argument("--json", action="store_true")
+
+    regenerate_parser = sub.add_parser(
+        "regenerate",
+        help="Regenerate one versioned text artifact",
+    )
+    regenerate_sub = regenerate_parser.add_subparsers(
+        dest="regenerate_kind",
+        required=True,
+    )
+    downstream = regenerate_sub.add_parser("downstream", help="Preview dependencies without modifying them")
+    downstream.add_argument("topic")
+    downstream.add_argument("artifact_key", choices=("outline_path", "scenes_path", "scene_scripts_path", "script_path"))
+    downstream.add_argument("--item-id")
+    downstream.add_argument("--plan", action="store_true")
+    downstream.add_argument("--json", action="store_true")
+    final = regenerate_sub.add_parser("final-script")
+    final.add_argument("topic")
+    final.add_argument("--max-attempts", type=_positive_int, default=1)
+    final.add_argument("--json", action="store_true")
+    plan = regenerate_sub.add_parser("scene-plan")
+    plan.add_argument("topic")
+    _add_regeneration_options(plan)
+    regenerate_outline = regenerate_sub.add_parser("outline")
+    regenerate_outline.add_argument("topic")
+    _add_regeneration_options(regenerate_outline)
+    regenerate_scene = regenerate_sub.add_parser("scene")
+    regenerate_scene.add_argument("topic")
+    regenerate_scene.add_argument("--scene", "--scene-id", required=True)
+    _add_regeneration_options(regenerate_scene)
+    regenerate_script = regenerate_sub.add_parser("scene-script")
+    regenerate_script.add_argument("topic")
+    regenerate_script.add_argument("--scene", "--scene-id", required=True)
+    _add_regeneration_options(regenerate_script)
+
+    assemble_parser = sub.add_parser(
+        "assemble",
+        help="Assemble a new final-script revision",
+    )
+    assemble_parser.add_argument("topic")
+    assemble_parser.add_argument(
+        "--max-attempts",
+        type=_positive_int,
+        default=1,
+    )
+
+    validate_artifact_parser = sub.add_parser(
+        "validate-artifact",
+        help="Validate an exact artifact revision",
+    )
+    _add_quality_artifact_options(validate_artifact_parser)
+
+    fact_check_artifact_parser = sub.add_parser(
+        "fact-check-artifact",
+        help="Fact-check an exact artifact revision",
+    )
+    _add_quality_artifact_options(fact_check_artifact_parser)
+
+    jobs_parser = sub.add_parser(
+        "jobs", aliases=["job"],
+        help="Inspect or cancel persistent generation jobs",
+    )
+    jobs_sub = jobs_parser.add_subparsers(
+        dest="jobs_cmd",
+        required=True,
+    )
+    jobs_list = jobs_sub.add_parser("list")
+    jobs_list.add_argument("--topic")
+    jobs_list.add_argument("--limit", type=_positive_int)
+    jobs_status = jobs_sub.add_parser("status")
+    jobs_status.add_argument("job_id")
+    jobs_cancel = jobs_sub.add_parser("cancel")
+    jobs_cancel.add_argument("job_id")
+
+    logs = jobs_sub.add_parser("logs")
+    logs.add_argument("job_id")
+    logs.add_argument("--stream", choices=("all", "stdout", "stderr"), default="all")
+    logs.add_argument("--tail", type=_positive_int, default=100)
+    retry = jobs_sub.add_parser("retry")
+    retry.add_argument("job_id")
+    retry.add_argument("--yes", action="store_true")
+    for action in (jobs_list, jobs_status, jobs_cancel, logs, retry):
+        action.add_argument("--json", action="store_true")
+
+    production_parser = sub.add_parser(
+        "production",
+        help="Inspect or deliver through the canonical browser application graph",
+    )
+    production_sub = production_parser.add_subparsers(
+        dest="production_cmd",
+        required=True,
+    )
+    for command in ("inspect", "readiness"):
+        action = production_sub.add_parser(command)
+        action.add_argument("topic")
+    render_plan = production_sub.add_parser("render-plan")
+    render_plan.add_argument("topic")
+    render_plan.add_argument("--request-json", default="{}")
+    production_export = production_sub.add_parser("export")
+    production_export.add_argument("topic")
+    production_export.add_argument("--export-id")
+    production_export.add_argument("--quality-override-json")
+
     # INIT
     init_parser = sub.add_parser("init", help="Create new topic")
     init_parser.add_argument("topic")
@@ -409,8 +388,7 @@ def build_parser() -> argparse.ArgumentParser:
     # RUN
     run_parser = sub.add_parser("run", help="Run pipeline")
     run_parser.add_argument("topic", nargs="?")
-    run_parser.add_argument("--resume-from", dest="resume_from")
-    run_parser.add_argument("--from-step", dest="resume_from")
+    run_parser.add_argument("--resume-from", "--from-step", dest="resume_from")
     run_parser.add_argument("--until-step")
     run_parser.add_argument("--cluster")
     run_parser.add_argument(
@@ -432,3 +410,72 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     return parser
+
+
+def _canonical_stage(value: str) -> str:
+    return {"scenes": "scene_plan", "assembly": "final_script_rewrite"}.get(value, value)
+
+
+def _add_prompt_stage(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--stage",
+        required=True,
+        type=_canonical_stage,
+        choices=[
+            "outline",
+            "scene_plan",
+            "scene_script",
+            "final_script_rewrite",
+            "validation",
+            "fact_check",
+            "image_prompt",
+            "metadata",
+            "thumbnail",
+        ],
+    )
+
+
+def _add_prompt_scope(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--scope",
+        choices=["topic", "global"],
+        default="topic",
+    )
+
+
+def _add_regeneration_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--prompt-revision")
+    parser.add_argument("--mock", action="store_true")
+    parser.add_argument(
+        "--max-attempts",
+        type=_positive_int,
+        default=1,
+    )
+
+
+def _positive_int(value: str) -> int:
+    parsed = int(value)
+    if parsed < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return parsed
+
+
+def _add_quality_artifact_options(
+    parser: argparse.ArgumentParser,
+) -> None:
+    parser.add_argument("topic")
+    parser.add_argument(
+        "--artifact-kind",
+        required=True,
+        type=_canonical_stage,
+        choices=[
+            "outline",
+            "scene_plan",
+            "scene",
+            "scene_script",
+            "final_script",
+        ],
+    )
+    parser.add_argument("--artifact-id", required=True)
+    parser.add_argument("--revision", required=True)

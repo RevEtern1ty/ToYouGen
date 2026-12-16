@@ -1,19 +1,12 @@
+"""Write the review report with the evidence behind each decision."""
+
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-from core.infrastructure.storage.atomic import atomic_publish_files, atomic_write_json
+from core.infrastructure.storage.atomic import atomic_publish_files
 from core.production.content.script_fact_check.models import Claim, FactCheckReport
-
-
-def write_claims(path: Path, claims: list[Claim]) -> Path:
-    payload = [claim.to_dict() for claim in claims]
-    return atomic_write_json(path, payload)
-
-
-def write_fact_report(path: Path, report: FactCheckReport) -> Path:
-    return atomic_write_json(path, report.to_dict())
 
 
 def write_fact_artifacts(
@@ -65,6 +58,7 @@ def read_fact_report_summary(path_value: str | Path | None) -> dict | None:
         return None
 
     return {
+        "schema_version": data.get("schema_version"),
         "status": data.get("status"),
         "script_sha256": data.get("script_sha256"),
         "verification_scope": data.get("verification_scope"),
@@ -75,10 +69,16 @@ def read_fact_report_summary(path_value: str | Path | None) -> dict | None:
         "evidence_source_types": data.get("evidence_source_types"),
         "claims_checked": data.get("claims_checked"),
         "supported": data.get("supported"),
-        "uncertain": data.get("uncertain"),
+        "insufficient": data.get("insufficient"),
         "contradicted": data.get("contradicted"),
         "not_checkable": data.get("not_checkable"),
         "warnings": data.get("warnings"),
         "errors": data.get("errors"),
         "limitations": data.get("limitations"),
+        "blockers": data.get("blockers"),
+        "matcher_version": data.get("matcher_version"),
+        "tokenizer_version": data.get("tokenizer_version"),
+        "language": data.get("language"),
+        "extraction_metrics": data.get("extraction_metrics"),
+        "freshness_status": data.get("freshness_status"),
     }

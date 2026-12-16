@@ -1,3 +1,5 @@
+"""Resolve named deletion targets to their project files."""
+
 from core.pipeline.artifacts import STEP_ARTIFACT_TARGETS
 
 

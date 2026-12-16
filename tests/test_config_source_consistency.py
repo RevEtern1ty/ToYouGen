@@ -1,3 +1,5 @@
+"""Check that clients use the same effective configuration."""
+
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,6 +15,10 @@ import core.service.status_service as status_service
 from core.application.config.generation_config_loader import APP_CONFIG_PATH
 from core.domain.config.generation_config import GenerationConfig
 from core.production.content.script_integrity import calculate_script_sha256
+from core.production.content.script_fact_check.models import (
+    FACT_REPORT_SCHEMA_VERSION,
+    MATCHER_VERSION,
+)
 from exceptions.validation import ValidationError
 
 
@@ -135,25 +141,18 @@ def test_health_and_status_use_data_topic_config(tmp_path, monkeypatch):
     assert status["plan"]["total_images"] == 18
     assert health["product"] == "video"
     assert status["product"] == "video"
-    assert health["artifacts"]["fact_check_summary"] == {
-        "status": "passed",
-        "script_sha256": calculate_script_sha256(
-            output_root / "demo" / "script.txt"
-        ),
-        "verification_scope": "offline_local_sources",
-        "internet_verification_performed": False,
-        "evidence_count": 2,
-        "evidence_source_types": ["context", "facts_yaml"],
-        "claims_checked": 1,
-        "supported": 1,
-        "uncertain": 0,
-        "contradicted": 0,
-        "not_checkable": 0,
-        "warnings": [],
-        "errors": [],
-        "limitations": ["Offline sources only."],
-    }
-    assert status["fact_check"] == health["artifacts"]["fact_check_summary"]
+    summary = health["artifacts"]["fact_check_summary"]
+    assert summary["schema_version"] == FACT_REPORT_SCHEMA_VERSION
+    assert summary["status"] == "passed"
+    assert summary["script_sha256"] == calculate_script_sha256(
+        output_root / "demo" / "script.txt"
+    )
+    assert summary["supported"] == 1
+    assert summary["insufficient"] == 0
+    assert summary["contradicted"] == 0
+    assert summary["matcher_version"] == MATCHER_VERSION
+    assert summary["freshness_status"] == "current"
+    assert status["fact_check"] == summary
 
 
 def test_inspect_uses_data_config_and_typed_fields(tmp_path, monkeypatch, capsys):
@@ -227,6 +226,9 @@ def _write_fact_report(output_root: Path, topic: str) -> None:
         "detected_entities": [],
         "detected_numbers": [],
         "detected_dates": [],
+        "claim_class": "factual",
+        "language": "en",
+        "language_confidence": 1.0,
     }
     (topic_dir / "claims.json").write_text(
         json.dumps([claim]),
@@ -235,6 +237,7 @@ def _write_fact_report(output_root: Path, topic: str) -> None:
     (topic_dir / "script_fact_report.json").write_text(
         json.dumps(
             {
+                "schema_version": FACT_REPORT_SCHEMA_VERSION,
                 "status": "passed",
                 "topic": topic,
                 "script_sha256": calculate_script_sha256(
@@ -246,7 +249,7 @@ def _write_fact_report(output_root: Path, topic: str) -> None:
                 "evidence_source_types": ["context", "facts_yaml"],
                 "claims_checked": 1,
                 "supported": 1,
-                "uncertain": 0,
+                "insufficient": 0,
                 "contradicted": 0,
                 "not_checkable": 0,
                 "results": [
@@ -266,11 +269,63 @@ def _write_fact_report(output_root: Path, topic: str) -> None:
                             }
                         ],
                         "reason": "Supported by local evidence.",
+                        "support_type": "direct",
+                        "contradiction_state": "none",
+                        "claim_language": "en",
+                        "matcher_version": MATCHER_VERSION,
+                        "evidence_matches": [
+                            {
+                                "evidence": {
+                                    "source_id": "context:1",
+                                    "source_type": "context",
+                                    "title": "context.txt #1",
+                                    "path": None,
+                                    "snippet": claim["text"],
+                                    "score": 0.8,
+                                },
+                                "source_span": {
+                                    "source_id": "context:1",
+                                    "start_char": 0,
+                                    "end_char": len(claim["text"]),
+                                    "text": claim["text"],
+                                },
+                                "coverage": {
+                                    "claim_token_count": 2,
+                                    "source_token_count": 2,
+                                    "overlap_token_count": 2,
+                                    "meaningful_token_coverage": 1.0,
+                                    "source_span_coverage": 1.0,
+                                    "shared_meaningful_tokens": [
+                                        "claim",
+                                        "supported",
+                                    ],
+                                },
+                                "support_score": 0.8,
+                                "contradiction_signals": [],
+                            }
+                        ],
+                        "confidence_components": {
+                            "meaningful_token_coverage": 1.0,
+                            "source_span_coverage": 1.0,
+                            "support_score": 0.8,
+                        },
                     }
                 ],
                 "warnings": [],
                 "errors": [],
                 "limitations": ["Offline sources only."],
+                "blockers": [],
+                "matcher_version": MATCHER_VERSION,
+                "tokenizer_version": "unicode-words/2",
+                "language": "en",
+                "extraction_metrics": {"suspicious": False},
+                "freshness_status": "current",
+                "artifact_kind": "final_script",
+                "artifact_id": "final_script",
+                "revision_id": None,
+                "content_sha256": calculate_script_sha256(
+                    topic_dir / "script.txt"
+                ),
             }
         ),
         encoding="utf-8",

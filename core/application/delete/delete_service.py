@@ -1,3 +1,5 @@
+"""Apply deletion requests with confirmation and dry-run support."""
+
 from __future__ import annotations
 
 from typing import Any

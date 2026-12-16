@@ -1,3 +1,5 @@
+"""Build step dependencies from declared inputs and outputs."""
+
 from core.pipeline.registry.step_registry import build_pipeline_steps
 
 

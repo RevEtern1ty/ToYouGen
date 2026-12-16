@@ -1,0 +1,32 @@
+Topic: {{ topic }}
+{{ profile_block }}
+Words per minute target: {{ words_per_minute }}
+
+Outline JSON:
+{{ outline_json }}
+
+Scene JSON:
+{{ scene_json }}
+
+Local source statements and notes (not independently verified):
+{{ facts_text }}
+
+Task:
+- Write polished narration for this single scene only.
+- Make the narration suitable for voice-over in a scene-based video.
+- Match the scene narration_goal, mood, visual_summary, and duration estimate.
+- Use the outline and local source statements as the factual boundary.
+- Do not invent unsupported facts, dates, sources, quotations, or statistics.
+- If a claim is uncertain, phrase it carefully instead of presenting it as certain.
+- Do not mention production instructions, image prompts, or camera directions in the narration.
+
+Output requirements:
+- Return JSON only.
+- Do not include markdown fences, markdown tables, comments, or extra prose.
+- Do not include AI disclaimers.
+- Do not include placeholders such as TODO, FIXME, [INSERT], or [TODO].
+- Do not include fake sources.
+- Set status to written.
+
+JSON schema:
+{{ output_schema }}

@@ -1,3 +1,5 @@
+"""Verify provider and input checks before pipeline execution."""
+
 import pytest
 
 import cli.main as cli_main

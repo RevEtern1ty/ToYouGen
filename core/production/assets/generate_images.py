@@ -1,3 +1,5 @@
+"""Create a deterministic image set for mock pipeline runs."""
+
 import hashlib
 import time
 from datetime import datetime, timezone
@@ -18,7 +20,7 @@ MIN_IMAGE_SIZE_BYTES = 64
 # Maximum number of images to generate (safety limit for large scripts)
 MAX_IMAGE_COUNT = 50
 
-# Placeholder image generation function
+
 def mock_image_gen(prompt: str) -> bytes:
     """
     Generates dummy image data (simulated PNG byte content).
@@ -27,12 +29,6 @@ def mock_image_gen(prompt: str) -> bytes:
     payload = f"FAKE_IMAGE:{len(prompt)}".encode("utf-8")
     return payload * 10
 
-def generate_image(prompt: str)-> bytes:
-    """
-      Real image generation entry point.
-      To be implemented with an external API (e.g. OpenAI, Stable Diffusion).
-      """
-    raise NotImplementedError("Real image generation not implemented")
 
 def run(
     topic: str,
@@ -43,7 +39,7 @@ def run(
     """
     Reads script.txt for the given topic and generates configured image variants.
     - In mock mode: produces fake binary content for each image.
-    - In real mode: placeholder for integrating with real image generation API.
+    - In real mode: reject unsupported batch generation before writing files.
 
     Each image is saved as output/{topic}/images/image_##.png
     Metadata is saved to output/{topic}/images/image.json
@@ -74,7 +70,8 @@ def run(
     lines = [
         line.strip()
         for line in script_path.read_text(encoding="utf-8").splitlines()
-        if line.strip()]
+        if line.strip()
+    ]
 
     # Validate input script not blank
     if not lines:
@@ -145,4 +142,5 @@ def run(
         "images_dir": str(images_dir),
         "images_count": image_count,
         "image_meta_path": str(meta_path),
-        "mock": mock,}
+        "mock": mock,
+    }

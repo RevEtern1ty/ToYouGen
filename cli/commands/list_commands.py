@@ -1,3 +1,5 @@
+"""Display the registered topics and their lifecycle states."""
+
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.topic_registry import list_topics
 

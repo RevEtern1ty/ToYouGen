@@ -1,3 +1,5 @@
+"""Build the metadata document associated with a video."""
+
 from datetime import datetime, timezone
 from pathlib import Path
 

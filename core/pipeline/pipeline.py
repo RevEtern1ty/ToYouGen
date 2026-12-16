@@ -1,5 +1,8 @@
+"""Execute the selected step range and verify each input and output."""
+
 import inspect
 from pathlib import Path
+from uuid import uuid4
 
 from core.application.pipeline_operation.auto_resume import resolve_auto_resume_step
 from core.application.topic.lifecycle import validate_topic_lifecycle
@@ -334,8 +337,7 @@ def is_retryable_step_error(error: Exception) -> bool:
 
 
 def run(topic: str, mock: bool = False, *, fail_fast: bool | None = None,
-        product: str = DEFAULT_PRODUCT,dry_run: bool = False,
-        resume_from: str | None = None, until_step: str | None = None,) -> PipelineResult:
+        product: str = DEFAULT_PRODUCT,dry_run: bool = False, resume_from: str | None = None, until_step: str | None = None,) -> PipelineResult:
     """
     Main orchestration pipeline.
     Executes all generation steps in correct order.
@@ -345,6 +347,7 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool | None = None,
     steps = build_pipeline_steps(product)
     pr = PipelineResult(topic=topic, mode=mode, product=product)
     pr.artifacts = {}
+    pr.set_context("generation_run_id", f"run_{uuid4().hex}")
 
     log(f"[RUN] Pipeline started | Topic={topic} | Product={product} | Mock={mock}")
 
@@ -382,6 +385,8 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool | None = None,
 
     log("[CONFIG] Config loaded")
     log(f"   Text provider: {pr.text_provider}")
+    for notice in execution_profile.deprecation_notices:
+        log(f"[WARN] {notice['message']}")
     if pr.topic_status_at_start:
         log(f"   Topic status at start: {pr.topic_status_at_start}")
     log(f"   Fail fast: {pr.fail_fast}")
@@ -457,11 +462,11 @@ def run(topic: str, mock: bool = False, *, fail_fast: bool | None = None,
             return pr
 
     steps = select_steps(steps, resume_from, until_step)
+    if until_step:
+        log(f"[PLAN] Stop after step | {until_step}")
 
     if resume_from:
         log(f"[RESUME] Resume from step | {resume_from}")
-    if until_step:
-        log(f"[PLAN] Stop after step | {until_step}")
 
     if dry_run:
         log("[DRY-RUN] No execution")

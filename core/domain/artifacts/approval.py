@@ -1,3 +1,5 @@
+"""Identify the approved content and the source of each approval."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -6,53 +8,95 @@ from typing import Any
 
 from core.domain.artifacts.revision import (
     SCHEMA_VERSION,
+    ArtifactKind,
     ArtifactRef,
     _as_dict,
-    _as_optional_str,
+    _as_int,
     _as_str,
     _reject_unknown_fields,
-    _require_non_empty_string,
+    _validate_schema_version,
+    _validate_sha256,
+    _validate_storage_id,
+    _validate_topic_id,
+    _validate_utc_timestamp,
 )
+
+
+class ApprovalSource(str, Enum):
+    USER = "user"
+    MIGRATION = "migration"
+    RESTORE = "restore"
+    SYSTEM = "system"
 
 
 class ApprovalTargetKind(str, Enum):
     REVISION = "revision"
-    DRAFT = "draft"
 
 
 @dataclass(frozen=True)
 class ApprovalPointer:
+    topic_id: str
     artifact_ref: ArtifactRef
-    approved_target_kind: ApprovalTargetKind
-    approved_target_id: str
+    approved_revision_id: str
+    approved_content_sha256: str
     approved_at: str
-    approved_by: str = "user"
-    comment: str | None = None
+    approval_source: ApprovalSource = ApprovalSource.USER
     metadata: dict[str, Any] = field(default_factory=dict)
     schema_version: int = SCHEMA_VERSION
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "topic_id", _validate_topic_id(self.topic_id))
         object.__setattr__(self, "artifact_ref", _as_artifact_ref(self.artifact_ref))
         object.__setattr__(
             self,
-            "approved_target_kind",
-            ApprovalTargetKind(self.approved_target_kind),
+            "approval_source",
+            ApprovalSource(self.approval_source),
         )
-        _require_non_empty_string(self.approved_target_id, "approved_target_id")
-        _require_non_empty_string(self.approved_at, "approved_at")
-        _require_non_empty_string(self.approved_by, "approved_by")
+        _validate_schema_version(self.schema_version)
+        _validate_sha256(self.approved_content_sha256, "approved_content_sha256")
+        _validate_utc_timestamp(self.approved_at, "approved_at")
+        _validate_storage_id(
+            self.approved_revision_id,
+            "approved_revision_id",
+        )
         if not isinstance(self.metadata, dict):
             raise TypeError("metadata must be a mapping")
+
+    @property
+    def artifact_kind(self) -> ArtifactKind:
+        return self.artifact_ref.kind
+
+    @property
+    def artifact_id(self) -> str:
+        return self.artifact_ref.artifact_id
+
+    @property
+    def approved_target_kind(self) -> ApprovalTargetKind:
+        return ApprovalTargetKind.REVISION
+
+    @property
+    def approved_target_id(self) -> str:
+        return self.approved_revision_id
+
+    @property
+    def approved_by(self) -> str:
+        return str(self.metadata.get("approved_by") or self.approval_source.value)
+
+    @property
+    def comment(self) -> str | None:
+        value = self.metadata.get("comment")
+        return value if isinstance(value, str) else None
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "schema_version": self.schema_version,
-            "artifact_ref": self.artifact_ref.to_dict(),
-            "approved_target_kind": self.approved_target_kind.value,
-            "approved_target_id": self.approved_target_id,
+            "topic_id": self.topic_id,
+            "artifact_kind": self.artifact_kind.value,
+            "artifact_id": self.artifact_id,
+            "approved_revision_id": self.approved_revision_id,
+            "approved_content_sha256": self.approved_content_sha256,
             "approved_at": self.approved_at,
-            "approved_by": self.approved_by,
-            "comment": self.comment,
+            "approval_source": self.approval_source.value,
             "metadata": dict(self.metadata),
         }
 
@@ -62,26 +106,31 @@ class ApprovalPointer:
             data,
             {
                 "schema_version",
-                "artifact_ref",
-                "approved_target_kind",
-                "approved_target_id",
+                "topic_id",
+                "artifact_kind",
+                "artifact_id",
+                "approved_revision_id",
+                "approved_content_sha256",
                 "approved_at",
-                "approved_by",
-                "comment",
+                "approval_source",
                 "metadata",
             },
             "approval pointer",
         )
+        _validate_schema_version(data.get("schema_version"))
         return cls(
-            schema_version=data.get("schema_version", SCHEMA_VERSION),
-            artifact_ref=ArtifactRef.from_dict(_as_dict(data.get("artifact_ref"))),
-            approved_target_kind=ApprovalTargetKind(
-                _as_str(data.get("approved_target_kind"))
+            schema_version=_as_int(data.get("schema_version")),
+            topic_id=_as_str(data.get("topic_id")),
+            artifact_ref=ArtifactRef.from_parts(
+                _as_str(data.get("artifact_kind")),
+                _as_str(data.get("artifact_id")),
             ),
-            approved_target_id=_as_str(data.get("approved_target_id")),
+            approved_revision_id=_as_str(data.get("approved_revision_id")),
+            approved_content_sha256=_as_str(
+                data.get("approved_content_sha256")
+            ),
             approved_at=_as_str(data.get("approved_at")),
-            approved_by=_as_str(data.get("approved_by")),
-            comment=_as_optional_str(data.get("comment")),
+            approval_source=ApprovalSource(_as_str(data.get("approval_source"))),
             metadata=_as_dict(data.get("metadata"), default={}),
         )
 

@@ -1,3 +1,5 @@
+"""Check the commands and safeguards used by the smoke script."""
+
 from pathlib import Path
 
 

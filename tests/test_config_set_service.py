@@ -1,3 +1,5 @@
+"""Verify configuration writes and rollback of invalid values."""
+
 import pytest
 
 from core.service import config_service

@@ -1,3 +1,5 @@
+"""Enumerate the supported topic lifecycle states."""
+
 from enum import Enum
 
 

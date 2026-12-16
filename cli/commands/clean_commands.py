@@ -1,3 +1,5 @@
+"""Preview or apply cleanup of generated pipeline files."""
+
 from core.application.pipeline_operation.clean_pipeline import (
     clean_step_output,
     clean_topic_output,

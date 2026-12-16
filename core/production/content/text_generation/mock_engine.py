@@ -1,3 +1,5 @@
+"""Build deterministic outline and scene responses for offline use."""
+
 from __future__ import annotations
 
 import json
@@ -5,6 +7,10 @@ import re
 from typing import Any
 
 from core.production.content.text_generation.prompt_builder import get_config_value
+from core.production.content.text_generation.story_planning import (
+    upgrade_outline_story_plan,
+    upgrade_scene_beat_plan,
+)
 
 
 class MockStructuredTextGenerationEngine:
@@ -43,14 +49,16 @@ class MockStructuredTextGenerationEngine:
                 }
             )
 
-        payload = {
-            "topic": topic,
-            "title": _title_from_topic(topic),
-            "language": get_config_value(config, "script.language", "en"),
-            "target_duration_sec": duration,
-            "style": get_config_value(config, "script.style", "documentary"),
-            "sections": sections,
-        }
+        payload = upgrade_outline_story_plan(
+            {
+                "topic": topic,
+                "title": _title_from_topic(topic),
+                "language": get_config_value(config, "script.language", "en"),
+                "target_duration_sec": duration,
+                "style": get_config_value(config, "script.style", "documentary"),
+                "sections": sections,
+            }
+        )
         return _json(payload)
 
     def generate_scene_plan(
@@ -125,57 +133,12 @@ class MockStructuredTextGenerationEngine:
                 }
             )
 
-        return _json({"topic": topic, "scenes": scenes})
-
-    def generate_scene(
-        self,
-        *,
-        topic: str,
-        outline_json: dict,
-        scenes_json: dict,
-        scene: dict,
-        facts_text: str,
-        config: object | None = None,
-    ) -> str:
-        source_lines = _extract_source_lines(facts_text)
-        supporting_point = (
-            source_lines[0]
-            if source_lines
-            else str(scene.get("narration_goal") or scene.get("title") or topic)
-        )
-        image_count = int(
-            scene.get("image_count")
-            or get_config_value(
-                config,
-                "images.images_per_scene",
-                get_config_value(config, "script.scenes.images_per_scene", 2),
+        return _json(
+            upgrade_scene_beat_plan(
+                {"topic": topic, "scenes": scenes},
+                outline_json,
             )
         )
-        duration = int(scene.get("duration_sec_estimate") or 45)
-        title = str(scene.get("title") or scene.get("id") or "Scene")
-
-        payload = {
-            "id": str(scene.get("id") or "scene_001"),
-            "section_id": str(scene.get("section_id") or "section_001"),
-            "order": int(scene.get("order") or 1),
-            "title": f"{title} - regenerated",
-            "narration_goal": (
-                "Refine this verified point into clear narration: "
-                f"{supporting_point}"
-            ),
-            "narration": "",
-            "duration_sec_estimate": max(15, duration),
-            "visual_summary": f"Updated documentary visuals supporting: {supporting_point}",
-            "mood": "focused, grounded, documentary",
-            "image_count": max(1, image_count),
-            "fact_claim_ids": [
-                value
-                for value in scene.get("fact_claim_ids", [])
-                if isinstance(value, str) and value.strip()
-            ],
-            "status": "planned",
-        }
-        return _json(payload)
 
     def generate_scene_script(
         self,

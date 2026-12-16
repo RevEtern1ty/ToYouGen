@@ -1,18 +1,26 @@
+"""Generate the narration text for each scene in the selected plan."""
+
 from __future__ import annotations
 
-from core.application.artifacts.generated_revision_service import GeneratedArtifactRecorder
-from core.application.artifacts.resolution_service import ArtifactResolutionService
+from core.application.artifacts.compatibility_service import (
+    ArtifactCompatibilityService,
+)
+from core.application.artifacts.generated_revision_service import (
+    GeneratedArtifactRecorder,
+)
+from core.application.topic.validation import resolve_topic_path
 from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import OUTPUT_DIR
+import core.production.content.generate_outline as outline_generation
 from core.production.content.generate_outline import (
     _context_config,
+    _generation_revision_context,
     _read_facts_text,
     _validate_topic,
 )
 from core.production.content.text_generation import (
     StructuredTextGenerationService,
-    get_text_generation_dir,
     load_selected_scene_scripts,
 )
 from exceptions.validation import ValidationError
@@ -37,24 +45,25 @@ def run(
     if not scenes_path:
         raise ValidationError("scenes_path artifact missing")
 
-    resolver = ArtifactResolutionService(OUTPUT_DIR)
-    outline_json = resolver.resolve(
+    compatibility = ArtifactCompatibilityService(OUTPUT_DIR)
+    outline_json = compatibility.resolve_content(
         topic,
         ArtifactRef(ArtifactKind.OUTLINE),
-        require_approval=True,
-    ).content
-    scenes_json = resolver.resolve(
+    )
+    scenes_json = compatibility.resolve_content(
         topic,
-        ArtifactRef(ArtifactKind.SCENES),
-        require_approval=True,
-    ).content
+        ArtifactRef(ArtifactKind.SCENE_PLAN),
+    )
 
-    topic_dir = OUTPUT_DIR / topic
+    topic_dir = resolve_topic_path(OUTPUT_DIR, topic)
     topic_dir.mkdir(parents=True, exist_ok=True)
 
     service = StructuredTextGenerationService(
         mock=mock,
         config=_context_config(context),
+        data_dir=outline_generation.DATA_DIR,
+        output_dir=OUTPUT_DIR,
+        generation_run_id=context.get("generation_run_id"),
     )
     service.generate_scene_scripts(
         topic=topic,
@@ -64,29 +73,31 @@ def run(
     )
 
     scene_scripts = load_selected_scene_scripts(topic)
-    scene_scripts_path = get_text_generation_dir(topic) / "scene_scripts_selected.json"
     recorder = GeneratedArtifactRecorder(OUTPUT_DIR)
+    revision_context = _generation_revision_context(context, service, mock)
+    revision_ids: list[str] = []
     for scene in scene_scripts.get("scenes", []):
+        if not isinstance(scene, dict):
+            continue
         scene_id = str(scene.get("id") or "").strip()
         if scene_id:
-            trace = getattr(service, "prompt_trace", lambda _key: {})(
-                f"scene_script:{scene_id}"
-            )
-            recorder.record_generated(
+            revision = recorder.record_generated(
                 topic,
-                ArtifactRef(ArtifactKind.SCENE_SCRIPT, item_id=scene_id),
+                ArtifactRef(ArtifactKind.SCENE_SCRIPT, scene_id),
                 scene,
-                legacy_path=f"text_generation/scene_scripts_selected.json:{scene_id}",
-                prompt_revision_id=trace.get("prompt_revision_id"),
-                generation_run_id=trace.get("generation_run_id"),
-                provider=trace.get("provider"),
-                model=trace.get("model"),
-                metadata={
-                    "render_id": trace.get("render_id"),
-                    "prompt_source": trace.get("prompt_source"),
-                    "configuration_sha256": trace.get("configuration_sha256"),
-                },
+                legacy_path=(
+                    f"text_generation/scene_scripts_selected.json:{scene_id}"
+                ),
+                **revision_context,
             )
+            revision_ids.append(revision.revision_id)
+    scene_scripts_path = compatibility.materialize_scene_scripts(
+        topic,
+        scene_scripts,
+    )
     log(f"[TEXT] Scene scripts generated | Path={scene_scripts_path}")
 
-    return {"scene_scripts_path": str(scene_scripts_path)}
+    return {
+        "scene_scripts_path": str(scene_scripts_path),
+        "scene_script_revision_ids": revision_ids,
+    }

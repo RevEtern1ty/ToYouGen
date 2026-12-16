@@ -1,3 +1,5 @@
+"""Check topic registration and persistence of lifecycle changes."""
+
 import pytest
 from exceptions.validation import ValidationError
 from core.infrastructure.storage.topic_registry import (register_topic, list_topics,

@@ -1,3 +1,5 @@
+"""Check script length, placeholder text and structural requirements."""
+
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -64,8 +66,7 @@ def run(
             f"script is too short: {len(script_text)} chars "
             f"(minimum {MIN_SCRIPT_CHARS})")
 
-    output_dir = _context_path(context, "output_dir", OUTPUT_DIR)
-    topic_dir = output_dir / topic
+    topic_dir = OUTPUT_DIR / topic
     topic_dir.mkdir(parents=True, exist_ok=True)
     validation_path = topic_dir / "script_validation.json"
 
@@ -89,8 +90,3 @@ def run(
     log(f"[SCRIPT] Validation passed | Path={validation_path}")
 
     return {"script_validation_path": str(validation_path)}
-
-
-def _context_path(context: dict, key: str, default: Path) -> Path:
-    value = context.get(key)
-    return Path(value) if value else default

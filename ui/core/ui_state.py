@@ -1,3 +1,5 @@
+"""Track the topic selection and execution state of the desktop interface."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

@@ -1,6 +1,9 @@
+"""Connect desktop panels and dispatch user actions."""
+
 from __future__ import annotations
 
 import queue
+import sys
 import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
@@ -13,6 +16,7 @@ from ui.views.logs_panel import LogsPanel
 from ui.views.run_panel import RunPanel
 from ui.views.topic_panel import TopicPanel
 from ui.widgets.status_bar import StatusBar
+from core.application.legacy_surface_policy import legacy_tk_notice
 
 
 class MainWindow(tk.Tk):
@@ -112,6 +116,7 @@ class MainWindow(tk.Tk):
 
 
 def main() -> int:
+    print(legacy_tk_notice().message, file=sys.stderr)
     app = MainWindow()
     app.mainloop()
     return 0

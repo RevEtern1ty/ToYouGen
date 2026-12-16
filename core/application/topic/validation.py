@@ -1,3 +1,5 @@
+"""Validate topic identifiers and input documents before filesystem access."""
+
 import re
 from pathlib import Path
 

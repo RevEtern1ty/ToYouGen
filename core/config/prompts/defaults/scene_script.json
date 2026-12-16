@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "prompt_revision_id": "default_scene_script_v1",
+  "stage": "scene_script",
+  "created_at": "2026-01-01T00:00:00Z",
+  "name": "Built-in scene-script prompt",
+  "description": "Original production scene-script prompt migrated from prompt_builder.py.",
+  "system_template": "You are writing narration for one planned documentary video scene.",
+  "user_template_file": "scene_script.user.txt",
+  "variable_schema": {
+    "topic": {
+      "type": "string",
+      "required": true,
+      "description": "Normalized topic identifier."
+    },
+    "profile_block": {
+      "type": "string",
+      "required": true,
+      "description": "Language, style, tone, and duration settings."
+    },
+    "words_per_minute": {
+      "type": "string",
+      "required": true,
+      "description": "Narration words-per-minute target rendered exactly as before."
+    },
+    "outline_json": {
+      "type": "string",
+      "required": true,
+      "description": "Formatted outline JSON."
+    },
+    "scene_json": {
+      "type": "string",
+      "required": true,
+      "description": "Formatted scene JSON."
+    },
+    "facts_text": {
+      "type": "string",
+      "required": true,
+      "description": "Local source statements or their fallback message."
+    },
+    "output_schema": {
+      "type": "string",
+      "required": true,
+      "description": "JSON output schema example."
+    }
+  },
+  "metadata": {
+    "built_in": true,
+    "version": 1
+  }
+}

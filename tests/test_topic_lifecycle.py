@@ -1,3 +1,5 @@
+"""Verify permitted topic lifecycle transitions."""
+
 from types import SimpleNamespace
 
 import pytest

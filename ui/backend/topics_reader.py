@@ -1,3 +1,5 @@
+"""Load topic summaries for the browser project list."""
+
 from __future__ import annotations
 
 from pathlib import Path

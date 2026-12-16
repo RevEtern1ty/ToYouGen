@@ -13,7 +13,14 @@ images:
 
 tts:
   workers: 2
+  provider: mock
+  model: mock-narrator-v1
   voice: default
+  voice_name: Default narrator
+  language: en
+  output_format: wav_44100
+  sample_rate_hz: 44100
+  channels: 1
   speed: 1.0
 
 shorts:

@@ -1,3 +1,5 @@
+"""Fingerprint inputs and settings to detect incompatible cached results."""
+
 from __future__ import annotations
 
 import hashlib

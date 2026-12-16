@@ -1,3 +1,5 @@
+"""Preview a bounded run and explain which steps can reuse existing outputs."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -16,6 +18,7 @@ from core.pipeline.provenance import (
     build_execution_provenance,
     read_execution_fingerprint,
 )
+from core.pipeline.pipeline import select_steps
 from core.pipeline.readiness import validate_pipeline_readiness
 from core.pipeline.registry.products import DEFAULT_PRODUCT
 from core.pipeline.registry.step_registry import StepDefinition, build_pipeline_steps
@@ -72,6 +75,7 @@ def build_run_plan(
 
     resolved_resume_from = resume_from
     resume_note = None
+    already_complete = False
     if discovered_artifacts and not provenance_matches and resume_from is not None:
         resolved_resume_from = None
         resume_note = f"Ignored stale resume request: {resume_from}"
@@ -83,10 +87,11 @@ def build_run_plan(
             resume_note = f"AUTO resume resolved to {auto_step}"
         else:
             resolved_resume_from = None
+            already_complete = True
             resume_note = "Nothing to resume"
 
-    steps = _select_steps(build_pipeline_steps(product), resolved_resume_from, until_step)
-    planned_steps = _plan_steps(steps, usable_artifacts)
+    steps = select_steps(build_pipeline_steps(product), resolved_resume_from, until_step)
+    planned_steps = [] if already_complete else _plan_steps(steps, usable_artifacts)
 
     return {
         "topic": topic,
@@ -146,37 +151,6 @@ def format_run_plan(plan: dict) -> list[str]:
     return lines
 
 
-def _select_steps(
-    steps: list[StepDefinition],
-    resume_from: str | None,
-    until_step: str | None = None,
-) -> list[StepDefinition]:
-    step_names = [step.name for step in steps]
-    start_index = 0
-
-    if resume_from:
-        if resume_from not in step_names:
-            raise ValidationError(
-                f"Unknown resume step '{resume_from}'. Allowed: {step_names}"
-            )
-        start_index = step_names.index(resume_from)
-
-    end_index = len(steps)
-    if until_step:
-        if until_step not in step_names:
-            raise ValidationError(
-                f"Unknown until step '{until_step}'. Allowed: {step_names}"
-            )
-        end_index = step_names.index(until_step) + 1
-
-    if end_index <= start_index:
-        raise ValidationError(
-            f"Invalid step range: from '{resume_from}' to '{until_step}'"
-        )
-
-    return steps[start_index:end_index]
-
-
 def _plan_steps(
     steps: list[StepDefinition],
     usable_artifacts: dict[str, str],
@@ -232,11 +206,11 @@ def _artifact_states(topic: str, output_topic_dir: Path) -> list[dict]:
     approvals = ApprovalStore(OUTPUT_DIR)
     refs = [
         ArtifactRef(ArtifactKind.OUTLINE),
-        ArtifactRef(ArtifactKind.SCENES),
+        ArtifactRef(ArtifactKind.SCENE_PLAN),
         ArtifactRef(ArtifactKind.FINAL_SCRIPT),
     ]
     scene_scripts_root = (
-        output_topic_dir / "text_factory" / "artifacts" / "scene_script"
+        output_topic_dir / "text_factory" / "artifacts" / "scene_scripts"
     )
     if scene_scripts_root.is_dir():
         refs.extend(
@@ -280,7 +254,7 @@ def _artifact_states(topic: str, output_topic_dir: Path) -> list[dict]:
 def _legacy_path(topic_root: Path, artifact_ref: ArtifactRef) -> Path:
     return topic_root / {
         ArtifactKind.OUTLINE: "outline.json",
-        ArtifactKind.SCENES: "scenes.json",
+        ArtifactKind.SCENE_PLAN: "scenes.json",
         ArtifactKind.SCENE_SCRIPT: "scene_scripts.json",
         ArtifactKind.FINAL_SCRIPT: "script.txt",
     }[artifact_ref.kind]

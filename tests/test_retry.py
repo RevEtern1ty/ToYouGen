@@ -1,3 +1,5 @@
+"""Check retry behavior for transient and terminal errors."""
+
 import pytest
 
 import core.application.common.retry as retry_module

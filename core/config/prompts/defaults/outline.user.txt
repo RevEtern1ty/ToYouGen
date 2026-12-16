@@ -1,0 +1,29 @@
+Topic: {{ topic }}
+{{ profile_block }}
+
+Context:
+{{ context_text }}
+
+Local source statements and notes (not independently verified):
+{{ facts_text }}
+
+Task:
+- Create a high-level outline for a scene-based narration video.
+- Define the audience, core promise, hook, primary question, causal spine, tension, evidence progression, curiosity gaps, re-hooks, mini-payoffs, final payoff, conclusion, callback, and optional CTA in story_plan.
+- Select a versioned channel strategy preset without forcing a dramatic structure that conflicts with the topic or genre.
+- Use the provided local source statements as the factual boundary.
+- Do not invent unsupported facts, dates, sources, quotations, or statistics.
+- If a claim is uncertain, phrase it carefully instead of presenting it as certain.
+- Make each section useful for later scene planning and narration writing.{{ section_limits_suffix }}
+
+Output requirements:
+- Return JSON only.
+- Do not include markdown fences, markdown tables, comments, or extra prose.
+- Do not include AI disclaimers.
+- Do not include placeholders such as TODO, FIXME, [INSERT], or [TODO].
+- Do not include fake sources.
+- Use stable ids like section_001, section_002.
+- Use story_strategy_v1 and story plan schema_version 1.
+
+JSON schema:
+{{ output_schema }}

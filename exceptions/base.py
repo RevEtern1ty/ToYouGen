@@ -1,3 +1,5 @@
+"""Define the common exception type for expected application failures."""
+
 class ToYouGenError(Exception):
     """
     Base exception for all application-level errors.

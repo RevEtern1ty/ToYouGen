@@ -1,3 +1,5 @@
+"""Create mock short clips and their manifest for batch tests."""
+
 import hashlib
 from datetime import datetime, timezone
 from pathlib import Path

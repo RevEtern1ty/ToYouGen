@@ -1,21 +1,22 @@
+"""Resolve the content and identity of the artifact selected for a workflow."""
+
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from core.application.topic.validation import validate_topic_id
-from core.domain.artifacts.approval import ApprovalTargetKind
+from core.domain.artifacts.errors import ArtifactNotAvailableError
 from core.domain.artifacts.revision import (
     ArtifactKind,
     ArtifactRef,
     calculate_content_sha256,
 )
 from core.infrastructure.storage.approval_store import ApprovalStore
-from core.infrastructure.storage.draft_store import DraftStore
 from core.infrastructure.storage.paths import OUTPUT_DIR, ensure_within_root
 from core.infrastructure.storage.revision_store import RevisionStore
+from core.production.content.text_generation.io import read_json
 from exceptions.validation import ValidationError
 
 
@@ -29,29 +30,16 @@ class ResolvedArtifact:
     approved: bool
     legacy_fallback: bool = False
 
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "artifact_ref": self.artifact_ref.to_dict(),
-            "target_kind": self.target_kind,
-            "target_id": self.target_id,
-            "content_sha256": self.content_sha256,
-            "approved": self.approved,
-            "legacy_fallback": self.legacy_fallback,
-            "content": self.content,
-        }
-
 
 class ArtifactResolutionService:
     def __init__(
         self,
         output_dir: Path | None = None,
         revision_store: RevisionStore | None = None,
-        draft_store: DraftStore | None = None,
         approval_store: ApprovalStore | None = None,
     ) -> None:
         self.output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
         self.revision_store = revision_store or RevisionStore(self.output_dir)
-        self.draft_store = draft_store or DraftStore(self.output_dir)
         self.approval_store = approval_store or ApprovalStore(self.output_dir)
 
     def resolve(
@@ -59,7 +47,6 @@ class ArtifactResolutionService:
         topic: str,
         artifact_ref: ArtifactRef,
         *,
-        allow_draft: bool = False,
         require_approval: bool = False,
         allow_legacy_fallback: bool = True,
         allow_stale_approval: bool = False,
@@ -70,40 +57,23 @@ class ArtifactResolutionService:
             approval = self.approval_store.load_approval(topic_id, artifact_ref)
             if approval.metadata.get("is_stale") and not allow_stale_approval:
                 raise ValidationError(
-                    f"Approved {artifact_ref.kind.value} is stale: "
-                    f"{approval.metadata.get('stale_reason', 'upstream changed')}"
-                )
-            if approval.approved_target_kind == ApprovalTargetKind.DRAFT:
-                draft = self.draft_store.load_current_draft(topic_id, artifact_ref)
-                return self._resolved(
-                    artifact_ref,
-                    "draft",
-                    draft.draft_id,
-                    draft.content,
-                    approved=True,
+                    f"approved {artifact_ref.kind.value} is stale"
                 )
             revision = self.revision_store.load_revision(
                 topic_id,
                 artifact_ref,
-                approval.approved_target_id,
+                approval.approved_revision_id,
             )
-            return self._resolved(
+            if revision.content_sha256 != approval.approved_content_sha256:
+                raise ValidationError(
+                    "approved content hash does not match the referenced revision"
+                )
+            return _resolved(
                 artifact_ref,
                 "revision",
                 revision.revision_id,
                 revision.content,
                 approved=True,
-            )
-
-        draft_path = self.draft_store.current_draft_path(topic_id, artifact_ref)
-        if allow_draft and draft_path.exists():
-            draft = self.draft_store.load_current_draft(topic_id, artifact_ref)
-            return self._resolved(
-                artifact_ref,
-                "draft",
-                draft.draft_id,
-                draft.content,
-                approved=False,
             )
 
         if require_approval:
@@ -113,11 +83,8 @@ class ArtifactResolutionService:
 
         revisions = self.revision_store.list_revisions(topic_id, artifact_ref)
         if revisions:
-            revision = max(
-                revisions,
-                key=lambda item: (item.created_at, item.revision_id),
-            )
-            return self._resolved(
+            revision = revisions[-1]
+            return _resolved(
                 artifact_ref,
                 "revision",
                 revision.revision_id,
@@ -129,7 +96,7 @@ class ArtifactResolutionService:
             legacy = self._load_legacy(topic_id, artifact_ref)
             if legacy is not None:
                 content, path = legacy
-                return self._resolved(
+                return _resolved(
                     artifact_ref,
                     "legacy",
                     path.name,
@@ -138,28 +105,8 @@ class ArtifactResolutionService:
                     legacy_fallback=True,
                 )
 
-        raise ValidationError(
-            f"No content is available for {artifact_ref.kind.value}"
-        )
-
-    @staticmethod
-    def _resolved(
-        artifact_ref: ArtifactRef,
-        target_kind: str,
-        target_id: str,
-        content: Any,
-        *,
-        approved: bool,
-        legacy_fallback: bool = False,
-    ) -> ResolvedArtifact:
-        return ResolvedArtifact(
-            artifact_ref=artifact_ref,
-            target_kind=target_kind,
-            target_id=target_id,
-            content=content,
-            content_sha256=calculate_content_sha256(content),
-            approved=approved,
-            legacy_fallback=legacy_fallback,
+        raise ArtifactNotAvailableError(
+            f"no content is available for {artifact_ref.kind.value}"
         )
 
     def _load_legacy(
@@ -169,23 +116,92 @@ class ArtifactResolutionService:
     ) -> tuple[Any, Path] | None:
         topic_root = ensure_within_root(self.output_dir / topic, self.output_dir)
         if artifact_ref.kind == ArtifactKind.FINAL_SCRIPT:
-            path = topic_root / "script.txt"
+            path = _legacy_path(topic_root, "script.txt")
             if path.is_file():
                 return path.read_text(encoding="utf-8"), path
             return None
 
-        filename = {
-            ArtifactKind.OUTLINE: "outline.json",
-            ArtifactKind.SCENES: "scenes.json",
-            ArtifactKind.SCENE_SCRIPT: "scene_scripts.json",
-        }[artifact_ref.kind]
-        path = topic_root / filename
-        if not path.is_file():
-            return None
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        if artifact_ref.kind != ArtifactKind.SCENE_SCRIPT:
-            return payload, path
-        for scene in payload.get("scenes", []):
-            if isinstance(scene, dict) and scene.get("id") == artifact_ref.item_id:
-                return scene, path
+        if artifact_ref.kind == ArtifactKind.OUTLINE:
+            paths = (
+                _legacy_path(
+                    topic_root,
+                    "text_generation",
+                    "outline_selected.json",
+                ),
+                _legacy_path(topic_root, "outline.json"),
+            )
+            return _first_json(paths)
+        if artifact_ref.kind in {ArtifactKind.SCENE_PLAN, ArtifactKind.SCENE}:
+            paths = (
+                _legacy_path(
+                    topic_root,
+                    "text_generation",
+                    "scenes_selected.json",
+                ),
+                _legacy_path(topic_root, "scenes.json"),
+            )
+            loaded = _first_json(paths)
+            if loaded is None or artifact_ref.kind == ArtifactKind.SCENE_PLAN:
+                return loaded
+            document, path = loaded
+            return _find_scene(document, artifact_ref.artifact_id, path)
+        if artifact_ref.kind == ArtifactKind.SCENE_SCRIPT:
+            paths = (
+                _legacy_path(
+                    topic_root,
+                    "text_generation",
+                    "scene_scripts_selected.json",
+                ),
+                _legacy_path(topic_root, "scene_scripts.json"),
+            )
+            loaded = _first_json(paths)
+            if loaded is None:
+                return None
+            document, path = loaded
+            return _find_scene(document, artifact_ref.artifact_id, path)
         return None
+
+
+def _resolved(
+    artifact_ref: ArtifactRef,
+    target_kind: str,
+    target_id: str,
+    content: Any,
+    *,
+    approved: bool,
+    legacy_fallback: bool = False,
+) -> ResolvedArtifact:
+    return ResolvedArtifact(
+        artifact_ref=artifact_ref,
+        target_kind=target_kind,
+        target_id=target_id,
+        content=content,
+        content_sha256=calculate_content_sha256(content),
+        approved=approved,
+        legacy_fallback=legacy_fallback,
+    )
+
+
+def _first_json(paths: tuple[Path, ...]) -> tuple[dict[str, Any], Path] | None:
+    for path in paths:
+        if path.exists():
+            return read_json(path), path
+    return None
+
+
+def _legacy_path(topic_root: Path, *parts: str) -> Path:
+    return ensure_within_root(topic_root.joinpath(*parts), topic_root)
+
+
+def _find_scene(
+    document: dict[str, Any],
+    scene_id: str,
+    path: Path,
+) -> tuple[dict[str, Any], Path] | None:
+    scenes = document.get("scenes")
+    if not isinstance(scenes, list):
+        raise ValidationError(f"legacy artifact must contain a scenes list: {path}")
+    for scene in scenes:
+        if isinstance(scene, dict) and scene.get("id") == scene_id:
+            return scene, path
+    return None

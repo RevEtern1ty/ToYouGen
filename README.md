@@ -1,221 +1,161 @@
 # ToYouGen
 
-ToYouGen is a local AI-assisted content production workspace for planning,
-generating, reviewing, versioning, and exporting long-form video scripts. It
-keeps generated revisions separate from manual drafts, supports explicit
-approvals and selective regeneration, and prepares a traceable production
-package for voiceover and video editing.
+ToYouGen is a local workspace for producing narrated videos. Start with a brief
+and sources, edit and approve the outline and scripts, add narration and visuals,
+then render a video and export a package with its inputs and revision history.
+Repurpose Studio can turn approved project material into versioned digital
+products and listing drafts.
 
-The current release is the **Editable Text Factory MVP**. It is intended for one
-local creator who wants model-assisted writing without giving up editorial
-control or losing manual changes during regeneration.
+## Run ToYouGen
 
-## What You Can Do
+Use the release archive or open a checkout of the matching release revision.
+Extract the archive before running its commands. The first install needs Python
+3.11 or newer and access to a Python package index. Python, a browser, and the
+built-in mock text provider are sufficient for the first editorial walkthrough.
+FFmpeg and ffprobe are needed for MP4 rendering.
 
-- Create, inspect, archive, restore, rename, and safely delete projects.
-- Edit versioned prompt templates and preview the exact rendered prompt.
-- Generate outlines, scene plans, and individual scene scripts.
-- Edit drafts with stale-write protection.
-- Compare, approve, restore, and explicitly materialize immutable revisions.
-- Reorder scenes and regenerate a selected scene without changing unrelated work.
-- Assemble a final script from approved scene scripts without overwriting its draft.
-- Bind validation and offline fact-check reports to an exact revision and hash.
-- Follow persistent jobs, progress, errors, logs, cancellation, and retries.
-- Export an approved, traceable first-video production package.
-- Complete the normal editorial workflow in the browser UI.
+### Windows 10 or 11
 
-ToYouGen does **not** claim production-ready automatic voice, image, video,
-upload, or internet fact verification. The first-video workflow is deliberately
-hybrid: export the package, then use tools such as ElevenLabs and DaVinci
-Resolve for media production.
-
-## Install
-
-Requirements: Python 3.11 or newer and Git.
+Open PowerShell in the extracted ToYouGen directory and run both commands.
+The second opens your browser when the local server is ready.
 
 ```powershell
-git clone <repository-url>
-cd ToYouGen
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m cli.main doctor --json --strict
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -LegacyMode Skip
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start.ps1
 ```
 
-On macOS or Linux, replace `.\.venv\Scripts\python.exe` with
-`.venv/bin/python`.
+Open <http://127.0.0.1:8765/> if the browser stays closed. Use `-Port 8877` with
+`start.ps1` if that port is in use, and then open <http://127.0.0.1:8877/>.
+Run `stop.ps1` to stop the server. Projects are kept in `%LOCALAPPDATA%\ToYouGen`
+by default. The release installation guide covers custom paths and legacy data.
+[Windows release installation](docs/RELEASE_INSTALLATION.md)
 
-## Start The Browser Workspace
+### Linux or macOS source checkout
+
+Run these commands from the source directory in a POSIX-compatible shell, then
+open <http://127.0.0.1:8765/>. Use the same `TOYOUGEN_RUNTIME_ROOT` each time to
+keep access to your projects. Press Ctrl+C in the terminal to stop the server.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-lock.txt
+export TOYOUGEN_RUNTIME_ROOT="$PWD/../ToYouGen-data"
+.venv/bin/python -m ui.operator_cli migrate
+.venv/bin/python -m ui.app
+```
+
+The packaged Windows bootstrap and the manual source launch use the same local
+browser workspace. macOS is a manual source path and is outside the Windows
+bootstrap qualification.
+
+## First review
+
+1. If **Doctor** opens, select **Open Projects**. On a manual launch that skipped
+   runtime initialization, complete **Back up and migrate** first.
+2. Select **Create video project** and enter a title, a central question, and an
+   audience. For example, use *How a bicycle hub works* and *Curious cyclists*.
+3. Open **Write**, click **Generate** on **Outline**, and wait for the job.
+   Edit the title, click **Save draft**, and then click **Approve**.
+4. Open **History** under **Review** to see how generated and approved revisions
+   are recorded. Reopening the browser preserves the project and revision history.
+
+A fresh installation defaults to deterministic mock output. The walkthrough
+needs no API key or separate model. The user guide covers the full path through scene
+scripts, offline quality checks, media, and export. You can also use Help in the
+application for the guided first-video workflow.
+[First-video user guide](docs/BROWSER_MVP_FIRST_VIDEO.md)
+
+## Architecture
+
+- `ui/frontend/` renders the browser workspace and calls typed local HTTP routes
+  in `ui/backend/`.
+- `core/application/` owns generation, edits, approval, validation, render,
+  export, and the optional Repurpose workflow. Supported production CLI commands
+  delegate to the same services.
+- `core/domain/` defines revisions, dependencies, and production contracts.
+  `core/infrastructure/` persists them as local files with guarded paths.
+- `core/production/` connects text providers and runs media processing. The
+  older product pipeline under `core/pipeline/` is a compatibility surface.
+
+The text provider can use an explicitly configured local model or a supported
+remote service. Local quality reports compare claims with supplied evidence.
+The architecture guides explain how the browser, providers, and stored revisions
+connect. [Project map](docs/PROJECT_MAP.md) · [Production pipeline](docs/CANONICAL_PRODUCTION_PIPELINE.md)
+
+## Command line
+
+Use the Python environment created during installation. Set
+`TOYOUGEN_RUNTIME_ROOT` to the same absolute directory as the browser.
+On Windows with the default installation, run the following in PowerShell
+from the project root.
 
 ```powershell
-.\.venv\Scripts\python.exe -m ui.app
+$env:TOYOUGEN_RUNTIME_ROOT = Join-Path $env:LOCALAPPDATA "ToYouGen"
+$env:Path = "$PWD\.venv\Scripts;$env:Path"
 ```
 
-Open `http://127.0.0.1:8765`. The server binds to loopback by default. External
-binding is rejected unless `--allow-external` is explicit, and it is not the
-recommended single-user setup.
+On Linux or macOS, keep the runtime variable from the source setup above and
+activate the environment with `. .venv/bin/activate`.
 
-The browser workflow is:
+### Try a local project
 
-`Projects -> Prompt -> Outline -> Scenes -> Scene Scripts -> Final Script -> Quality -> Export`
+Use a fresh project ID for each walkthrough. These commands create an outline
+without contacting a provider. The history includes the generated revision ID.
 
-The editor uses application services for normal saves, approvals, comparisons,
-quality actions, and exports. Internal paths, hashes, and revision IDs are
-available in advanced details rather than being the primary workflow.
-
-## First Mock Workflow
-
-```powershell
-.\.venv\Scripts\python.exe -m cli.main project create first_video --title "First Video"
+```sh
+python -m cli.main doctor --json --strict
+python -m cli.main project create hub --title "How a bicycle hub works"
+python -m cli.main config validate hub --json
+python -m cli.main prompt list hub
+python -m cli.main regenerate outline hub --mock
+python -m cli.main artifact history hub --kind outline
+python -m cli.main jobs list --topic hub
 ```
 
-Add source material to `data/first_video/context.txt`, then generate the first
-candidate:
+Open **Projects** and select **How a bicycle hub works** to review the outline.
+Approve the revision in the browser or use the ID from the history as described
+in the [CLI guide](docs/CLI_REFERENCE.md). The next stage uses the approval.
 
-```powershell
-.\.venv\Scripts\python.exe -m cli.main regenerate outline first_video --mock
-.\.venv\Scripts\python.exe -m cli.main artifact history first_video --kind outline --json
-.\.venv\Scripts\python.exe -m cli.main artifact approve first_video --kind outline --target revision --id <revision-id>
+```sh
+python -m cli.main regenerate scene-plan hub --mock
+python -m cli.main production inspect hub
+python -m cli.main production readiness hub
+python -m cli.main topic backup hub --include-output
 ```
 
-Continue in the browser to edit and approve each stage. Approval boundaries are
-intentional: a full run does not silently approve newly generated content.
+A new project will report missing production requirements. Review the
+scripts, sources and media before rendering. [Video rendering](docs/VIDEO_RENDERING.md)
+explains the FFmpeg workflow. [Backup and recovery](docs/RELEASE_BACKUP.md)
+covers the Windows tools.
 
-Use planning commands before a staged run:
+### Choose the right workflow
 
-```powershell
-.\.venv\Scripts\python.exe -m cli.main run first_video --plan --mock
-.\.venv\Scripts\python.exe -m cli.main run first_video --mock --until-step generate_outline
-.\.venv\Scripts\python.exe -m cli.main regenerate downstream first_video outline_path --plan --json
-```
+| Goal | Entry point |
+| --- | --- |
+| Review and export a real video | Browser workspace and `production` commands |
+| Review an outline, a scene or a final script | `artifact`, `regenerate`, `quality` and `export final-script` |
+| Check a previous project | [Import Text Factory history](docs/CLI_REFERENCE.md#import-text-factory-history) |
+| Create printables and listing drafts | [Repurpose Studio](docs/REPURPOSE_USER_GUIDE.md) |
+| Exercise batch steps locally | `run --mock` and the [batch examples](docs/CLI_REFERENCE.md#batch-pipeline) |
 
-## Real Local Text Provider
-
-Real text generation supports a local HTTP provider with an Ollama-compatible
-request contract. Configure `data/<topic>/config.yaml`:
-
-```yaml
-script:
-  generation:
-    provider: local_http
-    endpoint: http://127.0.0.1:11434/api/generate
-    model: llama3.1:8b
-    timeout_sec: 30
-    temperature: 0.7
-```
-
-Run `doctor`, verify the endpoint yourself, then invoke a staged command without
-`--mock`. Active prompt revisions drive the provider request. The rendered
-prompt, raw response, provider/model metadata, configuration hash, and generated
-artifact revision are persisted for traceability.
-
-## Editing And Approval Rules
-
-- A generated revision is immutable.
-- A draft is editable and records its base revision and hash.
-- Saving against an outdated base is rejected instead of overwriting newer work.
-- Approval snapshots a draft into a new immutable revision.
-- Downstream generation reads approved revisions.
-- Regeneration creates a candidate and does not move approvals.
-- Upstream approval marks dependent approvals stale.
-- `script.txt` and other root files are compatibility mirrors, not source data.
-- Compatibility files are written only by an explicit materialize or export action.
-
-Example:
-
-```powershell
-.\.venv\Scripts\python.exe -m cli.main artifact materialize first_video --kind final_script
-.\.venv\Scripts\python.exe -m cli.main export final-script first_video --format md
-```
-
-## Quality And Export
-
-```powershell
-.\.venv\Scripts\python.exe -m cli.main quality validate first_video
-.\.venv\Scripts\python.exe -m cli.main quality fact-check first_video
-.\.venv\Scripts\python.exe -m cli.main quality report first_video --json --strict
-.\.venv\Scripts\python.exe -m cli.main export video-package first_video --allow-incomplete
-```
-
-The package is written under `exports/<topic>/<export_id>/` and contains the
-approved script, scenes, per-scene scripts, prompt history references, rendered
-prompts, quality reports, configuration, approval metadata, checksums, and
-manual media attachment folders.
-
-Readiness is one of:
-
-- `READY`: quality is current and required manual media is attached.
-- `READY_WITH_WARNINGS`: text is ready but manual media is missing.
-- `NOT_READY`: approvals or current quality reports are missing.
-
-## CLI Overview
-
-```text
-doctor --json --strict
-project create|list|inspect|archive|restore|rename|delete
-run --plan|--from-step|--until-step
-artifact tree|current|stale|diff|history|approve|restore|materialize
-prompt list|get|render|save|activate|validate|diff|history|restore|reset
-regenerate outline|scene|scene-script|downstream|final-script
-quality report|validate|fact-check
-job list|status|logs|cancel|retry
-config get|set|validate
-export final-script|video-package
-```
-
-See [docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md) for arguments, JSON behavior,
-and exit codes.
-
-## Safety And Backups
-
-The application is local and single-user. Keep the UI bound to `127.0.0.1`.
-Requests validate Host, Origin, payload size, topic IDs, artifact IDs, scene IDs,
-and root containment. Subprocesses use argument arrays and never `shell=True`.
-Diagnostics redact credentials and provider secrets.
-
-Before destructive maintenance, back up:
-
-- `topics.yaml`
-- `data/<topic>/`
-- `output/<topic>/text_factory/`
-- `exports/<topic>/`
-
-Project deletion requires `--yes`; use `--dry-run` first.
-
-## Tests
-
-Tests must use an isolated temporary directory, never real topic/output data.
-
-```powershell
-$env:PYTHONDONTWRITEBYTECODE = "1"
-$env:TEMP = (Resolve-Path ".pytest-tmp").Path
-$env:TMP = $env:TEMP
-.\.venv\Scripts\python.exe -m compileall -q cli core exceptions ui tests
-.\.venv\Scripts\python.exe -m pytest --collect-only -q --basetemp .pytest-tmp\collect
-.\.venv\Scripts\python.exe -m pytest -q --basetemp .pytest-tmp\full
-node --check ui\frontend\app.js
-```
-
-The release suite includes the 24-step editable acceptance flow, provider prompt
-integration, selective regeneration, stale-write conflicts, quality binding,
-job persistence, path safety, browser routes, export packaging, and restart
-persistence.
-
-## Compatibility Artifacts
-
-Older product adapters still recognize root artifacts and media sidecars. These
-are compatibility outputs, not the canonical editable source:
-
+The compatibility pipeline creates mock media for tests. Its `video` and
+`all` modes do not produce a playable release video. Its sidecar files include
 `script.pdf.json`, `audio.json`, `images/image.json`, `video.json`,
-`shorts/shorts.json`, and `metadata.json`.
+`shorts/shorts.json` and `metadata.json`. Use the production workflow to
+render and verify an MP4.
 
-Real media adapters remain outside the Editable Text Factory release boundary.
+## Development checks
 
-## Documentation
+With the locked dependencies installed, run the following from the project root.
+Use a fresh shell with no personal runtime selected for development tests.
 
-- [Product overview](docs/PRODUCT_OVERVIEW.md)
-- [User guide](docs/USER_GUIDE.md)
-- [CLI reference](docs/CLI_REFERENCE.md)
-- [Technical decisions](docs/CODE_DECISIONS.md)
-- [Release runbook](docs/RELEASE_RUNBOOK.md)
-- [Project map](docs/PROJECT_MAP.md)
+```sh
+python -m pip check
+python scripts/check_repository_language.py
+python -m pytest -q -p no:cacheprovider
+```
 
+The [Windows workflow](.github/workflows/quality.yml) also checks long paths,
+real FFmpeg output, browser contracts and a reproducible installation archive.
+Provider tests that require credentials are opt-in. The [changelog](CHANGELOG.md)
+tracks changes to supported workflows and delivery.

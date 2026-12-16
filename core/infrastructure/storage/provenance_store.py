@@ -1,3 +1,5 @@
+"""Store the event history behind generated and edited artifacts."""
+
 from __future__ import annotations
 
 from pathlib import Path

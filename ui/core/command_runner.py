@@ -1,3 +1,5 @@
+"""Run desktop CLI requests and capture their output and exit status."""
+
 from __future__ import annotations
 
 import os

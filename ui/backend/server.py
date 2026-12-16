@@ -1,28 +1,35 @@
+"""Bind the local HTTP server and serve the workspace and API routes."""
+
 from __future__ import annotations
 
+import os
+import socket
 from http.server import ThreadingHTTPServer
 
 from ui.backend.routes import UIHandler
 
-LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+class IPv6ThreadingHTTPServer(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
 
 def create_server(
     host: str,
     port: int,
     handler_class: type[UIHandler] = UIHandler,
-    allow_external: bool = False,
 ) -> ThreadingHTTPServer:
-    validate_bind_host(host, allow_external=allow_external)
-    return ThreadingHTTPServer((host, port), handler_class)
+    server_type = IPv6ThreadingHTTPServer if host == "::1" else ThreadingHTTPServer
+    return server_type((host, port), handler_class)
 
 
-def run_server(host: str, port: int, *, allow_external: bool = False) -> None:
-    server = create_server(host, port, allow_external=allow_external)
-    url = f"http://{host}:{port}"
-    print(f"ToYouGen Text Factory running at {url}")
-    if allow_external:
-        print("WARNING: External binding was explicitly enabled.")
-    print("Press Ctrl+C to stop.")
+def run_server(host: str, port: int) -> None:
+    server = create_server(host, port)
+    display_host = f"[{host}]" if host == "::1" else host
+    url = f"http://{display_host}:{server.server_port}"
+    previous_port = os.environ.get("TOYOUGEN_ACTIVE_PORT")
+    os.environ["TOYOUGEN_ACTIVE_PORT"] = str(server.server_port)
+    print(f"ToYouGen local admin panel running at {url}", flush=True)
+    print("Press Ctrl+C to stop.", flush=True)
 
     try:
         server.serve_forever()
@@ -30,15 +37,7 @@ def run_server(host: str, port: int, *, allow_external: bool = False) -> None:
         print("\nStopping UI server.")
     finally:
         server.server_close()
-
-
-def validate_bind_host(host: str, *, allow_external: bool = False) -> str:
-    value = str(host or "").strip().lower()
-    if value in LOOPBACK_HOSTS:
-        return value
-    if not allow_external:
-        raise ValueError(
-            "External UI binding is disabled. Use 127.0.0.1 or pass "
-            "--allow-external only on a trusted network."
-        )
-    return value
+        if previous_port is None:
+            os.environ.pop("TOYOUGEN_ACTIVE_PORT", None)
+        else:
+            os.environ["TOYOUGEN_ACTIVE_PORT"] = previous_port

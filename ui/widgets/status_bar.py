@@ -1,3 +1,5 @@
+"""Show the current desktop operation and its status."""
+
 from __future__ import annotations
 
 import tkinter as tk

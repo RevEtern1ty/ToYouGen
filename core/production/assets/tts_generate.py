@@ -1,3 +1,5 @@
+"""Generate mock narration and its metadata for the batch pipeline."""
+
 import hashlib
 import json
 import time
@@ -14,22 +16,8 @@ from exceptions.generation import GenerationError
 # Minimum size (in bytes) for a valid audio file
 MIN_AUDIO_SIZE_BYTES = 100
 
-# Abstraction for TTS synthesis engine to allow easy provider extension
-class TTSEngine:
-    def synthesize(self, text: str) -> bytes:
-        raise NotImplementedError("TTS engine must implement 'synthesize' method")
 
-# ElevenLabs-specific implementation of the TTS engine
-class ElevenLabsEngine(TTSEngine):
-    def synthesize(self, text: str) -> bytes:
-        """
-        Placeholder for ElevenLabs API call.
-        Would normally return MP3 binary data synthesized from input text.
-        """
-        return b"FAKE_AUDIO_DATA"*10
-
-
-def run(topic: str,artifacts: dict | None = None, mock: bool = False)-> dict:
+def run(topic: str, artifacts: dict | None = None, mock: bool = False) -> dict:
     """
     Generate TTS audio for a topic.
 
@@ -80,7 +68,8 @@ def run(topic: str,artifacts: dict | None = None, mock: bool = False)-> dict:
         "script_sha256": calculate_file_sha256(script_path),
         "audio_sha256": hashlib.sha256(audio_data).hexdigest(),
         "mock": mock,
-        "timestamp": datetime.now(timezone.utc).isoformat(),}
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
     metadata_payload = json.dumps(metadata, indent=2, ensure_ascii=False)
     atomic_publish_files(
         {
@@ -101,4 +90,5 @@ def run(topic: str,artifacts: dict | None = None, mock: bool = False)-> dict:
         "audio_size_bytes": len(audio_data),
         "char_count": len(script_text),
         "duration_sec": round(elapsed, 2),
-        "mock": mock,}
+        "mock": mock,
+    }

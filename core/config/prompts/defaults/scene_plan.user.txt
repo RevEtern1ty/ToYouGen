@@ -1,0 +1,38 @@
+Topic: {{ topic }}
+{{ profile_block }}
+
+Outline JSON:
+{{ outline_json }}
+
+Context:
+{{ context_text }}
+
+Local source statements and notes (not independently verified):
+{{ facts_text }}
+
+Task:
+- Create a sequence of video scenes that covers the outline in order.
+- Each scene must have a clear narration goal and visual production direction.
+- Split every scene into meaningful beats that map to a script range, function, expected duration, evidence requirement, source ids, and visual intent.
+- For a typical 8-10 minute plan, return 12-18 beats in total across all scenes.
+- Use re-hooks and mini-payoffs only where they serve the selected story strategy.
+- Keep narration empty for this planning step.
+- Use the context, outline, and local source statements as the factual boundary.
+- Do not invent unsupported facts, dates, sources, quotations, or statistics.
+- If a claim is uncertain, phrase the narration goal carefully.
+- Include fact_claim_ids only when ids are present in the provided facts.
+{{ scene_count_instruction }}{{ duration_limits_suffix }}
+- Use image_count={{ images_per_scene }} unless a scene clearly needs another positive number.
+
+Output requirements:
+- Return JSON only.
+- Do not include markdown fences, markdown tables, comments, or extra prose.
+- Do not include AI disclaimers.
+- Do not include placeholders such as TODO, FIXME, [INSERT], or [TODO].
+- Do not include fake sources.
+- Use stable ids like scene_001, scene_002.
+- Set status to planned.
+- Use stable global beat ids like beat_001 and beat schema_version 1.
+
+JSON schema:
+{{ output_schema }}

@@ -1,3 +1,5 @@
+"""Load YAML configuration and report malformed input."""
+
 import yaml
 from pathlib import Path
 

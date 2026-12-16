@@ -1,3 +1,5 @@
+"""Export an exact script revision, current approval or explicit draft."""
+
 from __future__ import annotations
 
 import json
@@ -7,7 +9,7 @@ from typing import Any
 
 from core.application.provenance import ProvenanceService
 from core.application.topic.validation import validate_topic_id
-from core.domain.artifacts.approval import ApprovalTargetKind
+from core.application.artifacts.resolution_service import ArtifactResolutionService
 from core.domain.artifacts.draft import DRAFT_CURRENT_ID
 from core.domain.artifacts.revision import (
     ArtifactKind,
@@ -77,7 +79,7 @@ class ExportService:
     ) -> ExportResult:
         topic_id = validate_topic_id(topic)
         normalized_format = _normalize_choice(export_format, EXPORT_FORMATS, "format")
-        content, target_kind, target_id = self._resolve_content(
+        content, target_kind, target_id = self.resolve_content(
             topic_id,
             target=target,
             revision_id=revision_id,
@@ -131,7 +133,7 @@ class ExportService:
         )
         return result
 
-    def _resolve_content(
+    def resolve_content(
         self,
         topic: str,
         *,
@@ -139,6 +141,8 @@ class ExportService:
         revision_id: str | None,
     ) -> tuple[Any, str, str]:
         normalized_target = _normalize_choice(target, EXPORT_TARGETS, "target")
+        if revision_id is not None and normalized_target != "revision":
+            raise ValidationError("--revision requires --target revision")
         if normalized_target == "draft":
             draft = self.draft_store.load_current_draft(topic, FINAL_SCRIPT_REF)
             return draft.content, "draft", DRAFT_CURRENT_ID
@@ -158,16 +162,10 @@ class ExportService:
             revision = revisions[-1]
             return revision.content, "revision", revision.revision_id
 
-        approval = self.approval_store.load_approval(topic, FINAL_SCRIPT_REF)
-        if approval.approved_target_kind == ApprovalTargetKind.DRAFT:
-            draft = self.draft_store.load_current_draft(topic, FINAL_SCRIPT_REF)
-            return draft.content, "draft", DRAFT_CURRENT_ID
-        revision = self.revision_store.load_revision(
-            topic,
-            FINAL_SCRIPT_REF,
-            approval.approved_target_id,
-        )
-        return revision.content, "revision", revision.revision_id
+        resolved = ArtifactResolutionService(
+            self.output_dir, self.revision_store, self.approval_store
+        ).resolve(topic, FINAL_SCRIPT_REF, require_approval=True, allow_legacy_fallback=False)
+        return resolved.content, "revision", resolved.target_id
 
     def _exports_root(self, topic: str) -> Path:
         topic_root = ensure_within_root(self.output_dir / topic, self.output_dir)

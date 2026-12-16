@@ -1,3 +1,5 @@
+"""Format the final script as a Markdown document."""
+
 from pathlib import Path
 
 from core.infrastructure.logging.logger import log

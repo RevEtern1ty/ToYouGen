@@ -1,3 +1,5 @@
+"""Generate structured outlines, scene plans and scene scripts."""
+
 from core.production.content.text_generation.io import (
     ensure_parent,
     read_json,
@@ -52,7 +54,6 @@ from core.production.content.text_generation.models import (
 from core.production.content.text_generation.prompt_builder import (
     build_outline_prompt,
     build_scene_plan_prompt,
-    build_scene_regeneration_prompt,
     build_scene_script_prompt,
     get_config_value,
 )
@@ -80,7 +81,6 @@ __all__ = [
     "TextGenerationProvider",
     "build_outline_prompt",
     "build_scene_plan_prompt",
-    "build_scene_regeneration_prompt",
     "build_scene_script_prompt",
     "ensure_parent",
     "extract_json_array",

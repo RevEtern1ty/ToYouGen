@@ -1,3 +1,5 @@
+"""Collect downstream steps affected by a changed input."""
+
 def collect_downstream_steps(graph: dict[str, list[str]], target_step: str) -> set[str]:
     """
     Find all steps that depend on target_step (recursively)

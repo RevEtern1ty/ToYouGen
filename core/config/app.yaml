@@ -8,12 +8,52 @@ script:
     model: llama3.1:8b
     timeout_sec: 30
     temperature: 0.7
+  quality:
+    target_audience: general audience
+    style_preset: science_documentary
+    pacing: balanced
+    words_per_minute: 150
+    min_scene_words: 8
+    max_scene_words: 500
+    duration_tolerance_ratio: 0.35
+    max_repeated_sentence_occurrences: 1
+    repeated_ngram_size: 4
+    max_repeated_ngram_occurrences: 3
+    require_hook: true
+    require_transitions: true
+    require_conclusion: true
+    require_cta: false
+    min_factual_claims_per_100_words: 0.5
+    prohibited_filler:
+      - as an ai language model
+      - in today's fast-paced world
+      - delve into
+      - it is important to note
 
 tts:
   enabled: true
   workers: 2
+  provider: mock
+  model: mock-narrator-v1
   voice: default
+  voice_name: Default narrator
+  language: en
+  output_format: wav_44100
+  sample_rate_hz: 44100
+  channels: 1
   speed: 1.0
+  stability: 0.5
+  similarity_boost: 0.75
+  style: 0.0
+  speaker_boost: true
+  normalize_loudness: true
+  loudness_target_lufs: -16.0
+  true_peak_dbfs: -1.5
+  trim_silence: true
+  max_silence_sec: 2.0
+  duration_tolerance_ratio: 0.4
+  final_format: aac
+  bitrate_kbps: 192
 
 images:
   enabled: true

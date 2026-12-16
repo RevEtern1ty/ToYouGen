@@ -1,3 +1,5 @@
+"""Check the topic listing presented by the CLI."""
+
 from core.infrastructure.storage.topic_registry import register_topic
 from cli.main import main
 import sys

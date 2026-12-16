@@ -1,0 +1,19 @@
+{
+  "application": "ToYouGen",
+  "version": "1.0.0-rc.3",
+  "channel": "release-candidate",
+  "data_schema_version": 1,
+  "minimum_supported_data_schema_version": 1,
+  "release_model": "windows-source-bootstrap",
+  "intended_tag": "v1.0.0-rc.3",
+  "platform": "Windows 10/11",
+  "python": ">=3.11",
+  "delivery": {
+    "internet_required_for_install": true,
+    "package_index_required": true,
+    "python_embedded": false,
+    "wheelhouse_embedded": false,
+    "ffmpeg_embedded": false,
+    "offline_bundle": false
+  }
+}

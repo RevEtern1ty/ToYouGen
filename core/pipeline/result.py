@@ -1,3 +1,5 @@
+"""Collect per-step outcomes and summarize the completed pipeline run."""
+
 from dataclasses import dataclass,field
 from typing import Optional
 from typing import List

@@ -1,55 +1,51 @@
-from __future__ import annotations
+"""Manage projects through the same registry, archive and deletion rules as the UI."""
 
 import json
+from pathlib import Path
 
-from core.application.topic.project_lifecycle_service import ProjectLifecycleService
+from core.application.artifacts.text_factory_import import import_text_factory
+
+from core.application.operator.recovery_service import RecoveryService
+from core.application.projects import ProjectService
+from core.application.topic.validation import validate_topic_id
+from core.infrastructure.storage.topic_registry import get_topic
+from exceptions.validation import ValidationError
 
 
 def handle_project(args) -> int:
-    service = ProjectLifecycleService()
-    if args.project_cmd == "create":
-        project = service.create_project(
-            args.topic,
-            title=args.title,
-            niche=args.niche,
-            cluster=args.cluster,
-            episode=args.episode,
-        )
-        return _emit(project.to_dict(), args.json)
-    if args.project_cmd == "list":
-        return _emit(
-            {"projects": [item.to_dict() for item in service.list_projects()]},
-            args.json,
-        )
-    if args.project_cmd == "inspect":
-        return _emit(service.open_project(args.topic).to_dict(), args.json)
-    if args.project_cmd == "archive":
-        return _emit(service.archive_project(args.topic).to_dict(), args.json)
-    if args.project_cmd == "restore":
-        return _emit(service.restore_project(args.topic).to_dict(), args.json)
-    if args.project_cmd == "rename":
-        return _emit(
-            service.rename_project(
-                args.topic,
-                args.new_topic,
-                title=args.title,
-            ).to_dict(),
-            args.json,
-        )
-    if args.project_cmd == "delete":
-        result = service.delete_project(
-            args.topic,
-            yes=args.yes,
-            dry_run=args.dry_run,
-        )
-        _emit(result, args.json)
-        return 0 if result["success"] else 2
-    return 2
-
-
-def _emit(payload: object, json_output: bool) -> int:
-    if json_output:
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
-    else:
-        print(json.dumps(payload, ensure_ascii=False))
+    result = _project_action(args, ProjectService())
+    print(json.dumps(result, indent=2))
     return 0
+
+
+def _project_action(args, service: ProjectService) -> dict:
+    command = args.project_cmd
+    if command == "list":
+        return {"projects": service.list_projects()}
+    topic = validate_topic_id(args.topic)
+    if command == "import-legacy":
+        return import_text_factory(Path(args.source), Path(args.destination), topic)
+    if command == "create":
+        return service.create_project(
+            topic_id=topic, title=args.title or topic, niche=args.niche,
+            cluster=args.cluster, episode=args.episode,
+        )
+    entry = get_topic(topic)
+    if command == "inspect":
+        return service.topic_document(topic)
+    if command == "rename":
+        if not (args.title or args.new_title):
+            raise ValidationError("A new project title is required")
+        return service.rename_project(topic, title=args.title or args.new_title)
+    if command == "archive":
+        return RecoveryService().archive(topic)
+    if command == "restore":
+        if entry.status != "archived":
+            raise ValidationError("Only archived projects can be restored")
+        return RecoveryService().unarchive(topic)
+    if command == "delete":
+        if args.dry_run:
+            return {"topic_id": topic, "would_delete": True}
+        if args.yes:
+            return service.delete_project(topic, confirmation=topic)
+    raise ValidationError("Unsupported project action")

@@ -1,19 +1,27 @@
+"""Expand the outline into an ordered scene plan."""
+
 from __future__ import annotations
 
-from core.application.artifacts.generated_revision_service import GeneratedArtifactRecorder
-from core.application.artifacts.resolution_service import ArtifactResolutionService
+from core.application.artifacts.compatibility_service import (
+    ArtifactCompatibilityService,
+)
+from core.application.artifacts.generated_revision_service import (
+    GeneratedArtifactRecorder,
+)
+from core.application.topic.validation import resolve_topic_path
 from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import OUTPUT_DIR
+import core.production.content.generate_outline as outline_generation
 from core.production.content.generate_outline import (
     _context_config,
     _read_facts_text,
     _read_topic_context,
+    _generation_revision_context,
     _validate_topic,
 )
 from core.production.content.text_generation import (
     StructuredTextGenerationService,
-    get_text_generation_dir,
     load_selected_scene_plan,
 )
 from exceptions.validation import ValidationError
@@ -35,17 +43,20 @@ def run(
     if not outline_path:
         raise ValidationError("outline_path artifact missing")
 
-    outline_json = ArtifactResolutionService(OUTPUT_DIR).resolve(
+    compatibility = ArtifactCompatibilityService(OUTPUT_DIR)
+    outline_json = compatibility.resolve_content(
         topic,
         ArtifactRef(ArtifactKind.OUTLINE),
-        require_approval=True,
-    ).content
-    topic_dir = OUTPUT_DIR / topic
+    )
+    topic_dir = resolve_topic_path(OUTPUT_DIR, topic)
     topic_dir.mkdir(parents=True, exist_ok=True)
 
     service = StructuredTextGenerationService(
         mock=mock,
         config=_context_config(context),
+        data_dir=outline_generation.DATA_DIR,
+        output_dir=OUTPUT_DIR,
+        generation_run_id=context.get("generation_run_id"),
     )
     service.generate_scene_plan(
         topic=topic,
@@ -55,23 +66,33 @@ def run(
     )
 
     scenes = load_selected_scene_plan(topic)
-    trace = getattr(service, "prompt_trace", lambda _key: {})("scene_plan")
-    revision = GeneratedArtifactRecorder(OUTPUT_DIR).record_generated(
+    recorder = GeneratedArtifactRecorder(OUTPUT_DIR)
+    revision_context = _generation_revision_context(context, service, mock)
+    revision = recorder.record_generated(
         topic,
-        ArtifactRef(ArtifactKind.SCENES),
+        ArtifactRef(ArtifactKind.SCENE_PLAN),
         scenes,
         legacy_path="text_generation/scenes_selected.json",
-        prompt_revision_id=trace.get("prompt_revision_id"),
-        generation_run_id=trace.get("generation_run_id"),
-        provider=trace.get("provider"),
-        model=trace.get("model"),
-        metadata={
-            "render_id": trace.get("render_id"),
-            "prompt_source": trace.get("prompt_source"),
-            "configuration_sha256": trace.get("configuration_sha256"),
-        },
+        **revision_context,
     )
-    scenes_path = get_text_generation_dir(topic) / "scenes_selected.json"
+    for scene in scenes.get("scenes", []):
+        if not isinstance(scene, dict):
+            continue
+        scene_id = str(scene.get("id") or "").strip()
+        if scene_id:
+            recorder.record_generated(
+                topic,
+                ArtifactRef(ArtifactKind.SCENE, scene_id),
+                scene,
+                legacy_path=f"text_generation/scenes_selected.json:{scene_id}",
+                **revision_context,
+            )
+    scenes_path = compatibility.materialize_active(
+        topic,
+        ArtifactRef(ArtifactKind.SCENE_PLAN),
+    )
+    if scenes_path is None:
+        raise ValidationError("scene plan compatibility mirror was not materialized")
     log(f"[TEXT] Scenes generated | Path={scenes_path}")
 
     return {

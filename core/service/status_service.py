@@ -1,3 +1,5 @@
+"""Report topic status and the current state of its generated files."""
+
 from core.application.pipeline_operation.health_pipeline import (
     analyze_artifacts,
     build_steps,

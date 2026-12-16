@@ -1,3 +1,5 @@
+"""Exercise atomic file replacement and recovery on write failure."""
+
 import json
 from pathlib import Path
 
@@ -89,7 +91,7 @@ def test_atomic_file_group_publish_failure_restores_every_target(
     assert claims_path.read_text(encoding="utf-8") == "previous claims"
     assert report_path.read_text(encoding="utf-8") == "previous report"
     assert not list(tmp_path.glob(".*.tmp"))
-    assert not list(tmp_path.glob(".*.backup-*"))
+    assert not list(tmp_path.glob(".backup-*"))
 
 
 def test_atomic_file_group_replaces_every_target(tmp_path):
@@ -112,7 +114,7 @@ def test_atomic_file_group_replaces_every_target(tmp_path):
     assert first_path.read_text(encoding="utf-8") == "current first"
     assert second_path.read_text(encoding="utf-8") == "current second"
     assert not list(tmp_path.glob(".*.tmp"))
-    assert not list(tmp_path.glob(".*.backup-*"))
+    assert not list(tmp_path.glob(".backup-*"))
 
 
 def test_atomic_directory_builder_failure_preserves_previous_collection(tmp_path):
@@ -129,8 +131,8 @@ def test_atomic_directory_builder_failure_preserves_previous_collection(tmp_path
 
     assert (target / "previous.png").read_bytes() == b"previous"
     assert not (target / "partial.png").exists()
-    assert not list(tmp_path.glob(".images.publish-*"))
-    assert not list(tmp_path.glob(".images.backup-*"))
+    assert not list(tmp_path.glob(".publish-*"))
+    assert not list(tmp_path.glob(".backup-*"))
 
 
 def test_atomic_directory_publication_replaces_stale_collection(tmp_path):
@@ -145,8 +147,23 @@ def test_atomic_directory_publication_replaces_stale_collection(tmp_path):
 
     assert (target / "current.png").read_bytes() == b"current"
     assert not (target / "stale.png").exists()
-    assert not list(tmp_path.glob(".images.publish-*"))
-    assert not list(tmp_path.glob(".images.backup-*"))
+    assert not list(tmp_path.glob(".publish-*"))
+    assert not list(tmp_path.glob(".backup-*"))
+
+
+def test_atomic_directory_staging_name_stays_short(tmp_path):
+    target = tmp_path / ("long-export-name-" * 8)
+    observed: list[str] = []
+
+    def build(staging_path):
+        observed.append(staging_path.name)
+        (staging_path / "manifest.json").write_text("{}", encoding="utf-8")
+
+    atomic_publish_directory(target, build)
+
+    assert observed
+    assert observed[0].startswith(".publish-")
+    assert len(observed[0]) <= 24
 
 
 def test_lock_replace_failure_preserves_valid_previous_document(tmp_path, monkeypatch):

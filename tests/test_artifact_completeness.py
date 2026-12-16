@@ -1,3 +1,5 @@
+"""Reject incomplete artifact sets when deciding whether to reuse output."""
+
 import json
 
 import pytest
@@ -22,7 +24,120 @@ from core.production.content.script_integrity import (
     calculate_file_sha256,
     calculate_script_sha256,
 )
+from core.production.content.script_fact_check.models import (
+    FACT_REPORT_SCHEMA_VERSION,
+    MATCHER_VERSION,
+)
 from exceptions.validation import ValidationError
+
+
+def _claim_record(**updates):
+    value = {
+        "id": "claim_001",
+        "text": "A stable claim.",
+        "reason": "Contains a factual statement.",
+        "priority": "medium",
+        "search_query": "A stable claim",
+        "detected_entities": [],
+        "detected_numbers": [],
+        "detected_dates": [],
+        "claim_class": "factual",
+        "language": "en",
+        "language_confidence": 1.0,
+    }
+    value.update(updates)
+    return value
+
+
+def _fact_result(verdict="supported"):
+    evidence = {
+        "source_id": "context:1",
+        "source_type": "context",
+        "title": "context.txt #1",
+        "path": None,
+        "snippet": "A stable claim.",
+        "score": 1.0,
+    }
+    match = {
+        "evidence": dict(evidence),
+        "source_span": {
+            "source_id": "context:1",
+            "start_char": 0,
+            "end_char": len("A stable claim."),
+            "text": "A stable claim.",
+        },
+        "coverage": {
+            "claim_token_count": 2,
+            "source_token_count": 2,
+            "overlap_token_count": 2,
+            "meaningful_token_coverage": 1.0,
+            "source_span_coverage": 1.0,
+            "shared_meaningful_tokens": ["claim", "stable"],
+        },
+        "support_score": 1.0,
+        "contradiction_signals": (
+            ["test_contradiction"] if verdict == "contradicted" else []
+        ),
+    }
+    return {
+        "claim_id": "claim_001",
+        "claim": "A stable claim.",
+        "verdict": verdict,
+        "confidence": 1.0,
+        "evidence": [evidence],
+        "reason": "Deterministic fixture result.",
+        "support_type": (
+            "contradicted" if verdict == "contradicted" else "direct"
+        ),
+        "contradiction_state": (
+            "detected" if verdict == "contradicted" else "none"
+        ),
+        "claim_language": "en",
+        "matcher_version": MATCHER_VERSION,
+        "evidence_matches": [match],
+        "confidence_components": {
+            "meaningful_token_coverage": 1.0,
+            "source_span_coverage": 1.0,
+            "support_score": 1.0,
+        },
+    }
+
+
+def _fact_report(script_sha256, *, verdict="supported", status=None):
+    counts = {
+        "supported": int(verdict == "supported"),
+        "insufficient": int(verdict == "insufficient"),
+        "contradicted": int(verdict == "contradicted"),
+        "not_checkable": int(verdict == "not_checkable"),
+    }
+    if status is None:
+        status = "failed" if verdict == "contradicted" else "passed"
+    return {
+        "schema_version": FACT_REPORT_SCHEMA_VERSION,
+        "status": status,
+        "topic": "demo",
+        "script_sha256": script_sha256,
+        "verification_scope": "offline_local_sources",
+        "internet_verification_performed": False,
+        "evidence_count": 1,
+        "evidence_source_types": ["context"],
+        "claims_checked": 1,
+        **counts,
+        "results": [_fact_result(verdict)],
+        "limitations": ["Offline sources only."],
+        "warnings": [],
+        "errors": [],
+        "blockers": [],
+        "matcher_version": MATCHER_VERSION,
+        "tokenizer_version": "unicode-words/2",
+        "language": "en",
+        "extraction_metrics": {"suspicious": False},
+        "freshness_status": "current",
+        "artifact_kind": "final_script",
+        "artifact_id": "final_script",
+        "revision_id": None,
+        "content_sha256": script_sha256,
+    }
 
 
 def test_discovery_ignores_corrupt_scenes_json(tmp_path):
@@ -246,45 +361,10 @@ def test_fact_extractor_preserves_sentence_boundaries(tmp_path, monkeypatch):
 
 def test_fact_report_rejects_verdict_count_mismatch(tmp_path):
     report_path = tmp_path / "script_fact_report.json"
+    report = _fact_report("0" * 64, verdict="contradicted")
+    report["contradicted"] = 0
     report_path.write_text(
-        json.dumps(
-            {
-                "status": "warning",
-                "topic": "demo",
-                "script_sha256": "0" * 64,
-                "verification_scope": "offline_local_sources",
-                "internet_verification_performed": False,
-                "evidence_count": 1,
-                "evidence_source_types": ["context"],
-                "claims_checked": 1,
-                "supported": 0,
-                "uncertain": 0,
-                "contradicted": 0,
-                "not_checkable": 0,
-                "results": [
-                    {
-                        "claim_id": "claim_001",
-                        "claim": "A claim.",
-                        "verdict": "contradicted",
-                        "confidence": 0.8,
-                        "evidence": [
-                            {
-                                "source_id": "context:1",
-                                "source_type": "context",
-                                "title": "context.txt #1",
-                                "path": None,
-                                "snippet": "Local evidence.",
-                                "score": 0.8,
-                            }
-                        ],
-                        "reason": "Conflicting evidence.",
-                    }
-                ],
-                "limitations": [],
-                "warnings": [],
-                "errors": [],
-            }
-        ),
+        json.dumps(report),
         encoding="utf-8",
     )
 
@@ -294,49 +374,17 @@ def test_fact_report_rejects_verdict_count_mismatch(tmp_path):
 
 def test_fact_report_rejects_passed_status_with_contradiction(tmp_path):
     report_path = tmp_path / "script_fact_report.json"
+    report = _fact_report(
+        "0" * 64,
+        verdict="contradicted",
+        status="passed",
+    )
     report_path.write_text(
-        json.dumps(
-            {
-                "status": "passed",
-                "topic": "demo",
-                "script_sha256": "0" * 64,
-                "verification_scope": "offline_local_sources",
-                "internet_verification_performed": False,
-                "evidence_count": 1,
-                "evidence_source_types": ["context"],
-                "claims_checked": 1,
-                "supported": 0,
-                "uncertain": 0,
-                "contradicted": 1,
-                "not_checkable": 0,
-                "results": [
-                    {
-                        "claim_id": "claim_001",
-                        "claim": "A claim.",
-                        "verdict": "contradicted",
-                        "confidence": 0.8,
-                        "evidence": [
-                            {
-                                "source_id": "context:1",
-                                "source_type": "context",
-                                "title": "context.txt #1",
-                                "path": None,
-                                "snippet": "Local evidence.",
-                                "score": 0.8,
-                            }
-                        ],
-                        "reason": "Conflicting evidence.",
-                    }
-                ],
-                "limitations": [],
-                "warnings": [],
-                "errors": [],
-            }
-        ),
+        json.dumps(report),
         encoding="utf-8",
     )
 
-    with pytest.raises(ValidationError, match="expected warning, got passed"):
+    with pytest.raises(ValidationError, match="expected failed, got passed"):
         validate_artifact(SCRIPT_FACT_REPORT_PATH, report_path)
 
 
@@ -363,62 +411,12 @@ def test_script_change_invalidates_validation_and_fact_report(tmp_path):
     )
     claims_path = tmp_path / "claims.json"
     claims_path.write_text(
-        json.dumps(
-            [
-                {
-                    "id": "claim_001",
-                    "text": "A stable claim.",
-                    "reason": "Contains a factual statement.",
-                    "priority": "medium",
-                    "search_query": "A stable claim",
-                    "detected_entities": [],
-                    "detected_numbers": [],
-                    "detected_dates": [],
-                }
-            ]
-        ),
+        json.dumps([_claim_record()]),
         encoding="utf-8",
     )
     report_path = tmp_path / "script_fact_report.json"
     report_path.write_text(
-        json.dumps(
-            {
-                "status": "passed",
-                "topic": "demo",
-                "script_sha256": script_hash,
-                "verification_scope": "offline_local_sources",
-                "internet_verification_performed": False,
-                "evidence_count": 1,
-                "evidence_source_types": ["context"],
-                "claims_checked": 1,
-                "supported": 1,
-                "uncertain": 0,
-                "contradicted": 0,
-                "not_checkable": 0,
-                "results": [
-                    {
-                        "claim_id": "claim_001",
-                        "claim": "A stable claim.",
-                        "verdict": "supported",
-                        "confidence": 0.8,
-                        "evidence": [
-                            {
-                                "source_id": "context:1",
-                                "source_type": "context",
-                                "title": "context.txt #1",
-                                "path": None,
-                                "snippet": "A stable claim.",
-                                "score": 0.8,
-                            }
-                        ],
-                        "reason": "Supported by local evidence.",
-                    }
-                ],
-                "limitations": ["Offline sources only."],
-                "warnings": [],
-                "errors": [],
-            }
-        ),
+        json.dumps(_fact_report(script_hash)),
         encoding="utf-8",
     )
 
@@ -456,7 +454,7 @@ def test_script_change_invalidates_validation_and_fact_report(tmp_path):
     with pytest.raises(ValidationError, match="evidence score must be between"):
         validate_artifact(SCRIPT_FACT_REPORT_PATH, report_path)
 
-    changed_report["results"][0]["evidence"][0]["score"] = 0.8
+    changed_report["results"][0]["evidence"][0]["score"] = 1.0
     changed_report["evidence_source_types"] = ["context", "context"]
     report_path.write_text(json.dumps(changed_report), encoding="utf-8")
 
@@ -493,16 +491,7 @@ def test_script_change_invalidates_validation_and_fact_report(tmp_path):
 
 
 def test_claims_reject_duplicate_ids(tmp_path):
-    claim = {
-        "id": "claim_001",
-        "text": "A stable claim.",
-        "reason": "Contains a factual statement.",
-        "priority": "medium",
-        "search_query": "A stable claim",
-        "detected_entities": [],
-        "detected_numbers": [],
-        "detected_dates": [],
-    }
+    claim = _claim_record()
     claims_path = tmp_path / "claims.json"
     claims_path.write_text(json.dumps([claim, claim]), encoding="utf-8")
 
@@ -511,19 +500,18 @@ def test_claims_reject_duplicate_ids(tmp_path):
 
 
 def test_claims_reject_unknown_fields(tmp_path):
-    claim = {
-        "id": "claim_001",
-        "text": "A stable claim.",
-        "reason": "Contains a factual statement.",
-        "priority": "medium",
-        "search_query": "A stable claim",
-        "detected_entities": [],
-        "detected_numbers": [],
-        "detected_dates": [],
-        "legacy_field": True,
-    }
+    claim = _claim_record(legacy_field=True)
     claims_path = tmp_path / "claims.json"
     claims_path.write_text(json.dumps([claim]), encoding="utf-8")
 
     with pytest.raises(ValidationError, match="has unknown fields"):
+        validate_artifact(CLAIMS_PATH, claims_path)
+
+
+def test_claims_reject_unknown_claim_class(tmp_path):
+    claim = _claim_record(claim_class="advertisement")
+    claims_path = tmp_path / "claims.json"
+    claims_path.write_text(json.dumps([claim]), encoding="utf-8")
+
+    with pytest.raises(ValidationError, match="claim_class is invalid"):
         validate_artifact(CLAIMS_PATH, claims_path)

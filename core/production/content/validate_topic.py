@@ -1,3 +1,5 @@
+"""Verify that the topic inputs are usable before generation starts."""
+
 from core.application.topic.validation import (
     REQUIRED_TOPIC_FILES,
     validate_topic_input,

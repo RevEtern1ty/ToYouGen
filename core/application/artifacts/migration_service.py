@@ -1,3 +1,5 @@
+"""Import unversioned pipeline outputs into the revision store."""
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -7,11 +9,12 @@ from pathlib import Path
 from typing import Any
 
 from core.application.topic.validation import validate_topic_id
-from core.domain.artifacts.approval import ApprovalPointer, ApprovalTargetKind
+from core.domain.artifacts.approval import ApprovalPointer, ApprovalSource
 from core.domain.artifacts.revision import (
     ArtifactKind,
     ArtifactRef,
     ArtifactRevision,
+    ArtifactStatus,
     RevisionSource,
     calculate_content_sha256,
 )
@@ -69,7 +72,7 @@ class ArtifactMigrationService:
             topic_id,
             topic_root,
             result,
-            artifact_ref=ArtifactRef(ArtifactKind.SCENES),
+            artifact_ref=ArtifactRef(ArtifactKind.SCENE_PLAN),
             top_level_name="scenes.json",
             selected_name="scenes_selected.json",
         )
@@ -88,13 +91,17 @@ class ArtifactMigrationService:
         top_level_name: str,
         selected_name: str,
     ) -> None:
-        top_level_path = topic_root / top_level_name
+        top_level_path = _legacy_path(topic_root, top_level_name)
         if not top_level_path.exists():
             result.skipped.append(f"missing:{top_level_name}")
             return
 
         content = read_json(top_level_path)
-        selected_path = topic_root / "text_generation" / selected_name
+        selected_path = _legacy_path(
+            topic_root,
+            "text_generation",
+            selected_name,
+        )
         if selected_path.exists():
             selected_content = read_json(selected_path)
             if selected_content != content:
@@ -113,6 +120,53 @@ class ArtifactMigrationService:
         )
         if selected_path.exists():
             self._approve_revision_if_missing(topic, result, artifact_ref, revision_id)
+        if artifact_ref.kind == ArtifactKind.SCENE_PLAN:
+            self._migrate_individual_scenes(
+                topic,
+                result,
+                content,
+                approve=selected_path.exists(),
+            )
+
+    def import_scene_plan(self, topic: str, content: dict, *, approve: bool) -> None:
+        """Expand an imported aggregate plan without replacing its approval pointer."""
+        topic = validate_topic_id(topic)
+        self._migrate_individual_scenes(topic, ArtifactMigrationResult(topic), content, approve=approve)
+
+    def _migrate_individual_scenes(
+        self,
+        topic: str,
+        result: ArtifactMigrationResult,
+        content: dict[str, Any],
+        *,
+        approve: bool,
+    ) -> None:
+        scenes = content.get("scenes")
+        if not isinstance(scenes, list):
+            raise ValidationError("scenes.json must contain a scenes list")
+        for scene in scenes:
+            if not isinstance(scene, dict):
+                raise ValidationError("scenes.json scenes must be objects")
+            scene_id = str(scene.get("id") or "").strip()
+            if not scene_id:
+                raise ValidationError("scene is missing id")
+            artifact_ref = ArtifactRef(ArtifactKind.SCENE, item_id=scene_id)
+            revision_id = _migration_revision_id(artifact_ref)
+            self._create_revision_if_missing(
+                topic,
+                result,
+                artifact_ref,
+                revision_id,
+                scene,
+                legacy_path=f"scenes.json:{scene_id}",
+            )
+            if approve:
+                self._approve_revision_if_missing(
+                    topic,
+                    result,
+                    artifact_ref,
+                    revision_id,
+                )
 
     def _migrate_scene_scripts(
         self,
@@ -120,13 +174,17 @@ class ArtifactMigrationService:
         topic_root: Path,
         result: ArtifactMigrationResult,
     ) -> None:
-        top_level_path = topic_root / "scene_scripts.json"
+        top_level_path = _legacy_path(topic_root, "scene_scripts.json")
         if not top_level_path.exists():
             result.skipped.append("missing:scene_scripts.json")
             return
 
         content = read_json(top_level_path)
-        selected_path = topic_root / "text_generation" / "scene_scripts_selected.json"
+        selected_path = _legacy_path(
+            topic_root,
+            "text_generation",
+            "scene_scripts_selected.json",
+        )
         if selected_path.exists():
             selected_content = read_json(selected_path)
             if selected_content != content:
@@ -168,7 +226,7 @@ class ArtifactMigrationService:
         topic_root: Path,
         result: ArtifactMigrationResult,
     ) -> None:
-        script_path = topic_root / "script.txt"
+        script_path = _legacy_path(topic_root, "script.txt")
         if not script_path.exists():
             result.skipped.append("missing:script.txt")
             return
@@ -209,11 +267,12 @@ class ArtifactMigrationService:
 
         revision = ArtifactRevision(
             revision_id=revision_id,
+            topic_id=topic,
             artifact_ref=artifact_ref,
             source=RevisionSource.MIGRATED,
             created_at=_format_timestamp(self.clock()),
             content_sha256=calculate_content_sha256(content),
-            status="migrated",
+            status=ArtifactStatus.MIGRATED,
             metadata={"legacy_path": legacy_path},
             content=content,
         )
@@ -233,12 +292,20 @@ class ArtifactMigrationService:
             return
 
         approval = ApprovalPointer(
+            topic_id=topic,
             artifact_ref=artifact_ref,
-            approved_target_kind=ApprovalTargetKind.REVISION,
-            approved_target_id=revision_id,
+            approved_revision_id=revision_id,
+            approved_content_sha256=self.revision_store.load_revision(
+                topic,
+                artifact_ref,
+                revision_id,
+            ).content_sha256,
             approved_at=_format_timestamp(self.clock()),
-            approved_by="migration",
-            comment="Migrated from legacy selected artifact",
+            approval_source=ApprovalSource.MIGRATION,
+            metadata={
+                "approved_by": "migration",
+                "comment": "Migrated from legacy selected artifact",
+            },
         )
         self.approval_store.save_approval(topic, approval)
         result.created_approvals.append(revision_id)
@@ -249,6 +316,10 @@ def _migration_revision_id(artifact_ref: ArtifactRef) -> str:
     if artifact_ref.item_id:
         parts.append(artifact_ref.item_id)
     return "_".join(parts)
+
+
+def _legacy_path(topic_root: Path, *parts: str) -> Path:
+    return ensure_within_root(topic_root.joinpath(*parts), topic_root)
 
 
 def _utc_now() -> datetime:

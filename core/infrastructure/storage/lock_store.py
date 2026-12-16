@@ -1,3 +1,5 @@
+"""Persist step and artifact locks for each topic."""
+
 import json
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
@@ -71,8 +73,9 @@ def normalize_artifact(path: str, topic: str | None = None) -> str:
         raise ValidationError("Artifact path is empty")
 
     windows_path = PureWindowsPath(raw)
-    posix_path = PurePosixPath(raw.replace("\\", "/"))
-    artifact_path = Path(raw)
+    portable_path = raw.replace("\\", "/")
+    posix_path = PurePosixPath(portable_path)
+    artifact_path = Path(portable_path)
 
     if windows_path.drive or windows_path.is_absolute() or posix_path.is_absolute():
         root = OUTPUT_DIR / topic if topic else OUTPUT_DIR

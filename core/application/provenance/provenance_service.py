@@ -1,3 +1,5 @@
+"""Append provenance events and trace their relationships across revisions."""
+
 from __future__ import annotations
 
 from collections.abc import Callable

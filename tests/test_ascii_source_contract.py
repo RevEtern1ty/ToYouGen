@@ -1,3 +1,5 @@
+"""Enforce the repository character policy for Python source."""
+
 from pathlib import Path
 
 

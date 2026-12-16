@@ -1,3 +1,5 @@
+"""Check when changed inputs invalidate previously generated outputs."""
+
 import json
 from pathlib import Path
 

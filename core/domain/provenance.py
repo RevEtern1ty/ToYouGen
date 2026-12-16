@@ -1,3 +1,5 @@
+"""Identify the inputs and outputs involved in an artifact change."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

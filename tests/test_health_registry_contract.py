@@ -1,3 +1,5 @@
+"""Check health reports against the registered topics and their files."""
+
 from core.application.pipeline_operation.health_pipeline import build_steps
 from core.domain.config.generation_config import GenerationConfig
 from core.pipeline.planning.plan import build_pipeline_plan

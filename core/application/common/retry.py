@@ -1,3 +1,5 @@
+"""Retry transient operations according to the configured attempt policy."""
+
 import time
 
 from collections.abc import Callable

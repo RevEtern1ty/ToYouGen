@@ -1,3 +1,5 @@
+"""Reject malformed topic inputs and unsafe identifiers."""
+
 from pathlib import Path
 
 import pytest

@@ -1,3 +1,5 @@
+"""Restrict filesystem removal to the authorized project roots."""
+
 from __future__ import annotations
 
 import shutil
@@ -7,7 +9,11 @@ from typing import Any
 from core.application.topic.validation import validate_topic_id
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.lock_store import load_locks
-from core.infrastructure.storage.paths import OUTPUT_DIR, ensure_within_root
+from core.infrastructure.storage.paths import (
+    OUTPUT_DIR,
+    ensure_within_root,
+    is_link_like,
+)
 from exceptions.validation import ValidationError
 
 def new_delete_result(topic: str, action: str, dry_run: bool) -> dict[str, Any]:
@@ -79,10 +85,10 @@ def validate_relative_output_path(path: str) -> str:
 
 
 def remove_file_or_dir(path: Path) -> bool:
-    if not path.exists() and not path.is_symlink():
+    if not path.exists() and not is_link_like(path):
         return False
 
-    if path.is_dir() and not path.is_symlink():
+    if path.is_dir() and not is_link_like(path):
         shutil.rmtree(path)
     else:
         path.unlink()
@@ -99,7 +105,7 @@ def delete_path_within_root(
 ) -> None:
     target = ensure_within_root(path, root)
 
-    if not target.exists() and not target.is_symlink():
+    if not target.exists() and not is_link_like(target):
         add_skipped(result, target, "missing")
         return
 
@@ -151,7 +157,7 @@ def delete_artifact_path(
     normalized = validate_relative_output_path(rel_path)
     target = ensure_within_root(topic_dir / normalized, topic_dir)
 
-    if not target.exists() and not target.is_symlink():
+    if not target.exists() and not is_link_like(target):
         add_skipped(result, target, "missing")
         return
 
@@ -165,7 +171,7 @@ def delete_artifact_path(
             )
             return
 
-    if target.is_dir() and not target.is_symlink():
+    if target.is_dir() and not is_link_like(target):
         delete_directory_artifact(
             topic,
             target,
@@ -201,7 +207,7 @@ def delete_directory_artifact(
 
     for child in sorted(target.rglob("*"), key=lambda item: len(item.parts), reverse=True):
         ensure_within_root(child, topic_dir)
-        if child.is_dir() and not child.is_symlink():
+        if child.is_dir() and not is_link_like(child):
             continue
 
         rel_child = child.relative_to(topic_dir).as_posix()
@@ -217,7 +223,7 @@ def delete_directory_artifact(
     directories = [
         item
         for item in target.rglob("*")
-        if item.is_dir() and not item.is_symlink()
+        if item.is_dir() and not is_link_like(item)
     ]
     directories.append(target)
 
@@ -244,7 +250,7 @@ def delete_directory_artifact(
 
 
 def record_deleted(result: dict[str, Any], path: Path, *, dry_run: bool) -> None:
-    kind = "directory" if path.is_dir() and not path.is_symlink() else "file"
+    kind = "directory" if path.is_dir() and not is_link_like(path) else "file"
     result["deleted"].append({"path": str(path), "type": kind})
 
     if dry_run:

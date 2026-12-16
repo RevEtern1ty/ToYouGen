@@ -1,3 +1,5 @@
+"""Check the canonical artifact names and expected paths."""
+
 import json
 
 from core.application.delete.delete_targets import STEP_DELETE_TARGETS

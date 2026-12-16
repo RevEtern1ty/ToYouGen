@@ -1,3 +1,5 @@
+"""Check provider adapters against the structured text contract."""
+
 import io
 import json
 import urllib.error
@@ -89,6 +91,7 @@ def test_local_http_provider_constructs_from_script_generation_config():
             "must not include a fragment",
         ),
         ("http://localhost:not-a-port/api/generate", "must be a valid"),
+        ("https://provider.example/api/generate", "loopback host"),
     ],
 )
 def test_local_http_provider_rejects_invalid_endpoint(endpoint, message):
@@ -119,7 +122,7 @@ def test_local_http_provider_posts_expected_ollama_payload(monkeypatch):
         captured["timeout"] = timeout
         return FakeHttpResponse(b'{"response":"{\\"topic\\":\\"demo\\"}"}')
 
-    monkeypatch.setattr(local_http_provider.urllib.request, "urlopen", fake_urlopen)
+    provider._urlopen = fake_urlopen
 
     response = provider.generate_text("Topic: Demo", purpose="outline")
 
@@ -147,7 +150,7 @@ def test_local_http_provider_resets_raw_response_before_transport_error(monkeypa
     def fail_urlopen(request, timeout):
         raise urllib.error.URLError("offline")
 
-    monkeypatch.setattr(local_http_provider.urllib.request, "urlopen", fail_urlopen)
+    provider._urlopen = fail_urlopen
 
     with pytest.raises(ConnectionError, match="unavailable"):
         provider.generate_text("Topic: Demo", purpose="outline")
@@ -161,11 +164,7 @@ def test_local_http_provider_rejects_oversized_response_with_diagnostic(
     provider = LocalHttpTextProvider(_local_http_config())
     monkeypatch.setattr(local_http_provider, "MAX_RESPONSE_BYTES", 16)
     body = b'{"response":"' + (b"x" * 32) + b'"}'
-    monkeypatch.setattr(
-        local_http_provider.urllib.request,
-        "urlopen",
-        lambda request, timeout: FakeHttpResponse(body),
-    )
+    provider._urlopen = lambda request, timeout: FakeHttpResponse(body)
 
     with pytest.raises(ValueError, match="response exceeds 16 bytes"):
         provider.generate_text("Topic: Demo", purpose="outline")
@@ -180,13 +179,11 @@ def test_service_persists_oversized_response_diagnostic(tmp_path, monkeypatch):
     monkeypatch.setattr(artifact_store, "OUTPUT_DIR", output_root)
     monkeypatch.setattr(local_http_provider, "MAX_RESPONSE_BYTES", 16)
     body = b'{"response":"' + (b"x" * 32) + b'"}'
-    monkeypatch.setattr(
-        local_http_provider.urllib.request,
-        "urlopen",
-        lambda request, timeout: FakeHttpResponse(body),
-    )
     service = StructuredTextGenerationService(
-        provider=LocalHttpTextProvider(_local_http_config())
+        provider=LocalHttpTextProvider(
+            _local_http_config(),
+            urlopen=lambda request, timeout: FakeHttpResponse(body),
+        )
     )
 
     with pytest.raises(GenerationError, match="response exceeds 16 bytes"):
@@ -213,7 +210,14 @@ def test_service_persists_oversized_response_diagnostic(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(
     ("status", "error_type"),
-    [(400, ValueError), (429, ConnectionError), (500, ConnectionError)],
+    [
+        (400, ValueError),
+        (401, ValueError),
+        (403, ValueError),
+        (404, ValueError),
+        (429, ConnectionError),
+        (500, ConnectionError),
+    ],
 )
 def test_local_http_provider_preserves_http_error_body(
     monkeypatch,
@@ -232,9 +236,49 @@ def test_local_http_provider_preserves_http_error_body(
             fp=io.BytesIO(body),
         )
 
-    monkeypatch.setattr(local_http_provider.urllib.request, "urlopen", fail_urlopen)
+    provider._urlopen = fail_urlopen
 
     with pytest.raises(error_type, match=f"HTTP {status}"):
+        provider.generate_text("Topic: Demo", purpose="outline")
+
+    assert provider.last_raw_response == body.decode("utf-8")
+
+
+def test_local_http_provider_bounds_oversized_http_error_body(monkeypatch):
+    provider = LocalHttpTextProvider(_local_http_config())
+    monkeypatch.setattr(local_http_provider, "MAX_RESPONSE_BYTES", 16)
+    body = b'{"error":"' + (b"x" * 32) + b'"}'
+
+    def fail_urlopen(request, timeout):
+        raise urllib.error.HTTPError(
+            request.full_url,
+            500,
+            "provider error",
+            hdrs=None,
+            fp=io.BytesIO(body),
+        )
+
+    provider._urlopen = fail_urlopen
+
+    with pytest.raises(ConnectionError, match="HTTP 500"):
+        provider.generate_text("Topic: Demo", purpose="outline")
+
+    assert provider.last_raw_response == (
+        body[:16].decode("utf-8") + "\n[truncated after 16 bytes]"
+    )
+
+
+def test_local_http_provider_rejects_wrong_content_type():
+    body = b'{"response":"ok"}'
+    provider = LocalHttpTextProvider(
+        _local_http_config(),
+        urlopen=lambda request, timeout: FakeHttpResponse(
+            body,
+            headers={"content-type": "text/html"},
+        ),
+    )
+
+    with pytest.raises(ValueError, match="Content-Type must be JSON"):
         provider.generate_text("Topic: Demo", purpose="outline")
 
     assert provider.last_raw_response == body.decode("utf-8")
@@ -255,7 +299,7 @@ def test_service_persists_http_error_body_before_failure(tmp_path, monkeypatch):
             fp=io.BytesIO(body),
         )
 
-    monkeypatch.setattr(local_http_provider.urllib.request, "urlopen", fail_urlopen)
+    provider._urlopen = fail_urlopen
     service = StructuredTextGenerationService(provider=provider)
 
     with pytest.raises(GenerationError, match="HTTP 400"):
@@ -336,7 +380,7 @@ def test_service_uses_injected_provider_without_network(tmp_path, monkeypatch):
 def test_unknown_structured_text_provider_is_rejected():
     with pytest.raises(ValueError, match="script.generation.provider"):
         create_text_generation_provider(
-            {"script": {"generation": {"provider": "openai"}}}
+            {"script": {"generation": {"provider": "unknown_cloud"}}}
         )
 
 
@@ -382,8 +426,13 @@ def _local_http_config() -> dict:
 
 
 class FakeHttpResponse:
-    def __init__(self, body: bytes) -> None:
+    def __init__(
+        self,
+        body: bytes,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         self.body = body
+        self.headers = headers or {}
 
     def __enter__(self):
         return self

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "path_prefix": "ui/frontend/i18n/ru.json",
+      "reason": "Intentional Russian interface translation catalog for the bilingual product UI."
+    }
+  ]
+}

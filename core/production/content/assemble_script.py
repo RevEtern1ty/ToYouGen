@@ -1,18 +1,26 @@
+"""Join ordered scene scripts into one final script."""
+
 from __future__ import annotations
 
-from pathlib import Path
 
-from core.application.artifacts.generated_revision_service import GeneratedArtifactRecorder
-from core.application.artifacts.resolution_service import ArtifactResolutionService
+from core.application.artifacts.compatibility_service import (
+    ArtifactCompatibilityService,
+)
+from core.application.artifacts.generated_revision_service import (
+    GeneratedArtifactRecorder,
+)
+from core.application.topic.validation import resolve_topic_path
 from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.paths import OUTPUT_DIR
-from core.production.content.generate_outline import _validate_topic
+from core.production.content.generate_outline import (
+    _generation_revision_context,
+    _validate_topic,
+)
 from core.production.content.text_generation import (
     SceneScriptsDocument,
     validate_assembled_script,
     validate_scene_scripts,
-    write_text,
 )
 from exceptions.validation import ValidationError
 
@@ -32,46 +40,34 @@ def run(
     if not scene_scripts_path:
         raise ValidationError("scene_scripts_path artifact missing")
 
-    resolver = ArtifactResolutionService(OUTPUT_DIR)
-    scenes = resolver.resolve(
-        topic,
-        ArtifactRef(ArtifactKind.SCENES),
-        require_approval=True,
-    ).content
-    scene_scripts_json = {
-        "topic": topic,
-        "scenes": [
-            resolver.resolve(
-                topic,
-                ArtifactRef(
-                    ArtifactKind.SCENE_SCRIPT,
-                    item_id=str(scene.get("id") or "").strip(),
-                ),
-                require_approval=True,
-            ).content
-            for scene in scenes.get("scenes", [])
-            if str(scene.get("id") or "").strip()
-        ],
-    }
+    compatibility = ArtifactCompatibilityService(OUTPUT_DIR)
+    scene_scripts_json = compatibility.active_scene_scripts_document(topic)
     scene_scripts = SceneScriptsDocument.from_dict(scene_scripts_json)
     validate_scene_scripts(scene_scripts)
 
-    title = _load_outline_title(topic, resolver)
+    title = _load_outline_title(topic, compatibility)
     script_text = _assemble_script(title=title, scene_scripts=scene_scripts)
     validate_assembled_script(script_text)
 
-    topic_dir = OUTPUT_DIR / topic
+    topic_dir = resolve_topic_path(OUTPUT_DIR, topic)
     topic_dir.mkdir(parents=True, exist_ok=True)
-    script_path = write_text(
-        topic_dir / "text_generation" / "final_script_generated.txt",
-        script_text,
-    )
     revision = GeneratedArtifactRecorder(OUTPUT_DIR).record_generated(
         topic,
         ArtifactRef(ArtifactKind.FINAL_SCRIPT),
         script_text,
-        legacy_path="text_generation/final_script_generated.txt",
+        legacy_path="script.txt",
+        **_generation_revision_context(
+            context or {},
+            _AssemblyProviderMetadata(mock),
+            mock,
+        ),
     )
+    script_path = compatibility.materialize_active(
+        topic,
+        ArtifactRef(ArtifactKind.FINAL_SCRIPT),
+    )
+    if script_path is None:
+        raise ValidationError("final script compatibility mirror was not materialized")
 
     log(f"[TEXT] Script assembled | Path={script_path}")
     return {
@@ -102,14 +98,23 @@ def _assemble_script(
 
 def _load_outline_title(
     topic: str,
-    resolver: ArtifactResolutionService,
+    compatibility: ArtifactCompatibilityService,
 ) -> str:
-    outline = resolver.resolve(
+    outline = compatibility.resolve_content(
         topic,
         ArtifactRef(ArtifactKind.OUTLINE),
-        require_approval=True,
-    ).content
+    )
     title = str(outline.get("title") or "").strip()
     if not title:
         raise ValidationError("selected outline title is empty")
     return title
+
+
+class _AssemblyProviderMetadata:
+    def __init__(self, mock: bool) -> None:
+        self.provider = _NamedProvider("mock" if mock else "assembly")
+
+
+class _NamedProvider:
+    def __init__(self, name: str) -> None:
+        self.name = name

@@ -1,3 +1,5 @@
+"""Verify standalone script formats and the exact content exported."""
+
 import json
 from pathlib import Path
 
@@ -36,6 +38,7 @@ def test_export_service_writes_approved_final_script_txt_md_and_json(tmp_path):
     json_export = service.export_final_script("demo", export_format="json")
 
     assert txt.target_id == "rev_final"
+    assert md.target_id == txt.target_id
     assert (output_dir / "demo" / "exports" / "final_script_revision_rev_final.txt").read_text(
         encoding="utf-8"
     ) == "Line one.\nLine two.\n"

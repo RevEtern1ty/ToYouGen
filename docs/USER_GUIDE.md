@@ -1,75 +1,85 @@
-# User Guide
+# ToYouGen User Guide
 
-## Start
+## Start and choose a language
 
-Run `python -m cli.main doctor --json --strict`, then
-`python -m ui.app`. Open `http://127.0.0.1:8765`.
+Start ToYouGen with the Windows launcher or the documented local server command,
+then open the loopback address shown by the launcher. Choose English or Russian
+from the language selector. The choice is remembered in this browser.
 
-## Projects
+For normal work, use the product stages from left to right. You do not need to
+edit YAML or JSON files, know a project folder, or choose an internal project ID.
 
-Create a project in the Projects view. Add factual source material to its
-context field or `data/<topic>/context.txt`. Archive hides inactive work without
-deleting it. Rename checks both data and output destinations before moving
-anything. Delete requires explicit confirmation.
+## Create a project
 
-## Prompts
+Open Projects and choose **Create project**. Enter a clear working title and the
+creative defaults you already know. ToYouGen creates a short internal ID. Rename
+changes the title, not that ID. Duplicate asks only for the new title and creates
+a different ID automatically.
 
-Choose a stage, edit system and user templates, declare variables, validate,
-save, and activate the revision. Render Preview shows the exact provider input.
-Saving does not need to activate a template. Reset returns the stage to its
-built-in backward-compatible prompt.
+Opening a project takes you to its Overview. Read **Next recommended action** and
+choose **Continue**. The seven-stage progress line explains what is ready, in
+progress, blocked, outdated, or failed.
 
-## Artifacts
+## Research
 
-Each stage has Preview, Edit, Diff, History, Approval, and Dependencies views.
-Save creates or updates a draft. Approval creates an immutable snapshot. Restore
-creates a new revision based on history; it never edits the old revision.
+Add text, articles, PDFs, or notes that can support the script. A URL by itself
+may not contain usable evidence, so check that the imported source includes the
+actual text. Mark trustworthy evidence deliberately. Fact checking can only
+compare claims with material that is present.
 
-If a stale-write warning appears, reload the current base and reapply the
-intended change. This warning protects newer work.
+## Write
 
-## Scenes
+Create and review the story plan before generating all narration. The writing
+sequence is outline, scenes, scene scripts, and final script. Save drafts while
+editing and approve only work you want downstream stages to use.
 
-Reorder scenes in the editor. Add or remove scenes only through the structured
-scene controls so IDs and ordering remain valid. Regenerating one scene creates
-a candidate; use the integration action to place it into the scene-plan draft.
-Other scenes remain unchanged.
+Simple prompt mode exposes audience, tone, style, factual requirements, and
+creative direction. Advanced mode exposes provider templates, variables,
+rendered request previews, and prompt history.
 
-## Scene Scripts
+## Review
 
-Select a scene, generate a script, edit its draft, and approve it. Regenerating
-another scene cannot replace the first scene's draft. Final assembly reads only
-approved per-scene revisions.
+Run editorial validation and fact checking on the current final script. Resolve
+blocking issues, then approve the exact revision that should enter production.
+If an earlier artifact changes, downstream work may become Outdated and must be
+reviewed or regenerated.
 
-## Final Script
+## Produce
 
-Assembly creates a generated final-script revision. Edit it as a draft and
-approve when ready. Reassembly creates another candidate and leaves the manual
-draft untouched.
+Configure a narration provider or import audio. Review audio by scene because
+timing and pronunciation decisions affect the render. Create a visual plan and
+fill the required visual slots. Add and inspect a thumbnail separately.
 
-## Quality
+## Render
 
-Validation checks structure and unsafe placeholders. Fact-check compares claims
-with local project evidence and explicitly reports that internet verification
-was not performed. A stale badge means the report hash or revision does not
-match the selected target. Quality never publishes `script.txt`.
+Run Doctor if FFmpeg is not ready. Review the render plan and its blockers before
+starting. Completed revisions remain in render history and can be previewed in
+the application.
 
-## Jobs
+## Deliver
 
-The Jobs view shows status, progress, logs, return code, cancellation request,
-and retry lineage. Browser refresh does not erase records. A process that was
-running when the app stopped is marked interrupted on startup rather than
-reported as still running.
+The Deliver screen shows the validated `final_video.mp4`, duration, resolution,
+size, and creation time. Use the embedded player, open the file or containing
+folder, create the export package, or return to Render for another version.
+ToYouGen prepares media and metadata; publishing to YouTube remains a deliberate
+manual action.
 
-## Export
+## Settings and privacy
 
-Build a video package after final approval and current quality checks. Attach
-voiceover, per-scene images, thumbnail, or subtitles through supported
-attachment actions. Read `manifest.json` before production; it lists checksums,
-source revisions, current quality, and missing assets.
+Basic settings cover common creative and provider choices. Advanced settings
+contain endpoints, timeouts, secrets, media tools, limits, and storage locations.
+Open the information control beside a field for its effect, privacy impact,
+restart requirement, and default behavior.
 
-## Recovery
+Project data is local by default. Data can leave the computer only when you
+configure and use a remote AI or TTS endpoint. Stored API keys use Windows
+user-bound protection and are not returned to the browser after saving.
 
-Back up `data`, `output/<topic>/text_factory`, and `exports` before destructive
-maintenance. Revision, draft, approval, prompt, provenance, and job documents
-are ordinary local files and can be inspected without a database.
+## Recovery and support
+
+Use Backups before risky maintenance. Doctor explains environment, storage,
+providers, narration, video tools, and projects in plain language, with technical
+details available on demand. Support bundles exclude secrets and project content
+by default and can anonymize local paths.
+
+If you are unsure what to do next, open Help or restart the First Video Guide.

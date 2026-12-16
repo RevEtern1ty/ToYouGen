@@ -1,3 +1,5 @@
+"""Build CLI argument lists for browser actions that use the batch pipeline."""
+
 from __future__ import annotations
 
 import sys

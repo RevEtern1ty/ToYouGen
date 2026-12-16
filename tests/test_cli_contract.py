@@ -1,3 +1,5 @@
+"""Exercise CLI parser defaults, command choices and rejected arguments."""
+
 import shlex
 
 import pytest

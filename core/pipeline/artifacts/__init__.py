@@ -1,3 +1,5 @@
+"""Describe and verify the outputs exchanged between pipeline steps."""
+
 from core.pipeline.artifacts.artifacts import (
     FACTS_PATH,
     OUTLINE_PATH,

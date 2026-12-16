@@ -1,3 +1,5 @@
+"""Check pipeline previews, bounded ranges and automatic resume."""
+
 from core.infrastructure.storage.topic_registry import register_topic
 from core.service.run_plan_service import build_run_plan, format_run_plan
 
@@ -98,3 +100,39 @@ def test_format_run_plan_is_human_readable(tmp_path, monkeypatch, temp_topics_fi
 
     assert "[PLAN] Pipeline execution plan" in lines
     assert any("validate_topic" in line for line in lines)
+
+
+def test_cluster_honors_the_selected_range(monkeypatch):
+    from types import SimpleNamespace
+    from core.application.pipeline_operation import cluster_runner
+
+    seen = []
+    monkeypatch.setattr(cluster_runner, "list_topics", lambda: {
+        "demo": SimpleNamespace(cluster="group", episode=1),
+    })
+
+    def record(topic, **kwargs):
+        seen.append((topic, kwargs["resume_from"], kwargs["until_step"]))
+        return SimpleNamespace(is_success=lambda: True)
+
+    monkeypatch.setattr(cluster_runner, "run", record)
+    result = cluster_runner.run_cluster(
+        "group", mock=True, resume_from="generate_outline", until_step="assemble_script",
+    )
+    assert result.is_success()
+    assert seen == [("demo", "generate_outline", "assemble_script")]
+
+
+def test_complete_auto_resume_has_no_work(tmp_path, monkeypatch, temp_topics_file):
+    from core.service import run_plan_service
+
+    (tmp_path / "data" / "demo").mkdir(parents=True)
+    register_topic("demo", title="Demo", status="approved")
+    monkeypatch.setattr(run_plan_service, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(run_plan_service, "OUTPUT_DIR", tmp_path / "output")
+    monkeypatch.setattr(run_plan_service, "resolve_auto_resume_step", lambda *a, **kw: None)
+
+    plan = build_run_plan("demo", mock=True, product="text", resume_from="auto")
+
+    assert plan["steps"] == []
+    assert plan["resume_from"] is None

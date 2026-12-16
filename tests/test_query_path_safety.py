@@ -1,3 +1,5 @@
+"""Reject invalid topic paths before reading project data."""
+
 import pytest
 
 import cli.main as cli_main

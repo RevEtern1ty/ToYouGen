@@ -1,3 +1,5 @@
+"""Plan and execute scoped deletion of project data."""
+
 from core.application.delete.delete_service import (
     delete_artifact,
     delete_locks,

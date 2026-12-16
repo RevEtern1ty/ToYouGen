@@ -1,6 +1,7 @@
-from core.application.export.video_package_service import (
-    VideoPackageService,
-    VideoPackageResult,
+"""Package completed production runs for delivery."""
+
+from core.application.export.first_video_export_service import (
+    FirstVideoExportService,
 )
 
-__all__ = ["VideoPackageResult", "VideoPackageService"]
+__all__ = ["FirstVideoExportService"]

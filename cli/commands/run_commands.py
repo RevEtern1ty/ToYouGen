@@ -1,3 +1,5 @@
+"""Preview or execute a bounded pipeline run for a topic or cluster."""
+
 from core.application.pipeline_operation.cluster_runner import run_cluster
 from core.infrastructure.logging.logger import log
 from core.pipeline.pipeline import run

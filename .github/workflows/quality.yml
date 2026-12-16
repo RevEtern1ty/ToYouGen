@@ -1,0 +1,295 @@
+name: Windows quality gates
+
+on:
+  pull_request:
+  push:
+    branches:
+      - "Development-step-*"
+      - main
+  workflow_dispatch:
+  schedule:
+    - cron: "17 2 * * *"
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  fast-gates:
+    name: 01 - Fast compile and unit gates
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify dependency lock and install
+        run: |
+          $expected = ((Get-Content requirements-lock.sha256 -Raw) -split "\s+")[0]
+          $actual = (Get-FileHash requirements-lock.txt -Algorithm SHA256).Hash
+          if ($actual.ToLowerInvariant() -ne $expected.ToLowerInvariant()) { throw "Dependency lock checksum mismatch" }
+          python -m pip install --disable-pip-version-check --no-input -r requirements-lock.txt
+      - name: Compile and check syntax
+        run: |
+          python -m compileall -q core cli ui scripts tests
+          Get-ChildItem ui/frontend -Filter *.js | ForEach-Object {
+            node --check $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Run fast policy and unit tests
+        run: |
+          python scripts/check_repository_language.py
+          python -m pytest -q -p no:cacheprovider tests/test_docs_contract.py tests/test_config_source_consistency.py tests/test_release_scripts.py tests/test_story_planning.py tests/test_editorial_quality_rubric.py
+
+  windows-short-path:
+    name: 02 - Windows full suite, short path
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install exact dependencies
+        run: |
+          $expected = ((Get-Content requirements-lock.sha256 -Raw) -split "\s+")[0]
+          $actual = (Get-FileHash requirements-lock.txt -Algorithm SHA256).Hash
+          if ($actual.ToLowerInvariant() -ne $expected.ToLowerInvariant()) { throw "Dependency lock checksum mismatch" }
+          python -m pip install --disable-pip-version-check --no-input -r requirements-lock.txt
+      - name: Run full suite
+        run: python -m pytest -q -p no:cacheprovider --junitxml=full-short.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-short-junit
+          path: full-short.xml
+
+  windows-long-path:
+    name: 03 - Windows long path ${{ matrix.path_length }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        path_length: [240, 260, 280, 320]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install exact dependencies
+        run: |
+          $expected = ((Get-Content requirements-lock.sha256 -Raw) -split "\s+")[0]
+          $actual = (Get-FileHash requirements-lock.txt -Algorithm SHA256).Hash
+          if ($actual.ToLowerInvariant() -ne $expected.ToLowerInvariant()) { throw "Dependency lock checksum mismatch" }
+          python -m pip install --disable-pip-version-check --no-input -r requirements-lock.txt
+      - name: Qualify atomic storage at target length
+        run: python scripts/qualify_long_paths.py --target-length ${{ matrix.path_length }}
+      - name: Run path and junction regression tests
+        run: python -m pytest -q -p no:cacheprovider tests/test_atomic_storage.py tests/test_maintenance_path_safety.py tests/test_long_path_qualification.py
+
+  real-media:
+    name: 04 - Real FFmpeg media, no skips
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install exact dependencies and FFmpeg
+        run: |
+          $expected = ((Get-Content requirements-lock.sha256 -Raw) -split "\s+")[0]
+          $actual = (Get-FileHash requirements-lock.txt -Algorithm SHA256).Hash
+          if ($actual.ToLowerInvariant() -ne $expected.ToLowerInvariant()) { throw "Dependency lock checksum mismatch" }
+          python -m pip install --disable-pip-version-check --no-input -r requirements-lock.txt
+          choco install ffmpeg --yes --no-progress
+      - name: Run real-media tests and fail on skips
+        run: |
+          python -m pytest -q -p no:cacheprovider tests/test_real_ffmpeg_rendering.py tests/test_media_validation.py --junitxml=real-media.xml
+          [xml]$report = Get-Content real-media.xml -Raw
+          $skips = @($report.SelectNodes("//testcase/skipped")).Count
+          if ($skips -ne 0) { throw "Real-media job skipped $skips test(s)" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-media-junit
+          path: real-media.xml
+
+  browser-states:
+    name: 05 - Browser states and viewports
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install exact dependencies
+        run: |
+          $expected = ((Get-Content requirements-lock.sha256 -Raw) -split "\s+")[0]
+          $actual = (Get-FileHash requirements-lock.txt -Algorithm SHA256).Hash
+          if ($actual.ToLowerInvariant() -ne $expected.ToLowerInvariant()) { throw "Dependency lock checksum mismatch" }
+          python -m pip install --disable-pip-version-check --no-input -r requirements-lock.txt
+      - name: Verify draft save and approval ordering
+        run: node --test tests/draft-save.test.mjs
+      - name: Run browser-state and responsive contracts
+        run: python -m pytest -q -p no:cacheprovider tests/test_ui_app.py tests/test_frontend_workflow_contract.py tests/test_browser_mvp_export.py tests/test_operator_usability.py
+
+  security:
+    name: 06 - Security and data safety
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install exact dependencies
+        run: |
+          $expected = ((Get-Content requirements-lock.sha256 -Raw) -split "\s+")[0]
+          $actual = (Get-FileHash requirements-lock.txt -Algorithm SHA256).Hash
+          if ($actual.ToLowerInvariant() -ne $expected.ToLowerInvariant()) { throw "Dependency lock checksum mismatch" }
+          python -m pip install --disable-pip-version-check --no-input -r requirements-lock.txt
+      - name: Run security gates
+        run: python -m pytest -q -p no:cacheprovider tests/test_artifact_safety_contract.py tests/test_provider_endpoint_privacy.py tests/test_query_path_safety.py tests/test_secret_store.py tests/test_operator_usability.py tests/test_atomic_storage.py
+
+  localization:
+    name: 07 - Repository language and localization
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install exact dependencies
+        run: |
+          $expected = ((Get-Content requirements-lock.sha256 -Raw) -split "\s+")[0]
+          $actual = (Get-FileHash requirements-lock.txt -Algorithm SHA256).Hash
+          if ($actual.ToLowerInvariant() -ne $expected.ToLowerInvariant()) { throw "Dependency lock checksum mismatch" }
+          python -m pip install --disable-pip-version-check --no-input -r requirements-lock.txt
+      - name: Enforce language policy and multilingual behavior
+        run: |
+          python scripts/check_repository_language.py
+          python -m pytest -q -p no:cacheprovider tests/test_repository_language_policy.py tests/test_locale_quality_rules.py tests/test_multilingual_fact_safety.py
+
+  package-smoke:
+    name: 08 - Reproducible package smoke
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install exact dependencies
+        run: |
+          $expected = ((Get-Content requirements-lock.sha256 -Raw) -split "\s+")[0]
+          $actual = (Get-FileHash requirements-lock.txt -Algorithm SHA256).Hash
+          if ($actual.ToLowerInvariant() -ne $expected.ToLowerInvariant()) { throw "Dependency lock checksum mismatch" }
+          python -m pip install --disable-pip-version-check --no-input -r requirements-lock.txt
+      - name: Run package tests and build twice
+        run: |
+          python -m pytest -q -p no:cacheprovider tests/test_release_package.py tests/test_release_package_verifier.py tests/test_release_runtime.py tests/test_release_scripts.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/build_release.py --source . --output dist-first
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/build_release.py --source . --output dist-second
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $first = Get-ChildItem dist-first -Filter *.zip | Select-Object -First 1
+          $second = Get-ChildItem dist-second -Filter *.zip | Select-Object -First 1
+          $firstHash = (Get-FileHash $first.FullName -Algorithm SHA256).Hash
+          $secondHash = (Get-FileHash $second.FullName -Algorithm SHA256).Hash
+          if ($firstHash -ne $secondHash) { throw "Release builds are not reproducible" }
+          python scripts/verify_release_package.py --archive $first.FullName --checksum "$($first.FullName).sha256" --json-output package-verification.json
+      - name: Install and start the verified archive
+        run: |
+          $archive = Get-ChildItem dist-first -Filter *.zip | Select-Object -First 1
+          $smokeRoot = Join-Path $env:RUNNER_TEMP "toyougen-package-smoke"
+          $installRoot = Join-Path $smokeRoot "app"
+          $dataRoot = Join-Path $smokeRoot "data"
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $installRoot
+          $source = (Get-ChildItem -LiteralPath $installRoot -Directory | Select-Object -First 1).FullName
+          & (Join-Path $source "install.ps1") -DataRoot $dataRoot -LegacyMode Skip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          try {
+              & (Join-Path $source "start.ps1") -DataRoot $dataRoot -NoBrowser -Port 8879
+              if ($LASTEXITCODE -ne 0) { throw "The installed archive failed to start" }
+              $health = Invoke-RestMethod -Uri "http://127.0.0.1:8879/api/operator/health" -TimeoutSec 5
+              if ($health.service -ne "toyougen" -or $health.status -ne "READY") {
+                  throw "The installed archive did not start a healthy ToYouGen server"
+              }
+          } finally {
+              & (Join-Path $source "stop.ps1") -DataRoot $dataRoot
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-source-bootstrap
+          path: |
+            dist-first/*.zip
+            dist-first/*.sha256
+            package-verification.json
+
+  golden-export:
+    name: 09 - Golden mock export
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install exact dependencies
+        run: |
+          $expected = ((Get-Content requirements-lock.sha256 -Raw) -split "\s+")[0]
+          $actual = (Get-FileHash requirements-lock.txt -Algorithm SHA256).Hash
+          if ($actual.ToLowerInvariant() -ne $expected.ToLowerInvariant()) { throw "Dependency lock checksum mismatch" }
+          python -m pip install --disable-pip-version-check --no-input -r requirements-lock.txt
+      - name: Run deterministic golden export gates
+        run: python -m pytest -q -p no:cacheprovider tests/test_mock_pipeline_e2e.py tests/test_browser_mvp_export.py tests/test_artifact_completeness.py tests/test_export_quality_gate.py tests/test_render_planning.py
+
+  nightly-scale:
+    name: 10 - Nightly scale and performance
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install exact dependencies
+        run: |
+          $expected = ((Get-Content requirements-lock.sha256 -Raw) -split "\s+")[0]
+          $actual = (Get-FileHash requirements-lock.txt -Algorithm SHA256).Hash
+          if ($actual.ToLowerInvariant() -ne $expected.ToLowerInvariant()) { throw "Dependency lock checksum mismatch" }
+          python -m pip install --disable-pip-version-check --no-input -r requirements-lock.txt
+      - name: Run scale and p95 gates
+        run: python -m pytest -q -p no:cacheprovider tests/test_phase6_scale_contracts.py tests/test_project_listing_performance.py tests/test_workspace_performance.py tests/test_pagination_contract.py

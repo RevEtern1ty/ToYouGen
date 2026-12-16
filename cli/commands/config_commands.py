@@ -1,3 +1,5 @@
+"""Inspect, validate and update effective topic settings."""
+
 import json
 
 from core.infrastructure.logging.logger import log
@@ -5,21 +7,11 @@ from exceptions.base import ToYouGenError
 from exceptions.validation import ValidationError
 
 
-def cmd_config(topic: str) -> None:
-    """
-    Show effective generation config for a topic.
-    """
-
-    from core.service.config_service import get_effective_config
-
-    _print_config(topic, get_effective_config(topic))
-
-
 def handle_config(args) -> int:
     mode, topic = _resolve_config_mode(args)
     json_output = bool(getattr(args, "json", False))
 
-    if mode == "get":
+    if mode in {"get", "show"}:
         from core.service.config_service import get_effective_config
 
         config = get_effective_config(topic)
@@ -41,7 +33,7 @@ def handle_config(args) -> int:
                 log(f"[ERROR] {error}")
         return 0 if report["ok"] else 2
 
-    if mode == "set":
+    else:
         report = _set_config(topic, args.key, args.value)
         if json_output:
             print(json.dumps(report, indent=2, sort_keys=True))
@@ -54,16 +46,6 @@ def handle_config(args) -> int:
             for error in report["errors"]:
                 log(f"[ERROR] {error}")
         return 0 if report["ok"] else 2
-
-
-    from core.service.config_service import get_effective_config
-
-    config = get_effective_config(topic)
-    if json_output:
-        print(json.dumps({"topic": topic, "config": config}, indent=2, sort_keys=True))
-    else:
-        _print_config(topic, config)
-    return 0
 
 
 def _print_config(topic: str, config: dict) -> None:
@@ -131,9 +113,10 @@ def _resolve_config_mode(args) -> tuple[str, str]:
     key = args.key
     value = args.value
 
+    if second is None:
+        return "show", first
+
     if first in {"get", "validate"}:
-        if not second:
-            raise ValidationError(f"config {first} requires a topic")
         if key or value:
             raise ValidationError(f"config {first} accepts only a topic")
         return first, second
@@ -143,10 +126,4 @@ def _resolve_config_mode(args) -> tuple[str, str]:
             raise ValidationError("config set requires: config set <topic> <key> <value>")
         return "set", second
 
-    if second or key or value:
-        raise ValidationError(
-            "Use either 'config <topic>' or 'config get|validate <topic>' "
-            "or 'config set <topic> <key> <value>'"
-        )
-
-    return "show", first
+    raise ValidationError("Use config <topic>, config get|validate <topic> or config set <topic> <key> <value>")

@@ -1,3 +1,5 @@
+"""Extract statements from the local context file for later comparison."""
+
 import re
 
 import yaml
