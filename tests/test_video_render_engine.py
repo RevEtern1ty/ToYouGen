@@ -8,7 +8,6 @@ import pytest
 
 from core.domain.rendering import (
     RenderPlan,
-    RenderProfile,
     RenderRequest,
     SceneRenderPlan,
     SubtitleSegment,

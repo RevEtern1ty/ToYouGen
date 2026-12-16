@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from typing import Any
 
 from core.application.repurpose.marketplace import get_marketplace_adapter
 from core.application.repurpose.product_service import ProductService

@@ -1,4 +1,3 @@
-import math
 import json
 from pathlib import Path
 from core.domain.script_parser import extract_scenes

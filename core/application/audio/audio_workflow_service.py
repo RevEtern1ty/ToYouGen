@@ -18,7 +18,6 @@ from core.application.workspace.topic_workspace_service import (
 )
 from core.domain.artifacts.revision import ArtifactKind, ArtifactRef
 from core.domain.audio import (
-    AUDIO_SCHEMA_VERSION,
     AudioGenerationRequest,
     AudioManifest,
     AudioRevision,

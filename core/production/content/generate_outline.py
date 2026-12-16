@@ -18,7 +18,6 @@ from core.infrastructure.storage.paths import DATA_DIR, OUTPUT_DIR
 from core.production.content.text_generation import (
     StructuredTextGenerationService,
     load_selected_outline,
-    write_json,
 )
 from exceptions.validation import ValidationError
 

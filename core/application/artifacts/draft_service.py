@@ -260,7 +260,6 @@ class ArtifactDraftService:
             raise ArtifactConflictError(
                 "expected_current_content_sha256 is required to replace a draft"
             )
-        current = self.get_current_draft(topic, artifact_ref)
         restored = self._build_draft(
             topic,
             artifact_ref,

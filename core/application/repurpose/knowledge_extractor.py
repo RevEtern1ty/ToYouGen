@@ -21,7 +21,6 @@ from core.domain.repurpose import (
 from core.infrastructure.logging.logger import log
 from core.infrastructure.storage.quality_report_store import QualityReportStore
 from core.infrastructure.storage.repurpose_store import RepurposeStore
-from exceptions.validation import ValidationError
 
 
 KNOWLEDGE_EXTRACTOR_VERSION = "repurpose-deterministic/1"
@@ -58,7 +57,6 @@ class KnowledgeExtractor:
         workspace = context["workspace"]
         final_summary = workspace["final_script"]["summary"]
         approved_revision_id = final_summary.get("approved_revision_id")
-        approved_content_sha256 = final_summary.get("approved_content_sha256")
         report = context["fact_report"]
         visual_by_scene = context["visual_by_scene"]
         visual_bindings = context["visual_bindings"]

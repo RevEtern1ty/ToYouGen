@@ -10,7 +10,6 @@ from cli.commands.production_commands import handle_production
 from cli.parser import build_parser
 from core.application.jobs import GenerationJobApplication
 from core.application.production import (
-    ProductionCommand,
     ProductionCommandService,
 )
 from core.domain.config.generation_config import GenerationConfig

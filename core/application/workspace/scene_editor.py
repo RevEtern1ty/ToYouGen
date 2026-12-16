@@ -29,7 +29,6 @@ from core.domain.artifacts.revision import (
 )
 from core.production.content.text_generation.models import (
     OutlineDocument,
-    ScenePlan,
     ScenesDocument,
 )
 from core.production.content.text_generation.validators import (

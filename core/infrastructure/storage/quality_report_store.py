@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
 from core.application.topic.validation import validate_topic_id
 from core.domain.artifacts.revision import ArtifactRef

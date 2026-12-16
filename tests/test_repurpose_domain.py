@@ -27,7 +27,6 @@ from core.domain.repurpose import (
     KnowledgeItem,
     KnowledgeType,
     OriginType,
-    ProductRevision,
     VerificationStatus,
     canonical_sha256,
 )

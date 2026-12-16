@@ -13,7 +13,6 @@ from core.application.repurpose.product_service import ProductService
 from core.application.repurpose.composition_service import CompositionService
 from core.application.visuals.visual_store import VisualStore
 from core.domain.repurpose import (
-    DESIGN_TEMPLATES,
     CompositionDocument,
     ProductFamily,
     ProductRevision,

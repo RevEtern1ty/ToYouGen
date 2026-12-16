@@ -1,10 +1,11 @@
+"""Define the ordered batch steps, their prerequisites and the artifacts they produce."""
+
 from dataclasses import dataclass, field
 from typing import Callable,Dict
 
 from core.pipeline.registry.products import (
     DEFAULT_PRODUCT,
-    SUPPORTED_PRODUCTS,
-    supported_pipeline_products,
+    supported_pipeline_products as supported_pipeline_products,
 )
 from core.production.content.fact_check import run as fact_check
 from core.production.content.generate_outline import run as generate_outline
@@ -24,12 +25,6 @@ from core.production.products.video.generate_metadata import run as generate_met
 
 from core.production.products.etsy.generate_markdown import run as generate_markdown
 from core.production.products.etsy.generate_pdf import run as generate_pdf
-
-"""
-Step registry for pipeline.
-This module defines logical step groups used by the pipeline engine.
-.
-"""
 
 StepFn = Callable[..., Dict[str, str] | None]
 

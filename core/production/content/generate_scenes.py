@@ -20,9 +20,7 @@ from core.production.content.generate_outline import (
 )
 from core.production.content.text_generation import (
     StructuredTextGenerationService,
-    load_selected_outline,
     load_selected_scene_plan,
-    write_json,
 )
 from exceptions.validation import ValidationError
 

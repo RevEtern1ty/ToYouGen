@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
 
 from core.application.artifacts.compatibility_service import (
     ArtifactCompatibilityService,
@@ -18,11 +17,8 @@ from core.production.content.generate_outline import (
 )
 from core.production.content.text_generation import (
     SceneScriptsDocument,
-    load_selected_outline,
-    load_selected_scene_scripts,
     validate_assembled_script,
     validate_scene_scripts,
-    write_text,
 )
 from exceptions.validation import ValidationError
 
