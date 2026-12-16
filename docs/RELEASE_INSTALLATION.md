@@ -9,12 +9,13 @@ package index.
 
 ## Prerequisites
 
-- Windows 10 or 11.
+- Prefer a supported Windows 11 release for new installations.
 - 64-bit Python 3.11 or newer, available through `py -3` or `python`.
+  Python 3.14 is the recommended baseline.
 - Internet access to a configured Python package index for a fresh install.
 - Git only when `update.ps1` must update a source checkout.
 - Compatible FFmpeg and ffprobe executables for media rendering.
-- enough free storage for source media, renders, exports, and backups.
+- Enough free storage for source media, renders, exports, and backups.
 
 The archive does not embed Python, wheels, FFmpeg, or ffprobe. An installation
 without package-index access is unsupported by this artifact.

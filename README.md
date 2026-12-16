@@ -6,7 +6,41 @@ then render a video and export a package with its inputs and revision history.
 Repurpose Studio can turn approved project material into versioned digital
 products and listing drafts.
 
-## Run ToYouGen
+## Try the demo
+
+[Download the source ZIP](https://github.com/RevEtern1ty/ToYouGen/archive/refs/heads/main.zip),
+extract it and open the folder that contains this README. Choose **one** option.
+The first setup downloads dependencies. The example runs locally without an
+account, API key or external model.
+
+| What you have | How to start |
+| --- | --- |
+| Windows and [64-bit Python](https://www.python.org/downloads/windows/) | Double-click **try_toyougen.cmd**. Python 3.14 is recommended. |
+| [Docker](https://docs.docker.com/engine/network/drivers/host/) with Compose v2 | Run `docker compose up --build` in the extracted folder. Use Linux or enable **Host networking** in Docker Desktop 4.34+ with Linux containers. The image includes FFmpeg and ffprobe. |
+| [uv](https://docs.astral.sh/uv/) on Linux, macOS or Windows | Run `uv run --no-project --python 3.14 --with-requirements requirements-lock.txt python -m ui.demo` in the extracted folder. uv can install Python for this command. |
+
+Open **<http://127.0.0.1:8766/>** if the browser stays closed. Keep the
+terminal open. The demo has its own data folder and uses a different port
+from the regular workspace.
+
+1. In **How a bicycle hub works**, change **Title** to *Why a bicycle wheel spins*.
+2. Select **Save draft**, wait for the confirmation, then select **Approve**.
+3. Choose **View history** to compare revisions or **Open scenes** to generate
+   a scene plan. Reopen the demo to continue from your saved work.
+
+The sample includes local notes and a generated outline. Mock audio uses
+test tones and mock visuals use sample images. Real narration needs an
+imported recording or a configured voice provider. The
+[first-video guide](docs/FIRST_VIDEO_GUIDE.md) covers the path to export.
+
+Press **Ctrl+C** to stop. Windows and uv keep projects in `.toyougen-demo`
+in your home folder. Compose stores them in a named volume. Use
+`docker compose down` to remove the container and keep that volume.
+Compose shares the host network so the server can bind to loopback.
+If port 8766 is busy, stop the other demo or append `--port 0` to the native
+launcher command and use the printed URL.
+
+## Run your own workspace
 
 Use the release archive or open a checkout of the matching release revision.
 Extract the archive before running its commands. The first install needs Python
@@ -14,8 +48,9 @@ Extract the archive before running its commands. The first install needs Python
 built-in mock text provider are sufficient for the first editorial walkthrough.
 FFmpeg and ffprobe are needed for MP4 rendering.
 
-### Windows 10 or 11
+### Windows
 
+Use a supported Windows 11 release with 64-bit Python 3.14 for a new install.
 Open PowerShell in the extracted ToYouGen directory and run both commands.
 The second opens your browser when the local server is ready.
 
@@ -154,6 +189,12 @@ python -m pip check
 python scripts/check_repository_language.py
 python -m pytest -q -p no:cacheprovider
 ```
+
+Run `python -m pytest -q -rs tests/test_demo.py` to check a fresh start and
+restart. With FFmpeg and ffprobe on PATH, the second test creates an MP4 and
+checks the exported file hashes, audio, subtitles and duration. The
+[first-visit workflow](.github/workflows/demo.yml) drives Chrome against a
+disposable Compose volume and starts the Windows launcher separately.
 
 The [Windows workflow](.github/workflows/quality.yml) also checks long paths,
 real FFmpeg output, browser contracts and a reproducible installation archive.
