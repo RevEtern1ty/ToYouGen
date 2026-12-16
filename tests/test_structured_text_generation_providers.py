@@ -220,12 +220,13 @@ def test_service_persists_oversized_response_diagnostic(tmp_path, monkeypatch):
     ],
 )
 def test_local_http_provider_preserves_http_error_body(
-    monkeypatch,
     status,
     error_type,
 ):
     provider = LocalHttpTextProvider(_local_http_config())
     body = b'{"error":"model rejected request"}'
+
+    stream = io.BytesIO(body)
 
     def fail_urlopen(request, timeout):
         raise urllib.error.HTTPError(
@@ -233,7 +234,7 @@ def test_local_http_provider_preserves_http_error_body(
             status,
             "provider error",
             hdrs=None,
-            fp=io.BytesIO(body),
+            fp=stream,
         )
 
     provider._urlopen = fail_urlopen
@@ -241,6 +242,8 @@ def test_local_http_provider_preserves_http_error_body(
     with pytest.raises(error_type, match=f"HTTP {status}"):
         provider.generate_text("Topic: Demo", purpose="outline")
 
+    # Keep diagnostics available after releasing the response stream.
+    assert stream.closed
     assert provider.last_raw_response == body.decode("utf-8")
 
 
