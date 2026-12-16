@@ -126,6 +126,11 @@ class ArtifactMigrationService:
                 approve=selected_path.exists(),
             )
 
+    def import_scene_plan(self, topic: str, content: dict, *, approve: bool) -> None:
+        """Expand an imported aggregate plan without replacing its approval pointer."""
+        topic = validate_topic_id(topic)
+        self._migrate_individual_scenes(topic, ArtifactMigrationResult(topic), content, approve=approve)
+
     def _migrate_individual_scenes(
         self,
         topic: str,

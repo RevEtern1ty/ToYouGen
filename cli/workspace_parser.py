@@ -16,6 +16,9 @@ def _action(group, name: str, *, topic: bool = True) -> ArgumentParser:
 def add_workspace_commands(commands) -> None:
     project = commands.add_parser("project", help="Manage projects with stable identifiers")
     projects = project.add_subparsers(dest="project_cmd", required=True)
+    legacy = _action(projects, "import-legacy")
+    legacy.add_argument("--source", required=True, help="Old root containing data, output and topics.yaml")
+    legacy.add_argument("--destination", required=True, help="New, unused managed runtime directory")
     create = _action(projects, "create")
     create.add_argument("--title")
     create.add_argument("--niche")

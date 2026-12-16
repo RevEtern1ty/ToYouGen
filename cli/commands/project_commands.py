@@ -1,6 +1,9 @@
 """Manage projects through the same registry, archive and deletion rules as the UI."""
 
 import json
+from pathlib import Path
+
+from core.application.artifacts.text_factory_import import import_text_factory
 
 from core.application.operator.recovery_service import RecoveryService
 from core.application.projects import ProjectService
@@ -20,6 +23,8 @@ def _project_action(args, service: ProjectService) -> dict:
     if command == "list":
         return {"projects": service.list_projects()}
     topic = validate_topic_id(args.topic)
+    if command == "import-legacy":
+        return import_text_factory(Path(args.source), Path(args.destination), topic)
     if command == "create":
         return service.create_project(
             topic_id=topic, title=args.title or topic, niche=args.niche,
