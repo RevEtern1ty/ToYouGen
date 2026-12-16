@@ -1,3 +1,5 @@
+"""Find reusable artifacts in a topic output directory."""
+
 from pathlib import Path
 
 from core.pipeline.artifacts import ARTIFACT_SPECS, is_complete_artifact

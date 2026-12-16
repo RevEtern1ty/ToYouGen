@@ -1,3 +1,5 @@
+"""Check Python and installed packages against the release requirements."""
+
 from __future__ import annotations
 
 import re

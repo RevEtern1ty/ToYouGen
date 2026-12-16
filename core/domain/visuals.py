@@ -1,3 +1,5 @@
+"""Describe visual assets, prompt revisions and license metadata."""
+
 from __future__ import annotations
 
 import re

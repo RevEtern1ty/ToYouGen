@@ -1,3 +1,5 @@
+"""Define prompt templates, scopes and integrity constraints."""
+
 from core.domain.prompts.errors import (
     PromptError,
     PromptIntegrityError,

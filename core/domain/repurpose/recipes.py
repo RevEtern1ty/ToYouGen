@@ -1,3 +1,5 @@
+"""Catalog the available product recipes and design templates."""
+
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass

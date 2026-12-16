@@ -1,3 +1,5 @@
+"""Check path length budgets and normalize paths for native file operations."""
+
 from __future__ import annotations
 
 import hashlib

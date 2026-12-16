@@ -1,3 +1,5 @@
+"""Validate the metadata that identifies a project source."""
+
 from __future__ import annotations
 
 import re

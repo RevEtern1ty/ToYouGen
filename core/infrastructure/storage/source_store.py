@@ -1,3 +1,5 @@
+"""Persist source records and the evidence files they reference."""
+
 from __future__ import annotations
 
 import json

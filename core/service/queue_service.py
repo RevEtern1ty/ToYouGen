@@ -1,3 +1,5 @@
+"""Select registered topics for ordered batch execution."""
+
 import yaml
 
 from core.application.topic.validation import validate_topic_id

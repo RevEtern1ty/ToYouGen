@@ -1,3 +1,5 @@
+"""Identify immutable content revisions and the artifacts they belong to."""
+
 from __future__ import annotations
 
 import hashlib

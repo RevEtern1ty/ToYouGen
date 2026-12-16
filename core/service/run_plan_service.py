@@ -1,3 +1,5 @@
+"""Preview a bounded run and explain which steps can reuse existing outputs."""
+
 from __future__ import annotations
 
 from pathlib import Path

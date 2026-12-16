@@ -1,3 +1,5 @@
+"""Write immutable revisions and retrieve the history of an artifact."""
+
 from __future__ import annotations
 
 import os

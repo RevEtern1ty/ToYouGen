@@ -1,3 +1,5 @@
+"""Represent generation stages, template versions and prompt variables."""
+
 from __future__ import annotations
 
 import hashlib

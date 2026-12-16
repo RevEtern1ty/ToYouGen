@@ -1,3 +1,5 @@
+"""Define the application version and supported runtime versions."""
+
 from __future__ import annotations
 
 

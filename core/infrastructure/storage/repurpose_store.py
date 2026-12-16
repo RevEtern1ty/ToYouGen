@@ -1,3 +1,5 @@
+"""Store project knowledge, product versions, listings and export metadata."""
+
 from __future__ import annotations
 
 import json

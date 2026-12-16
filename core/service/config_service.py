@@ -1,3 +1,5 @@
+"""Read effective topic settings and validate changes before saving them."""
+
 from dataclasses import asdict
 
 import yaml

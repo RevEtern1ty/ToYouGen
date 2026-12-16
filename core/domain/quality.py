@@ -1,3 +1,5 @@
+"""Describe script validation results and checks against source evidence."""
+
 from __future__ import annotations
 
 import re

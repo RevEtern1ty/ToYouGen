@@ -1,3 +1,5 @@
+"""Represent verified knowledge and products derived from it."""
+
 from __future__ import annotations
 
 import hashlib

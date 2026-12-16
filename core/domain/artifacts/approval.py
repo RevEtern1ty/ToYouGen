@@ -1,3 +1,5 @@
+"""Identify the approved content and the source of each approval."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

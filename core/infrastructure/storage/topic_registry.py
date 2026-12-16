@@ -1,3 +1,5 @@
+"""Read, update and validate the topic registry shared by all clients."""
+
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path

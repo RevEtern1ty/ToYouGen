@@ -1,3 +1,5 @@
+"""Report invalid or inconsistent prompt template data."""
+
 from exceptions.base import ToYouGenError
 from exceptions.validation import ValidationError
 

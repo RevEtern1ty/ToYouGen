@@ -1,3 +1,5 @@
+"""Construct contained paths for versioned artifact data."""
+
 from __future__ import annotations
 
 import re

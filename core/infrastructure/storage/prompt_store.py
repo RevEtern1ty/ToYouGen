@@ -1,3 +1,5 @@
+"""Load bundled prompt defaults and persist project template versions."""
+
 from __future__ import annotations
 
 import json

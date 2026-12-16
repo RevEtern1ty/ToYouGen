@@ -1,3 +1,5 @@
+"""Define reusable knowledge, product designs and marketplace records."""
+
 from core.domain.repurpose.models import (
     CollectionPreset,
     DesignConfiguration,

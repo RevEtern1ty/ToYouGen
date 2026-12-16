@@ -1,3 +1,5 @@
+"""Serialize draft writes and check for concurrent edits."""
+
 from __future__ import annotations
 
 import os

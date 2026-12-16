@@ -1,3 +1,5 @@
+"""Enforce provider endpoint restrictions before sending requests."""
+
 from core.infrastructure.network.endpoint_policy import (
     EndpointScope,
     open_provider_request,

@@ -1,3 +1,5 @@
+"""Represent story plans and the beats that organize an episode."""
+
 from __future__ import annotations
 
 import re

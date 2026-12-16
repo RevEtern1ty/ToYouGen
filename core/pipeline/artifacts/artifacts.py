@@ -1,3 +1,5 @@
+"""Define canonical artifact keys and their expected files."""
+
 from dataclasses import dataclass
 
 

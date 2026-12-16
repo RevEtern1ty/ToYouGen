@@ -1,3 +1,5 @@
+"""Distinguish artifact conflicts, missing records and integrity failures."""
+
 from exceptions.base import ToYouGenError
 from exceptions.validation import ValidationError
 

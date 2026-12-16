@@ -1,3 +1,5 @@
+"""Resolve checkout and managed runtime roots and enforce path containment."""
+
 import os
 from pathlib import Path
 

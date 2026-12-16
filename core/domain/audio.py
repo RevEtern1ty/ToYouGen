@@ -1,3 +1,5 @@
+"""Describe voice profiles, pronunciation and narration assets."""
+
 from __future__ import annotations
 
 import hashlib

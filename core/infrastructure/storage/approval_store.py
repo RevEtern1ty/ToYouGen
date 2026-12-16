@@ -1,3 +1,5 @@
+"""Store approval records keyed by project and artifact."""
+
 from __future__ import annotations
 
 from pathlib import Path

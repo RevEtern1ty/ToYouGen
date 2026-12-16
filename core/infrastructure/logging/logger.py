@@ -1,3 +1,5 @@
+"""Redact credentials, route console diagnostics and rotate application logs."""
+
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime

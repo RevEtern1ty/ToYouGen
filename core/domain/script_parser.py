@@ -1,3 +1,5 @@
+"""Extract scene boundaries and text from a structured script."""
+
 from pathlib import Path
 
 

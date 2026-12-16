@@ -1,3 +1,5 @@
+"""Describe why an artifact is out of date and which input changed."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

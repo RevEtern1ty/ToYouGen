@@ -1,3 +1,5 @@
+"""Build the pipeline plan using the available scene and script data."""
+
 import json
 from pathlib import Path
 from core.domain.script_parser import extract_scenes

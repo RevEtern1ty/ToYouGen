@@ -1,3 +1,5 @@
+"""Summarize generated script content and associated artifacts."""
+
 from core.infrastructure.storage.paths import DATA_DIR, OUTPUT_DIR
 from core.application.topic.validation import resolve_topic_path, validate_topic_id
 from core.application.config.generation_config_loader import load_generation_config

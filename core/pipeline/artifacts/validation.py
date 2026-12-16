@@ -1,3 +1,5 @@
+"""Verify artifact completeness and the consistency of related files."""
+
 from __future__ import annotations
 
 import json

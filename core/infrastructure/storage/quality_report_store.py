@@ -1,3 +1,5 @@
+"""Persist validation and source checks for specific revisions."""
+
 from __future__ import annotations
 
 from pathlib import Path

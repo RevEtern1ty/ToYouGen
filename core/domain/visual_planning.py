@@ -1,3 +1,5 @@
+"""Represent timed visual events for a scene or production."""
+
 from __future__ import annotations
 
 import math

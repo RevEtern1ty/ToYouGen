@@ -1,3 +1,5 @@
+"""Persist step and artifact locks for each topic."""
+
 import json
 from pathlib import Path, PurePosixPath, PureWindowsPath
 

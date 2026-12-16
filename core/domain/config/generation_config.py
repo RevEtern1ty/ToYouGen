@@ -1,3 +1,5 @@
+"""Validate generation options and their dependent settings."""
+
 from dataclasses import dataclass, field, fields
 from enum import Enum
 

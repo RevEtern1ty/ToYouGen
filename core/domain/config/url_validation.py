@@ -1,3 +1,5 @@
+"""Check provider URLs against the required protocol and host scope."""
+
 import ipaddress
 from urllib.parse import urlsplit
 

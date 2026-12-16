@@ -1,3 +1,5 @@
+"""Expose the topic registry operations used by existing clients."""
+
 from core.infrastructure.storage.topic_registry import (
     list_topics,
     get_topic,

@@ -1,3 +1,5 @@
+"""Describe candidate title and thumbnail pairs for editorial review."""
+
 from __future__ import annotations
 
 import re

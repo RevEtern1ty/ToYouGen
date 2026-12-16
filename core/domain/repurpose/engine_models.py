@@ -1,3 +1,5 @@
+"""Describe knowledge relations, rights, layouts and product engine records."""
+
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field

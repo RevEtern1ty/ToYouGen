@@ -1,3 +1,5 @@
+"""Define versioned content, drafts, approval records and dependency state."""
+
 from core.domain.artifacts.approval import (
     ApprovalPointer,
     ApprovalSource,

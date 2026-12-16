@@ -1,3 +1,5 @@
+"""Protect operator secrets using the current operating system account."""
+
 from __future__ import annotations
 
 import base64

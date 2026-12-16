@@ -1,3 +1,5 @@
+"""Represent provider prices and estimated usage costs."""
+
 from __future__ import annotations
 
 import json

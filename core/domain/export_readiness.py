@@ -1,3 +1,5 @@
+"""Model export blockers, readiness results and explicit quality overrides."""
+
 from __future__ import annotations
 
 import hashlib

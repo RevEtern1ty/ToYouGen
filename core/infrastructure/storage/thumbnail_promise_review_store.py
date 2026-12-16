@@ -1,3 +1,5 @@
+"""Save reviews of the promises made by titles and thumbnails."""
+
 from __future__ import annotations
 
 from pathlib import Path

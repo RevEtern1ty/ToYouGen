@@ -1,3 +1,5 @@
+"""Identify failures while reading or writing project data."""
+
 from .base import ToYouGenError
 
 class StorageError(ToYouGenError):

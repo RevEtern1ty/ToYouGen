@@ -1,3 +1,5 @@
+"""Validate inputs and resolve the execution profile before a pipeline run."""
+
 from dataclasses import dataclass
 
 from core.application.legacy_surface_policy import legacy_media_notice

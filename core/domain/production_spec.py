@@ -1,3 +1,5 @@
+"""Capture the resolved settings used for project and render operations."""
+
 from __future__ import annotations
 
 import hashlib

@@ -1,3 +1,5 @@
+"""Publish files and directories through staged filesystem replacements."""
+
 import json
 import os
 import shutil

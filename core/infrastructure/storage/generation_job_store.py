@@ -1,3 +1,5 @@
+"""Save and retrieve job state across worker and server restarts."""
+
 from __future__ import annotations
 
 from pathlib import Path
