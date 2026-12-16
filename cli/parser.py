@@ -307,7 +307,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_quality_artifact_options(fact_check_artifact_parser)
 
     jobs_parser = sub.add_parser(
-        "jobs",
+        "jobs", aliases=["job"],
         help="Inspect or cancel persistent generation jobs",
     )
     jobs_sub = jobs_parser.add_subparsers(
@@ -316,10 +316,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     jobs_list = jobs_sub.add_parser("list")
     jobs_list.add_argument("--topic")
+    jobs_list.add_argument("--limit", type=_positive_int)
     jobs_status = jobs_sub.add_parser("status")
     jobs_status.add_argument("job_id")
     jobs_cancel = jobs_sub.add_parser("cancel")
     jobs_cancel.add_argument("job_id")
+
+    logs = jobs_sub.add_parser("logs")
+    logs.add_argument("job_id")
+    logs.add_argument("--stream", choices=("all", "stdout", "stderr"), default="all")
+    logs.add_argument("--tail", type=_positive_int, default=100)
+    retry = jobs_sub.add_parser("retry")
+    retry.add_argument("job_id")
+    retry.add_argument("--yes", action="store_true")
+    for action in (jobs_list, jobs_status, jobs_cancel, logs, retry):
+        action.add_argument("--json", action="store_true")
 
     production_parser = sub.add_parser(
         "production",

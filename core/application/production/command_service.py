@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any, Mapping
 
 from core.application.export import FirstVideoExportService
-from core.application.jobs import GenerationJobApplication
+from core.application.jobs import GenerationJobApplication, GenerationJobService
 from core.application.config.effective_spec_service import (
     effective_project_spec,
 )
@@ -114,7 +114,9 @@ class ProductionCommandService:
         sources: SourceService | None = None,
     ) -> None:
         self.workspace = workspace or TopicWorkspaceService()
+        # Only the server owner can declare previously running jobs interrupted.
         self.jobs = jobs or GenerationJobApplication(
+            job_service=GenerationJobService(self.workspace.output_dir, recover_interrupted=False),
             data_dir=self.workspace.data_dir,
             output_dir=self.workspace.output_dir,
         )

@@ -58,3 +58,29 @@ def test_cli_tracks_the_approved_revision_through_restore(cli):
     assert cli("artifact", "current", *ref)["target_id"] == rid
     cli("artifact", "restore", *ref, "--revision", rid, expected=2)
     assert cli("artifact", "approve", *ref, "--target", "draft")["approved_revision_id"] != rid
+
+
+def test_job_alias_logs_and_retry_keep_history(cli):
+    cli("project", "create", "work")
+    job = cli("regenerate", "outline", "work", "--mock")
+    job_id = job["job_id"]
+    assert cli("job", "status", job_id, "--json") == job
+    assert cli("jobs", "list", "--limit", "1")["jobs"][0]["job_id"] == job_id
+    assert len(cli("job", "logs", job_id, "--tail", "1")["lines"]) == 1
+    cli("job", "retry", job_id, expected=2)
+    second = cli("job", "retry", job_id, "--yes")
+    assert second["metadata"]["retry_of"] == job_id
+    assert second["job_id"] != job_id
+    assert cli("jobs", "status", job_id) == job
+
+
+def test_reading_jobs_does_not_interrupt_an_active_worker(cli, tmp_path):
+    from core.application.jobs import GenerationJobService
+    from core.domain.artifacts.revision import ArtifactRef, ArtifactKind
+
+    service = GenerationJobService(tmp_path / "runtime" / "outputs")
+    pending = service.create_job("work", "regenerate_outline", ArtifactRef(ArtifactKind.OUTLINE))
+    started = service.start(pending.job_id)
+    assert cli("job", "status", pending.job_id)["status"] == "RUNNING"
+    assert service.get_job(pending.job_id) == started
+    assert cli("job", "cancel", pending.job_id)["status"] == "CANCEL_REQUESTED"

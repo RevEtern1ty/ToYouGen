@@ -96,7 +96,7 @@ def handle_command(args) -> int:
     if args.command == "fact-check-artifact":
         return handle_fact_check_artifact(args)
 
-    if args.command == "jobs":
+    if args.command in {"job", "jobs"}:
         return handle_jobs(args)
 
     if args.command == "production":
