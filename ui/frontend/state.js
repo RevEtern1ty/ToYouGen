@@ -58,6 +58,22 @@ export function setDirty(value) {
   document.body.classList.toggle("has-unsaved-changes", state.dirty);
 }
 
+// The write response arrives before the workspace exposes the new approval hash.
+export async function saveDraftAndRefresh(editor, write, refresh) {
+  const actions = editor.querySelectorAll(
+    'button[data-action^="approve-"]:enabled, button[data-action^="save-"]:enabled',
+  );
+  for (const button of actions) button.disabled = true;
+  try {
+    await write();
+    await refresh();
+  } finally {
+    for (const button of actions) {
+      if (button.isConnected) button.disabled = false;
+    }
+  }
+}
+
 export function guardUnsaved() {
   if (!state.dirty) return true;
   return window.confirm(t("error.unsaved"));

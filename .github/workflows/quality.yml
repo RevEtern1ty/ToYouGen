@@ -150,6 +150,8 @@ jobs:
           $actual = (Get-FileHash requirements-lock.txt -Algorithm SHA256).Hash
           if ($actual.ToLowerInvariant() -ne $expected.ToLowerInvariant()) { throw "Dependency lock checksum mismatch" }
           python -m pip install --disable-pip-version-check --no-input -r requirements-lock.txt
+      - name: Verify draft save and approval ordering
+        run: node --test tests/draft-save.test.mjs
       - name: Run browser-state and responsive contracts
         run: python -m pytest -q -p no:cacheprovider tests/test_ui_app.py tests/test_frontend_workflow_contract.py tests/test_browser_mvp_export.py tests/test_operator_usability.py
 

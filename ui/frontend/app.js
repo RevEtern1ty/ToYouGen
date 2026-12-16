@@ -22,6 +22,7 @@ import {
   guardUnsaved,
   rememberWorkspace,
   restoreWorkspaceChoice,
+  saveDraftAndRefresh,
   setDirty,
   state,
 } from "./state.js";
@@ -119,6 +120,7 @@ let pollTimer = null;
 let pollFailureCount = 0;
 let autosaveTimer = null;
 let autosaving = false;
+let draftSaveInProgress = false;
 let pendingRecoveryBuffer = null;
 let tutorialProgress = readTutorialProgress();
 const JOB_POLL_DELAYS_MS = Object.freeze({
@@ -2072,15 +2074,11 @@ function removeOutlineSection(index) {
 }
 
 async function saveOutline() {
-  const content = readOutlineEditor();
-  await request(topicPath(state.topicId, "/outline/draft"), {
-    method: "PUT",
-    body: draftRequest(content, state.workspace.outline.summary),
-  });
-  markSaved();
-  await refreshWorkspace(false);
-  await renderCurrentView();
-  if (!autosaving) toast(t("outline.toast.saved"), "success");
+  await saveDraft(
+    topicPath(state.topicId, "/outline/draft"),
+    readOutlineEditor(), state.workspace.outline.summary,
+    renderCurrentView, "outline.toast.saved",
+  );
 }
 
 async function approveOutline() {
@@ -2177,14 +2175,11 @@ async function saveScene() {
   const current = state.workspace.scenes.scenes.find(
     (scene) => scene.scene_id === state.sceneId,
   );
-  await request(topicPath(state.topicId, `/scenes/${state.sceneId}/draft`), {
-    method: "PUT",
-    body: draftRequest(readSceneEditor(), current.summary),
-  });
-  markSaved();
-  await refreshWorkspace(false);
-  await refreshScenes();
-  if (!autosaving) toast(t("scenes.toast.saved"), "success");
+  await saveDraft(
+    topicPath(state.topicId, `/scenes/${state.sceneId}/draft`),
+    readSceneEditor(), current.summary,
+    refreshScenes, "scenes.toast.saved",
+  );
 }
 
 async function approveScene() {
@@ -2336,17 +2331,11 @@ async function saveScript() {
   const current = state.workspace.scene_scripts.find(
     (script) => script.scene_id === state.scriptSceneId,
   );
-  await request(
+  await saveDraft(
     topicPath(state.topicId, `/scene-scripts/${state.scriptSceneId}/draft`),
-    {
-      method: "PUT",
-      body: draftRequest(readScriptEditor(), current.summary),
-    },
+    readScriptEditor(), current.summary,
+    refreshScripts, "scripts.toast.saved",
   );
-  markSaved();
-  await refreshWorkspace(false);
-  await refreshScripts();
-  if (!autosaving) toast(t("scripts.toast.saved"), "success");
 }
 
 async function approveScript() {
@@ -2438,14 +2427,11 @@ async function restorePendingAssembly() {
 
 async function saveFinal() {
   const text = document.querySelector("#final-editor").value;
-  await request(topicPath(state.topicId, "/final-script/draft"), {
-    method: "PUT",
-    body: draftRequest(text, state.workspace.final_script.summary),
-  });
-  markSaved();
-  await refreshWorkspace(false);
-  await refreshFinal();
-  if (!autosaving) toast(t("final.toast.saved"), "success");
+  await saveDraft(
+    topicPath(state.topicId, "/final-script/draft"),
+    text, state.workspace.final_script.summary,
+    refreshFinal, "final.toast.saved",
+  );
 }
 
 async function approveFinal() {
@@ -2826,7 +2812,9 @@ async function showExport(exportId) {
 
 async function refreshWorkspace(render = true) {
   if (!state.topicId) return;
-  const production = await request(topicPath(state.topicId, "/production"));
+  const topicId = state.topicId;
+  const production = await request(topicPath(topicId, "/production"));
+  if (state.topicId !== topicId) return;
   applyProductionSnapshot(production);
   renderChrome();
   if (render) await renderCurrentView();
@@ -2928,16 +2916,50 @@ async function pollJobs() {
   }
 }
 
-function draftRequest(content, summary) {
-  return {
-    content,
-    expected_content_sha256: summary.content_sha256 || "0".repeat(64),
-    editor_state: { source: "browser" },
-  };
+async function saveDraft(path, content, summary, render, message) {
+  cancelAutosave();
+  const key = recoveryStorageKey();
+  const target = currentRecoveryTarget();
+  const fields = JSON.stringify(serializeDirtyFields());
+  const isCurrent = () => key === recoveryStorageKey() && target === currentRecoveryTarget();
+  draftSaveInProgress = true;
+  setSaveStatus(t("save.saving"), "saving");
+  try {
+    await saveDraftAndRefresh(
+      elements.main,
+      () => request(path, {
+        method: "PUT",
+        body: {
+          content,
+          expected_content_sha256: summary.content_sha256 || "0".repeat(64),
+          editor_state: { source: "browser" },
+        },
+      }),
+      async () => {
+        if (!isCurrent()) return;
+        await refreshWorkspace(false);
+        if (!isCurrent()) return;
+        if (fields !== JSON.stringify(serializeDirtyFields())) {
+          // Keep edits made during the request and retry against the updated draft.
+          persistRecoveryBuffer();
+          scheduleAutosave();
+          return;
+        }
+        markSaved();
+        await render();
+        if (!autosaving) toast(t(message), "success");
+      },
+    );
+  } catch (error) {
+    if (isCurrent()) setSaveStatus(t("save.unsaved"), "unsaved");
+    throw error;
+  } finally {
+    draftSaveInProgress = false;
+  }
 }
 
 function requireSavedDraft() {
-  if (state.dirty || autosaving) {
+  if (state.dirty || autosaving || draftSaveInProgress) {
     throw new ApiError(t("error.save_before_approval"));
   }
 }
@@ -3080,14 +3102,14 @@ function cancelAutosave() {
 async function runAutosave() {
   autosaveTimer = null;
   const handler = autosaveHandler();
-  if (!handler || !state.dirty || autosaving) return;
+  if (!handler || !state.dirty || autosaving || draftSaveInProgress) return;
   autosaving = true;
   setSaveStatus(t("save.saving"), "saving");
   try {
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       try {
         await handler();
-        setSaveStatus(t("common.saved"), "saved");
+        if (!state.dirty) setSaveStatus(t("common.saved"), "saved");
         return;
       } catch (error) {
         const transient = error instanceof ApiError
