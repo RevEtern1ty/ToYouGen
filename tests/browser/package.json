@@ -1,0 +1,10 @@
+{
+  "name": "toyougen-browser-tests",
+  "private": true,
+  "scripts": {
+    "test": "node demo.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.0"
+  }
+}
