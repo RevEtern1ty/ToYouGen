@@ -1,3 +1,5 @@
+"""Create a deterministic image set for mock pipeline runs."""
+
 import hashlib
 import time
 from datetime import datetime, timezone

@@ -1,3 +1,5 @@
+"""Combine approved inputs and prompt templates into provider requests."""
+
 from __future__ import annotations
 
 import json

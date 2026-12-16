@@ -1,3 +1,5 @@
+"""Prepare and inspect narration audio."""
+
 from core.production.audio.providers import (
     AudioProviderError,
     AudioProviderResponse,

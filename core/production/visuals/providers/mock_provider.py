@@ -1,3 +1,5 @@
+"""Produce deterministic images without contacting a remote service."""
+
 from __future__ import annotations
 
 import hashlib

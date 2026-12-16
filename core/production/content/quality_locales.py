@@ -1,3 +1,5 @@
+"""Select language-specific rules for script quality checks."""
+
 from __future__ import annotations
 
 import re

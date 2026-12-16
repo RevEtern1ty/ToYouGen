@@ -1,3 +1,5 @@
+"""Write the review report with the evidence behind each decision."""
+
 from __future__ import annotations
 
 import json

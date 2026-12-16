@@ -1,3 +1,5 @@
+"""Select a narration provider from the resolved speech settings."""
+
 from __future__ import annotations
 
 from typing import Any

@@ -1,3 +1,5 @@
+"""Check script length, placeholder text and structural requirements."""
+
 import re
 from datetime import datetime, timezone
 from pathlib import Path

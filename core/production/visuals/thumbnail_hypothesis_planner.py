@@ -1,3 +1,5 @@
+"""Propose title and thumbnail combinations based on the project story."""
+
 from __future__ import annotations
 
 import hashlib

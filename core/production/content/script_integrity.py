@@ -1,3 +1,5 @@
+"""Compute content digests used to detect stale script derivatives."""
+
 import hashlib
 import re
 from pathlib import Path

@@ -1,3 +1,5 @@
+"""Check generated documents against stage-specific content constraints."""
+
 from __future__ import annotations
 
 from core.production.content.text_generation.models import (

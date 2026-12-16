@@ -1,3 +1,5 @@
+"""Serve structured responses from the deterministic mock engine."""
+
 from __future__ import annotations
 
 import json

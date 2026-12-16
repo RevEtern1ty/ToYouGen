@@ -1,3 +1,5 @@
+"""Describe the response shapes expected from a text provider."""
+
 from __future__ import annotations
 
 from copy import deepcopy

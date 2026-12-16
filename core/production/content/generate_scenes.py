@@ -1,3 +1,5 @@
+"""Expand the outline into an ordered scene plan."""
+
 from __future__ import annotations
 
 from core.application.artifacts.compatibility_service import (

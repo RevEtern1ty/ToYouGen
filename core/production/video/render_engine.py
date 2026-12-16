@@ -1,3 +1,5 @@
+"""Render individual scenes, assemble the timeline and handle cancellation."""
+
 from __future__ import annotations
 
 import hashlib

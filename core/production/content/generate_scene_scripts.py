@@ -1,3 +1,5 @@
+"""Generate the narration text for each scene in the selected plan."""
+
 from __future__ import annotations
 
 from core.application.artifacts.compatibility_service import (

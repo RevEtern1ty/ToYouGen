@@ -1,3 +1,5 @@
+"""Locate matching FFmpeg and ffprobe executables on the current system."""
+
 from __future__ import annotations
 
 import os

@@ -1,3 +1,5 @@
+"""Define the request and response contract for visual providers."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

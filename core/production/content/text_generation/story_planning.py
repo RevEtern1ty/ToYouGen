@@ -1,3 +1,5 @@
+"""Turn story beats into guidance for outline and scene generation."""
+
 from __future__ import annotations
 
 import math

@@ -1,3 +1,5 @@
+"""Send structured requests to an approved remote HTTP endpoint."""
+
 from __future__ import annotations
 
 import socket

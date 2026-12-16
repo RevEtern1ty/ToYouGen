@@ -1,3 +1,5 @@
+"""Generate an outline from the validated topic and its source statements."""
+
 from __future__ import annotations
 
 from pathlib import Path

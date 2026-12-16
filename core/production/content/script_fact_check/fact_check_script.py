@@ -1,3 +1,5 @@
+"""Run the local evidence check and publish a script-specific report."""
+
 from __future__ import annotations
 
 from pathlib import Path

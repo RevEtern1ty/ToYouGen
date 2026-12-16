@@ -1,3 +1,5 @@
+"""Resolve language rules for claim extraction and evidence matching."""
+
 from __future__ import annotations
 
 import re

@@ -1,3 +1,5 @@
+"""Produce reproducible local audio for tests and previews."""
+
 from __future__ import annotations
 
 import io

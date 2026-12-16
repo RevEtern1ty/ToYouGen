@@ -1,3 +1,5 @@
+"""Expose the supported sources of narration."""
+
 from core.production.audio.providers.base import (
     AudioProvider,
     AudioProviderError,

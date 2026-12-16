@@ -1,3 +1,5 @@
+"""Schedule visual changes against scene content and timing."""
+
 from __future__ import annotations
 
 import math

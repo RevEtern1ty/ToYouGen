@@ -1,3 +1,5 @@
+"""Parse structured provider output and reject malformed JSON."""
+
 from __future__ import annotations
 
 import json

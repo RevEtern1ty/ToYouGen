@@ -1,3 +1,5 @@
+"""Define claims, supporting passages and the results of evidence checks."""
+
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field

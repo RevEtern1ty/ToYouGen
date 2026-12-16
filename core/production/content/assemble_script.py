@@ -1,3 +1,5 @@
+"""Join ordered scene scripts into one final script."""
+
 from __future__ import annotations
 
 

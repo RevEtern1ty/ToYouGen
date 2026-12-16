@@ -1,3 +1,5 @@
+"""Verify batch media inputs and publish a mock video with its metadata."""
+
 import hashlib
 import json
 from datetime import datetime, timezone

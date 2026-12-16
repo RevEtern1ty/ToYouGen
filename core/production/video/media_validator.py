@@ -1,3 +1,5 @@
+"""Check rendered streams and intermediate media against the render plan."""
+
 from __future__ import annotations
 
 import hashlib

@@ -1,3 +1,5 @@
+"""Define the structured documents exchanged between text generation stages."""
+
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field

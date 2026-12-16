@@ -1,3 +1,5 @@
+"""Plan visual events and prepare image assets."""
+
 from core.production.visuals.visual_processor import (
     VISUAL_VALIDATOR_VERSION,
     VisualInspection,

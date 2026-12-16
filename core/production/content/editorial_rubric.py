@@ -1,3 +1,5 @@
+"""Combine source anchors, automated measurements and human review criteria."""
+
 from __future__ import annotations
 
 import re

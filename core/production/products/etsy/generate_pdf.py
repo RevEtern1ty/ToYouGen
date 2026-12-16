@@ -1,3 +1,5 @@
+"""Render a script PDF and record the source and output digests."""
+
 import hashlib
 import json
 from datetime import datetime, timezone

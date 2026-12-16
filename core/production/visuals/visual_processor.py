@@ -1,3 +1,5 @@
+"""Inspect and prepare visual files for use in a scene."""
+
 from __future__ import annotations
 
 import hashlib

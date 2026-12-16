@@ -1,3 +1,5 @@
+"""Select the configured image provider for a visual generation request."""
+
 from __future__ import annotations
 
 import os

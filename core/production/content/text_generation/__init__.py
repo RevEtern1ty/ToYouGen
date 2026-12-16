@@ -1,3 +1,5 @@
+"""Generate structured outlines, scene plans and scene scripts."""
+
 from core.production.content.text_generation.io import (
     ensure_parent,
     read_json,

@@ -1,3 +1,5 @@
+"""Render and verify production video with FFmpeg and ffprobe."""
+
 from core.production.video.ffmpeg_runner import (
     CommandResult,
     FFmpegRunner,

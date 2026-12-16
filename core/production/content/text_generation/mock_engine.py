@@ -1,3 +1,5 @@
+"""Build deterministic outline and scene responses for offline use."""
+
 from __future__ import annotations
 
 import json

@@ -1,3 +1,5 @@
+"""Process narration files and collect the media properties used by rendering."""
+
 from __future__ import annotations
 
 import io

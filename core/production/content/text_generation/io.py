@@ -1,3 +1,5 @@
+"""Read and publish generation documents using the runtime path policy."""
+
 from __future__ import annotations
 
 import json

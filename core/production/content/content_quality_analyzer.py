@@ -1,3 +1,5 @@
+"""Score script structure and identify passages that need editorial review."""
+
 from __future__ import annotations
 
 import re

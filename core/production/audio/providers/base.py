@@ -1,3 +1,5 @@
+"""Define the speech synthesis request and provider interface."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

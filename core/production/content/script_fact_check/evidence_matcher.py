@@ -1,3 +1,5 @@
+"""Match claims to passages in the available local evidence."""
+
 from __future__ import annotations
 
 import re

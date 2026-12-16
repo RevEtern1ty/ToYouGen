@@ -1,3 +1,5 @@
+"""Accept operator-supplied narration as a provider result."""
+
 from __future__ import annotations
 
 import time

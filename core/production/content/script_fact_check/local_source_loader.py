@@ -1,3 +1,5 @@
+"""Read eligible evidence from the project source files."""
+
 from __future__ import annotations
 
 from pathlib import Path

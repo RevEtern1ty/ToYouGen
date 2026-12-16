@@ -1,3 +1,5 @@
+"""Send text generation requests to a configured local HTTP endpoint."""
+
 from __future__ import annotations
 
 import json

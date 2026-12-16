@@ -1,3 +1,5 @@
+"""Generate mock narration and its metadata for the batch pipeline."""
+
 import hashlib
 import json
 import time

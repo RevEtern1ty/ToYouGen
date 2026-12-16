@@ -1,3 +1,5 @@
+"""Request image data from a local HTTP provider."""
+
 from __future__ import annotations
 
 import base64

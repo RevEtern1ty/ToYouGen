@@ -1,3 +1,5 @@
+"""Request speech from ElevenLabs and normalize its response."""
+
 from __future__ import annotations
 
 import base64

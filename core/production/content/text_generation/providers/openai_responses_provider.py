@@ -1,3 +1,5 @@
+"""Translate text generation requests to the OpenAI Responses API."""
+
 from __future__ import annotations
 
 import json

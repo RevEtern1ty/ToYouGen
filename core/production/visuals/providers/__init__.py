@@ -1,3 +1,5 @@
+"""Expose image generation adapters for the visual workflow."""
+
 from core.production.visuals.providers.base import (
     VisualProvider,
     VisualProviderResponse,

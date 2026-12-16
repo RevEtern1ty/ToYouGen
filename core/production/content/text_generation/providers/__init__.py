@@ -1,3 +1,5 @@
+"""Expose adapters for local, mock and remote text generation."""
+
 from __future__ import annotations
 
 from core.production.content.text_generation.providers.base import (
