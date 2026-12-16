@@ -1,8 +1,14 @@
 from __future__ import annotations
 
+import os
+import socket
 from http.server import ThreadingHTTPServer
 
 from ui.backend.routes import UIHandler
+
+
+class IPv6ThreadingHTTPServer(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
 
 
 def create_server(
@@ -10,14 +16,18 @@ def create_server(
     port: int,
     handler_class: type[UIHandler] = UIHandler,
 ) -> ThreadingHTTPServer:
-    return ThreadingHTTPServer((host, port), handler_class)
+    server_type = IPv6ThreadingHTTPServer if host == "::1" else ThreadingHTTPServer
+    return server_type((host, port), handler_class)
 
 
 def run_server(host: str, port: int) -> None:
     server = create_server(host, port)
-    url = f"http://{host}:{port}"
-    print(f"ToYouGen local admin panel running at {url}")
-    print("Press Ctrl+C to stop.")
+    display_host = f"[{host}]" if host == "::1" else host
+    url = f"http://{display_host}:{server.server_port}"
+    previous_port = os.environ.get("TOYOUGEN_ACTIVE_PORT")
+    os.environ["TOYOUGEN_ACTIVE_PORT"] = str(server.server_port)
+    print(f"ToYouGen local admin panel running at {url}", flush=True)
+    print("Press Ctrl+C to stop.", flush=True)
 
     try:
         server.serve_forever()
@@ -25,3 +35,7 @@ def run_server(host: str, port: int) -> None:
         print("\nStopping UI server.")
     finally:
         server.server_close()
+        if previous_port is None:
+            os.environ.pop("TOYOUGEN_ACTIVE_PORT", None)
+        else:
+            os.environ["TOYOUGEN_ACTIVE_PORT"] = previous_port

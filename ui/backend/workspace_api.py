@@ -2783,6 +2783,8 @@ def handle_workspace_request(
             message=message,
             status=404 if not_found else 400,
         )
+    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+        raise
     except Exception:
         structured_error_response(
             handler,

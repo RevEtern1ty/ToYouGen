@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import hashlib
 import json
+import os
 import threading
 import time
 import wave
@@ -38,6 +39,7 @@ from core.domain.rendering import (
     SubtitleSegment,
 )
 from core.domain.audio import AudioManifest, AudioRevision, AudioSegment
+from core.version import APP_VERSION
 from ui.backend.routes import UIHandler
 from ui.backend.workspace_api import MAX_JSON_BODY_BYTES, WorkspaceApi
 
@@ -517,7 +519,7 @@ def test_operator_api_settings_backup_and_recovery_are_local(
     status, health = _http_json(base_url, "GET", "/api/operator/health")
     assert status == 200
     assert health["status"] == "READY"
-    assert health["release"]["version"] == "1.0.0-rc.1"
+    assert health["release"]["version"] == APP_VERSION
 
     status, logs = _http_json(base_url, "GET", "/api/operator/logs")
     assert status == 200
@@ -541,7 +543,7 @@ def test_operator_api_settings_backup_and_recovery_are_local(
 
     status, initial = _http_json(base_url, "GET", "/api/operator/settings")
     assert status == 200
-    assert initial["secret_store"]["protected"] is True
+    assert initial["secret_store"]["protected"] is (os.name == "nt")
     assert initial["provider_privacy"]["scope"] == "OFFLINE"
     status, qualification = _http_json(
         base_url,
@@ -590,6 +592,7 @@ def test_operator_api_settings_backup_and_recovery_are_local(
         "/api/operator/settings",
         {
             "application_port": 8877,
+            "portable_secret_store_consent": os.name != "nt",
             "secrets": {"text_api_key": "operator-secret"},
         },
     )

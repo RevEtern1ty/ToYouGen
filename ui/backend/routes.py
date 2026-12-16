@@ -62,6 +62,12 @@ def get_default_workspace_api() -> WorkspaceApi:
 class UIHandler(BaseHTTPRequestHandler):
     workspace_api_factory = staticmethod(get_default_workspace_api)
 
+    def handle(self) -> None:
+        try:
+            super().handle()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
+
     def __getattr__(self, name: str):
         if name.startswith("do_"):
             method = name.removeprefix("do_")

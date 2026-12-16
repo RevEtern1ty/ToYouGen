@@ -45,6 +45,7 @@ def test_operator_settings_validate_paths_and_redact_secrets(tmp_path: Path) -> 
             "text_model": "local-model",
             "text_endpoint": "http://127.0.0.1:11434/generate",
             "application_port": 8877,
+            "portable_secret_store_consent": os.name != "nt",
             "secrets": {
                 "text_api_key": "private-text-key",
                 "tts_api_key": "private-tts-key",
@@ -109,6 +110,7 @@ def test_first_run_diagnostics_are_actionable_and_secret_safe(
         {
             "ffmpeg_path": "definitely-missing-ffmpeg",
             "tts_provider": "not_configured",
+            "portable_secret_store_consent": os.name != "nt",
             "secrets": {"text_api_key": "must-not-leak"},
         }
     )

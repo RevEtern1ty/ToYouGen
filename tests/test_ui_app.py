@@ -1,3 +1,4 @@
+import errno
 import re
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from ui.backend.command_builder import (
     build_topic_command,
 )
 from ui.backend.routes import build_command
+from ui.backend.server import create_server
 from ui.backend.contract import build_ui_contract
 from ui.backend.validation import ValidationError
 from ui.core import command_builder as desktop_commands
@@ -113,6 +115,22 @@ def test_browser_server_cli_accepts_loopback_hosts_only():
     assert parse_args(["--host", "::1"]).host == "::1"
     with pytest.raises(SystemExit):
         parse_args(["--host", "0.0.0.0"])
+    with pytest.raises(SystemExit):
+        parse_args(["--port", "65536"])
+
+
+def test_browser_server_can_bind_ipv6_loopback():
+    try:
+        server = create_server("::1", 0)
+    except OSError as error:
+        if error.errno in {errno.EAFNOSUPPORT, errno.EADDRNOTAVAIL} or getattr(
+            error, "winerror", None
+        ) in {10047, 10049}:
+            pytest.skip("IPv6 loopback is unavailable on this host")
+        raise
+    with server:
+        assert server.server_address[0] == "::1"
+        assert server.server_port > 0
 
 
 def test_frontend_icon_buttons_and_mobile_layout_are_accessible():
